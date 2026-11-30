@@ -77,9 +77,16 @@ EMAIL_FOLDERS = (("inbox", "收件"), ("sentitems", "发件"))
 DEEPSEEK_SHARE_PATTERN = re.compile(
     r"https?://(?:[A-Za-z0-9-]+\.)*deepseek\.com/(?:share|a/chat/s|s)/[A-Za-z0-9_-]+",
     re.I)
-DEEPSEEK_SHARE_MAX_LINKS = 3
+def _env_int(name, default):
+    try:
+        return max(0, int(os.environ.get(name, "").strip() or default))
+    except (TypeError, ValueError):
+        return default
+
+
+DEEPSEEK_SHARE_MAX_LINKS = _env_int("DEEPSEEK_SHARE_MAX_LINKS", 20)
 DEEPSEEK_SHARE_MAX_CHARS = 6000
-DEEPSEEK_SHARE_MAX_FETCHES = 10
+DEEPSEEK_SHARE_MAX_FETCHES = _env_int("DEEPSEEK_SHARE_MAX_FETCHES", 100)
 DEEPSEEK_SHARE_HEADERS = {
     "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
                    "AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -89,6 +96,7 @@ DEEPSEEK_SHARE_HEADERS = {
 }
 _SHARE_CACHE = {}
 _SHARE_FETCH_COUNT = {"n": 0}
+_SHARE_FETCH_LIMIT_WARNED = {"done": False}
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RT_ENC_PATH = os.path.join(HERE, "rt.enc")
@@ -692,6 +700,11 @@ def _fetch_deepseek_share(url):
     if url in _SHARE_CACHE:
         return _SHARE_CACHE[url]
     if _SHARE_FETCH_COUNT["n"] >= DEEPSEEK_SHARE_MAX_FETCHES:
+        if not _SHARE_FETCH_LIMIT_WARNED["done"]:
+            print("WARN: DeepSeek share fetch limit reached (%d); extra links kept "
+                  "without content. Raise DEEPSEEK_SHARE_MAX_FETCHES to fetch more."
+                  % DEEPSEEK_SHARE_MAX_FETCHES)
+            _SHARE_FETCH_LIMIT_WARNED["done"] = True
         return ""
     _SHARE_FETCH_COUNT["n"] += 1
     try:

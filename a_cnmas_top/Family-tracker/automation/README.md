@@ -109,7 +109,9 @@ refresh token 的 90 天滑动有效期，token 不会过期。
 - **DeepSeek 分享链接**：邮件正文（含 HTML 链接）中出现
   `chat.deepseek.com/share/...` 等分享链接时会自动抓取分享页内容（优先解析
   `__NEXT_DATA__`/内嵌 JSON，回退到正文文本），附在邮件内容后一起总结；
-  每次运行最多抓取 10 个链接，失败时只保留链接。
+  默认每封邮件最多 20 个、每次运行最多 100 个抓取（同一链接只抓一次），
+  可用环境变量 `DEEPSEEK_SHARE_MAX_LINKS` / `DEEPSEEK_SHARE_MAX_FETCHES`
+  调整；失败或超限时仍保留链接。
 - **重跑历史窗口**：手动运行工作流时可填写 `summary_end_beijing`，格式
   `YYYY-MM-DD HH:MM`；输出会覆盖该北京时间日期对应的总结文件。
 - **打印发送内容**：`LOG_PROMPT=1` 时会把发给 DeepSeek 的完整 prompt（含博客/对话原文）
