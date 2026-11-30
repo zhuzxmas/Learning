@@ -176,3 +176,20 @@ new `Bing WallPaper action` run appears in GitHub Actions with event type
 Available commands are deliberately allow-listed in `WECOM_COMMANDS`. Only
 `wallpaper` is currently enabled; unsupported commands do not trigger any
 workflow.
+
+## Stock trade notifications — `QY_WECHAT_API_KEY`
+
+After a stock trade is saved (add/edit/delete) and family income has been synced,
+the SPA posts to `https://api.cnmas.top/notify-stock-trade`. The Worker sends a
+markdown message to the Enterprise WeChat **group robot** webhook.
+
+Worker secret:
+
+| Worker secret | Value |
+| --- | --- |
+| `QY_WECHAT_API_KEY` | Same value as the GitHub Actions secret `QY_Wechat_API_Key` |
+
+If that binding already exists in the `api.cnmas.top` Worker, no new secret is
+needed. The notification is best-effort: a WeCom failure never blocks the trade
+save. Redeploy `tools/deepseek-worker.js` after changing this route.
+

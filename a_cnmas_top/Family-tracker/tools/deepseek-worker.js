@@ -22,6 +22,9 @@
  *           to kick off the single-stock finance batch.)
  *        Name:  WECOM_BOT_TOKEN        Value: <智能机器人 Token>        (Encrypt)
  *        Name:  WECOM_BOT_AES_KEY      Value: <智能机器人 EncodingAESKey> (Encrypt)
+ *        Name:  QY_WECHAT_API_KEY      Value: <企业微信群机器人 Webhook Key> (Encrypt)
+ *          Used by POST /notify-stock-trade to send stock trade alerts; same
+ *          value as the GitHub Actions secret QY_Wechat_API_Key.
  *        Name:  WECOM_ALLOWED_USERIDS  Value: <comma-separated userids>  (optional)
  *        Name:  WECOM_ALLOWED_CHATIDS  Value: <comma-separated chatids>  (optional)
  *          The bot callback is https://api.cnmas.top/wecom-bot and accepts
@@ -96,6 +99,7 @@ const DEEPSEEK_ANTHROPIC_PATH = "/deepseek-anthropic";
 const PODCAST_MAX_BODY_BYTES = 8192;
 
 const WECOM_BOT_PATH = "/wecom-bot";
+const WECOM_WEBHOOK_URL = "https://qyapi.weixin.qq.com/cgi-bin/webhook/send";
 const WECOM_COMMANDS = {
   "wallpaper": {
     eventType: GH_WALLPAPER_DISPATCH_EVENT,
@@ -501,6 +505,55 @@ function beijingSchedule(scheduledTime) {
   };
 }
 
+function notifyText(value, max = 80) {
+  return String(value == null ? "" : value).replace(/[\r\n]+/g, " ").trim().slice(0, max);
+}
+
+function notifyMoney(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n.toFixed(2) : "0.00";
+}
+
+function buildStockTradeMessage(body) {
+  const trade = (body && body.trade && typeof body.trade === "object") ? body.trade : {};
+  const income = (body && body.income && typeof body.income === "object") ? body.income : null;
+  const action = notifyText(body && body.action, 16);
+  const actionLabel = action === "add" ? "新增交易"
+    : action === "edit" ? "修改交易"
+    : action === "delete" ? "删除交易" : "股票交易";
+  const shares = Number(trade.shares) || 0;
+  const side = action === "delete" ? ""
+    : (shares < 0 ? "买入" : shares > 0 ? "卖出" : "股息/红利");
+  const lines = [
+    "### 股票交易提醒",
+    "",
+    "> 操作：" + actionLabel + (side ? "（" + side + "）" : ""),
+    "> 股票：" + (notifyText(trade.code, 40) || "(未知)"),
+  ];
+  if (trade.account) lines.push("> 账户：" + notifyText(trade.account, 40));
+  if (trade.date) lines.push("> 日期：" + notifyText(trade.date, 20));
+  if (action !== "delete") {
+    lines.push("> 股数：" + (Number.isFinite(Number(trade.shares)) ? String(Number(trade.shares)) : "0"));
+    lines.push("> 价格：" + notifyMoney(trade.price));
+    lines.push("> 成交金额：" + notifyMoney(trade.amount));
+    lines.push("> 佣金：" + notifyMoney(trade.commission)
+      + "　印花税：" + notifyMoney(trade.stampTax)
+      + "　过户费：" + notifyMoney(trade.transferFee));
+    lines.push("> 总金额：" + notifyMoney(trade.total));
+  }
+  const syncError = notifyText(body && body.syncError, 120);
+  if (syncError) {
+    lines.push("> 收入同步：失败（" + syncError + "）");
+  } else if (income) {
+    lines.push("> 收入同步：生成 " + (Number(income.generatedCount) || 0)
+      + " 条；待映射账户 " + (Number(income.unmappedCycles) || 0)
+      + "；未匹配红利 " + (Number(income.unmatchedDividends) || 0));
+  }
+  const operator = notifyText(body && body.operator, 40);
+  if (operator) lines.push("> 操作人：" + operator);
+  return lines.join("\n");
+}
+
 function jsonError(status, message, origin) {
   return new Response(JSON.stringify({ error: message }), {
     status,
@@ -789,7 +842,8 @@ export default {
     }
 
     if (pathname !== DEEPSEEK_CHAT_PATH && pathname !== "/" &&
-        pathname !== "/trigger-stock" && pathname !== "/send-stock-detail-email") {
+        pathname !== "/trigger-stock" && pathname !== "/send-stock-detail-email" &&
+        pathname !== "/notify-stock-trade") {
       return jsonError(404, "Not found", origin);
     }
 
@@ -821,6 +875,49 @@ export default {
         return jsonError(502, "GitHub 触发失败：" + ((e && e.message) || e), origin);
       }
       return new Response(JSON.stringify({ ok: true, stock }), {
+        status: 200,
+        headers: { "Content-Type": "application/json", ...corsHeaders(origin) },
+      });
+    }
+
+    if (pathname === "/notify-stock-trade") {
+      let body;
+      try { body = await request.json(); } catch { body = null; }
+      if (!body || typeof body !== "object") {
+        return jsonError(400, "无效的请求内容。", origin);
+      }
+      const key = String(env.QY_WECHAT_API_KEY || "").trim();
+      if (!key) {
+        workerLog("error", "stock_notify", { status: "configuration_error" });
+        return jsonError(500, "未配置企业微信 Webhook（QY_WECHAT_API_KEY）。", origin);
+      }
+      const content = buildStockTradeMessage(body);
+      let sent = null;
+      try {
+        const res = await fetch(WECOM_WEBHOOK_URL + "?key=" + encodeURIComponent(key), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ msgtype: "markdown", markdown: { content } }),
+        });
+        sent = await res.json().catch(() => null);
+        if (!res.ok || !sent || sent.errcode !== 0) {
+          workerLog("error", "stock_notify", {
+            status: "wecom_error",
+            code: sent && sent.errcode,
+          });
+          return jsonError(502, "企业微信发送失败：" +
+            ((sent && sent.errmsg) || res.status), origin);
+        }
+      } catch (e) {
+        workerLog("error", "stock_notify", {
+          status: "network_error", message: String((e && e.message) || e),
+        });
+        return jsonError(502, "企业微信发送失败：" + ((e && e.message) || e), origin);
+      }
+      workerLog("info", "stock_notify", {
+        status: "sent", action: notifyText(body.action, 16),
+      });
+      return new Response(JSON.stringify({ ok: true }), {
         status: 200,
         headers: { "Content-Type": "application/json", ...corsHeaders(origin) },
       });

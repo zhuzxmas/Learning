@@ -6198,6 +6198,35 @@ async function stkLoad() {
   }
 }
 
+async function stkNotifyTrade(rec, action, sync, syncError) {
+  try {
+    const token = await getToken();
+    const res = await fetch(CHAT_API_URL + "/notify-stock-trade", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action,
+        trade: {
+          code: rec.code, account: rec.account, date: rec.date, shares: rec.shares,
+          price: rec.price, amount: rec.amount, commission: rec.commission,
+          stampTax: rec.stampTax, transferFee: rec.transferFee, total: rec.total,
+        },
+        income: sync || null,
+        syncError: syncError || "",
+        operator: (account && (account.name || account.username)) || "",
+      }),
+    });
+    if (!res.ok) {
+      let detail = "";
+      try { detail = (await res.json()).error || ""; } catch { detail = ""; }
+      throw new Error(detail || ("HTTP " + res.status));
+    }
+  } catch (e) {
+    console.warn("stock trade notify:", e);
+  }
+}
+
+
 async function stkSaveMeta() {
   const token = await getToken();
   stkEtagMeta = await stkWriteJson(
@@ -6603,8 +6632,10 @@ async function stkOnSubmit(e) {
   try {
     await stkPersist(isEdit ? { type: "edit", rec } : { type: "add", rec });
     stkResetForm();
+    let sync = null;
+    let syncError = "";
     try {
-      const sync = await stkReconcileIncome();
+      sync = await stkReconcileIncome();
       if (sync.unmappedCycles) {
         setStatus("股票已保存；存在未配置家庭成员的账户，已实现收益同步待处理。", "warn", 8000);
       } else if (sync.unmatchedDividends) {
@@ -6615,8 +6646,10 @@ async function stkOnSubmit(e) {
           : (isEdit ? "已保存修改；家庭收入已同步。" : "已添加并保存。"), "ok", 5000);
       }
     } catch (syncErr) {
-      setStatus("股票已保存，家庭收入同步待重试：" + (syncErr.message || syncErr), "warn", 8000);
+      syncError = syncErr.message || String(syncErr);
+      setStatus("股票已保存，家庭收入同步待重试：" + syncError, "warn", 8000);
     }
+    stkNotifyTrade(rec, isEdit ? "edit" : "add", sync, syncError);
     try {
       await stkReconcileForum();
     } catch (forumErr) {
@@ -6671,12 +6704,16 @@ async function stkDelete(id) {
   stkRender();
   try {
     await stkPersist({ type: "delete", id });
+    let sync = null;
+    let syncError = "";
     try {
-      await stkReconcileIncome();
+      sync = await stkReconcileIncome();
       setStatus("交易已删除，家庭收入已同步。", "ok", 4000);
     } catch (syncErr) {
-      setStatus("交易已删除，家庭收入同步待重试：" + (syncErr.message || syncErr), "warn", 8000);
+      syncError = syncErr.message || String(syncErr);
+      setStatus("交易已删除，家庭收入同步待重试：" + syncError, "warn", 8000);
     }
+    stkNotifyTrade(r, "delete", sync, syncError);
     try {
       await stkReconcileForum();
     } catch (forumErr) {
