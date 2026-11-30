@@ -35,6 +35,11 @@ const context = vm.createContext({
   StockRealization, els,
   document: { createElement: () => new Element() },
   stockRecords: [],
+  stkMeta: null,
+  STK_FEE_DEFAULTS: {
+    a: { comm: 0.0001, commMin: 5, stamp: 0.0005, transfer: 0.00001 },
+    h: { comm: 0.0002, commMin: 5, stamp: 0.001127, transfer: 0 },
+  },
   STK_BAR_COLORS: ["#111111", "#222222", "#333333"],
   STK_HOLDING_STOCK_COLORS: ["#111111", "#222222", "#333333"],
   STK_FUND_COLORS: ["#f11111", "#f22222"],
@@ -44,7 +49,7 @@ const context = vm.createContext({
   escapeHtml: (value) => String(value == null ? "" : value)
     .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"),
 });
-for (const name of ["stkHoldingKind", "stkHoldingSort", "stkHoldingsRows", "stkRenderHoldings"]) {
+for (const name of ["stkIsFundCode", "stkHoldingKind", "stkHoldingSort", "stkHoldingsRows", "stkRenderHoldings", "stkComputeDerived"]) {
   const match = app.match(new RegExp(`^function ${name}\\([^]*?^}`, "m"));
   assert.ok(match, name);
   vm.runInContext(match[0], context);
@@ -55,6 +60,21 @@ for (const code of ["510300沪深300ETF", "510300", "159915创业板ETF", "15991
 }
 for (const code of ["000001测试", "600132重庆啤酒", "H01548金斯瑞", "东方电气600875", "88--5302"]) {
   assert.equal(context.stkHoldingKind(code), "stock", code);
+}
+
+// Fund trades: commission only (no stamp tax, no transfer fee).
+{
+  const buy = context.stkComputeDerived("510300沪深300ETF", 4, -10000, 0);
+  assert.equal(buy.stampTax, 0);
+  assert.equal(buy.transferFee, 0);
+  assert.equal(buy.commission, -5);
+  const sell = context.stkComputeDerived("159915创业板ETF", 2, 10000, 0);
+  assert.equal(sell.stampTax, 0);
+  assert.equal(sell.transferFee, 0);
+  assert.ok(sell.commission < 0);
+  const stock = context.stkComputeDerived("600132重庆啤酒", 10, 1000, 0);
+  assert.ok(stock.stampTax < 0);
+  assert.ok(stock.transferFee < 0);
 }
 
 const trade = (id, date, shares, total, extra = {}) => ({

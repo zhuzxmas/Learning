@@ -608,7 +608,7 @@
               <div class="field"><label for="stkTotal">总金额（实际到账）</label>
                 <input type="number" id="stkTotal" step="0.01" readonly tabindex="-1" placeholder="0" /></div>
             </div>
-            <p class="muted mini" id="stkDerivedNote">成交金额/佣金/印花税/过户费/总金额 按交易规则自动算出，无需填写。</p>
+             <p class="muted mini" id="stkDerivedNote">成交金额/佣金/印花税/过户费/总金额 按交易规则自动算出（基金仅收佣金），无需填写。</p>
           </div>
 
           <div class="form-actions">
@@ -760,7 +760,7 @@
         </div>
         <div class="cat-manager">
           <h3>佣金 / 费率设置</h3>
-          <p class="muted mini">费率为小数（0.0001 = 万一）；最低佣金为元。修改后只影响之后新增的交易，历史记录不变。</p>
+           <p class="muted mini">费率为小数（0.0001 = 万一）；最低佣金为元。修改后只影响之后新增的交易，历史记录不变。基金（51/15 开头）仅收佣金，无印花税和过户费。</p>
           <div class="fee-block">
             <div class="fee-group-title">A股（非 H 开头）</div>
             <div class="money-grid">

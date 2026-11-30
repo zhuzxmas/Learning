@@ -6046,6 +6046,7 @@ function stkVisAccounts() {
  * Intermediate values are kept unrounded; 总金额 sums the unrounded parts.  */
 function stkComputeDerived(code, price, shares, fx) {
   const isH = !!code && code[0] === "H";
+  const isFund = !isH && stkIsFundCode(code);
   const rate = isH ? (fx || 1) : 1;
   const amt = isH ? price * shares * rate : price * shares;
 
@@ -6055,12 +6056,14 @@ function stkComputeDerived(code, price, shares, fx) {
   // Commission: magnitude = max(最低佣金, |金额|×费率), always a cost (negative).
   const comm = -Math.max(fee.commMin, Math.abs(amt) * fee.comm);
 
+  // Funds (51xxxx / 15xxxx ETFs) only pay commission: no stamp tax, no transfer fee.
   let stamp;
-  if (isH) stamp = shares <= 0 ? amt * fee.stamp : -amt * fee.stamp;
+  if (isFund) stamp = 0;
+  else if (isH) stamp = shares <= 0 ? amt * fee.stamp : -amt * fee.stamp;
   else stamp = shares <= 0 ? 0 : -amt * fee.stamp;
 
   let transfer;
-  if (isH) transfer = 0;
+  if (isFund || isH) transfer = 0;
   else transfer = shares <= 0 ? amt * fee.transfer : -amt * fee.transfer;
 
   const total = amt + comm + stamp + transfer;
@@ -6473,7 +6476,7 @@ function stkSetDerivedEditable(editable) {
     els.stkDerivedNote.textContent = "填写成交金额和费用，总金额（实际到账）自动计算。";
   } else {
     els.stkDerivedTitle.textContent = "自动计算（只读）";
-    els.stkDerivedNote.textContent = "成交金额/佣金/印花税/过户费/总金额 按交易规则自动算出，无需填写。";
+    els.stkDerivedNote.textContent = "成交金额/佣金/印花税/过户费/总金额 按交易规则自动算出（基金仅收佣金），无需填写。";
   }
 }
 
@@ -7318,11 +7321,13 @@ function stkRenderChart() {
 /* --------------------------- Stock holdings ------------------------------ */
 // 51xxxx = Shanghai exchange-traded fund, 15xxxx = Shenzhen ETF. Only the
 // security code field is inspected so account numbers can never leak in.
-function stkHoldingKind(code) {
+function stkIsFundCode(code) {
   const text = String(code || "").toUpperCase();
-  if (/(?:^|\D)51\d{4}(?:\D|$)/.test(text)) return "fund";
-  if (/(?:^|\D)15\d{4}(?:\D|$)/.test(text)) return "fund";
-  return "stock";
+  return /(?:^|\D)51\d{4}(?:\D|$)/.test(text) || /(?:^|\D)15\d{4}(?:\D|$)/.test(text);
+}
+
+function stkHoldingKind(code) {
+  return stkIsFundCode(code) ? "fund" : "stock";
 }
 
 function stkHoldingsRows() {

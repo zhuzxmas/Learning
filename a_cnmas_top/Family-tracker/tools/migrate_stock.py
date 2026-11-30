@@ -14,7 +14,7 @@ Output JSON: { "records": [ { id, code, price, shares, fx, date, account,
 
 Console note: Windows console is cp1252 -> we never print Chinese text.
 """
-import csv, json, os, sys, uuid, datetime
+import csv, json, os, re, sys, uuid, datetime
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)                       # spending-tracker/
@@ -58,6 +58,8 @@ def compute(code, price, shares, fx):
     Intermediate values are kept unrounded; total sums the unrounded parts.
     """
     is_h = bool(code) and code[0] == "H"
+    is_fund = (not is_h) and bool(
+        re.search(r"(?:^|\D)(?:51\d{4}|15\d{4})(?:\D|$)", str(code or "").upper()))
     if is_h:
         rate = fx if fx else 1.0
         amt = price * shares * rate
@@ -79,12 +81,14 @@ def compute(code, price, shares, fx):
         else:
             comm = -amt * 0.0001
 
-    if is_h:
+    if is_fund:
+        stamp = 0.0
+    elif is_h:
         stamp = amt * 0.001127 if shares <= 0 else -amt * 0.001127
     else:
         stamp = 0.0 if shares <= 0 else -amt * 0.0005
 
-    if is_h:
+    if is_fund or is_h:
         transfer = 0.0
     else:
         transfer = amt * 0.00001 if shares <= 0 else -amt * 0.00001
