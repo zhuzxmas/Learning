@@ -24,8 +24,8 @@ The Application (client) ID comes from your Entra app registration
 (Azure portal -> App registrations). The registration must:
   - support "Personal Microsoft accounts"
   - have "Allow public client flows" = Yes
-  - have delegated Graph permission Files.ReadWrite.All (offline_access is
-    included automatically by the flow below)
+  - have delegated Graph permissions Files.ReadWrite.All, Calendars.Read and
+    Mail.Read (offline_access is included automatically by the flow below)
 """
 
 import sys
@@ -40,9 +40,9 @@ DEVICECODE_URL = AUTHORITY + "/oauth2/v2.0/devicecode"
 TOKEN_URL = AUTHORITY + "/oauth2/v2.0/token"
 
 # offline_access -> refresh token; the rest match what the Action needs.
-# Calendars.Read lets the summarizer read upcoming events from the account's
-# own calendars (the automation account owns the calendars we care about).
-SCOPES = "offline_access Files.ReadWrite.All User.Read Calendars.Read"
+# Calendars.Read lets the summarizer read calendar events, Mail.Read lets it
+# read the personal inbox and sent items for the digest.
+SCOPES = "offline_access Files.ReadWrite.All User.Read Calendars.Read Mail.Read"
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RT_ENC_PATH = os.path.join(HERE, "rt.enc")

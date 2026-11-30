@@ -28,8 +28,10 @@ Optional:
 
 import base64
 import datetime as dt
+import html
 import json
 import os
+import re
 import sys
 import requests
 from cryptography.fernet import Fernet
@@ -39,14 +41,30 @@ from zoneinfo import ZoneInfo
 AUTHORITY = "https://login.microsoftonline.com/consumers"
 TOKEN_URL = AUTHORITY + "/oauth2/v2.0/token"
 GRAPH = "https://graph.microsoft.com/v1.0"
-SCOPES = "offline_access Files.ReadWrite.All User.Read Calendars.Read"
+SCOPES = "offline_access Files.ReadWrite.All User.Read Calendars.Read Mail.Read"
 
 # The two OneDrive shared folders (same links the SPA uses).
 BLOG_FOLDER_SHARE_URL = "https://1drv.ms/f/c/7f804b34b24d36bb/IgD_C9X6ML7pSIzB8ZAu2f_4AcwVLgqme1RgJDphTWTghrM"
 CHAT_FOLDER_SHARE_URL = "https://1drv.ms/f/c/7f804b34b24d36bb/IgB5autcGzJOSKCznhJ1X0n3AVgMO_Xx2FjWRhpgk4vP1ag?email=celine_mas%40outlook.com&e=Lsf6a0"
 OTHER_TRACKER_FOLDER_SHARE_URL = "https://1drv.ms/f/c/7f804b34b24d36bb/IgCbS1q24rUkSajMLkNxkDtLAcWbFicegxxe-3yOfzGATqc?email=celine_mas%40outlook.com&e=76QT2n"
 
+# Podcast folder: set PODCAST_FOLDER_SHARE_URL to a share link, otherwise the
+# summarizer falls back to the personal OneDrive path used by podcast_completed.py.
+PODCAST_FOLDER_SHARE_URL = os.environ.get("PODCAST_FOLDER_SHARE_URL", "").strip()
+PODCAST_DEFAULT_FOLDER_PATH = "/Apps/PodcastTracker"
+PODCAST_DESCRIPTION_MAX_CHARS = 500
+PODCAST_REVIEW_MAX_CHARS = 1200
+
 DEEPSEEK_URL = "https://api.deepseek.com/chat/completions"
+
+# Senders whose mail should not feed the digest (notifications / automation).
+EMAIL_EXCLUDED_SENDERS = {
+    "powerautomatenoreply@microsoft.com",
+    "12306@rails.com.cn",
+    "ccsvc@message.cmbchina.com",
+}
+EMAIL_MAX_CHARS = 1500
+EMAIL_FOLDERS = (("inbox", "收件"), ("sentitems", "发件"))
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RT_ENC_PATH = os.path.join(HERE, "rt.enc")
@@ -59,11 +77,13 @@ BEIJING = ZoneInfo("Asia/Shanghai")
 
 SYSTEM_PROMPT = (
     "你是一位贴心的生活记录助手。以下是我最近 {days} 天的生活博客正文、贴吧主题与回复、"
-    "旅行记录、AI 对话记录，以及同一时期日历里已经发生的日程记录。"
+    "旅行记录、AI 对话记录、Outlook 邮件（收件箱与已发送）、听完的播客（含节目信息、简介与我的评价），"
+    "以及同一时期日历里已经发生的日程记录。"
     "请用中文输出一份 Markdown 摘要，包含：\n"
     "1. 本期概览（4-5 句，覆盖本期涉及的主要主题）\n"
     "2. 本期要点：把博客和贴吧里发生的事、讨论、心情、值得记住的瞬间，旅行记录中的地点与同行人，"
-    "AI 对话里我关心的问题、结论、建议，以及日历里记录的活动与安排，全部融合在一起，"
+    "AI 对话里我关心的问题、结论、建议，邮件与播客里值得留意的信息，"
+    "以及日历里记录的活动与安排，全部融合在一起，"
     "按时间/主题梳理成一条连贯的脉络，串成一个整体（不要按数据来源分栏）\n"
     "3. 待办 / 后续：从中抽取尚未完成或需要跟进的事项\n"
     "4. 一句话总结与鼓励\n"
@@ -528,6 +548,151 @@ def collect_calendar(token, window):
     return ["### [日历] %s\n%s" % (cname, "\n".join(r[1] for r in rows))]
 
 
+# ---- collect email --------------------------------------------------------
+def _strip_html(value):
+    text = re.sub(r"(?is)<(script|style).*?</\1>", " ", str(value or ""))
+    text = re.sub(r"(?s)<br\s*/?>", "\n", text, flags=re.I)
+    text = re.sub(r"(?s)</p\s*>", "\n", text, flags=re.I)
+    text = re.sub(r"(?s)<[^>]+>", " ", text)
+    text = html.unescape(text).replace("\xa0", " ")
+    lines = [re.sub(r"[ \t\f\v]+", " ", line).strip() for line in text.split("\n")]
+    text = "\n".join(line for line in lines if line)
+    return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
+def _email_address(value):
+    if isinstance(value, list):
+        value = value[0] if value else {}
+    if not isinstance(value, dict):
+        return ""
+    return ((value.get("emailAddress") or {}).get("address") or "").strip()
+
+
+def _graph_paged(token, url):
+    headers = {"Authorization": "Bearer " + token}
+    out = []
+    while url:
+        r = requests.get(url, headers=headers)
+        if not r.ok:
+            print("WARN: graph request failed (%s): %s %s"
+                  % (url.split("?")[0], r.status_code, r.text[:200]))
+            break
+        d = r.json()
+        out.extend(d.get("value", []))
+        url = d.get("@odata.nextLink")
+    return out
+
+
+def collect_email(token, window):
+    """Collect inbox and sent mail from the personal Outlook mailbox."""
+    start = window["start_utc"].strftime("%Y-%m-%dT%H:%M:%SZ")
+    select = "subject,receivedDateTime,from,toRecipients,ccRecipients,bodyPreview,body"
+    parts = []
+    for folder, direction in EMAIL_FOLDERS:
+        url = ("%s/me/mailFolders/%s/messages"
+               "?$filter=receivedDateTime ge %s"
+               "&$select=%s&$orderby=receivedDateTime&$top=100"
+               % (GRAPH, folder, start, select))
+        for mail in _graph_paged(token, url):
+            if not in_utc_window(mail.get("receivedDateTime"), window):
+                continue
+            sender = _email_address(mail.get("from"))
+            if sender.lower() in EMAIL_EXCLUDED_SENDERS:
+                continue
+            subject = (mail.get("subject") or "(无主题)").strip()
+            body = _strip_html((mail.get("body") or {}).get("content")
+                               or mail.get("bodyPreview"))
+            if len(body) > EMAIL_MAX_CHARS:
+                body = body[:EMAIL_MAX_CHARS] + "…"
+            created = parse_utc(mail.get("receivedDateTime"))
+            date = created.astimezone(BEIJING).strftime("%Y-%m-%d %H:%M")
+            if direction == "发件":
+                recipients = [_email_address(r) for r in (mail.get("toRecipients") or [])]
+                recipients += [_email_address(r) for r in (mail.get("ccRecipients") or [])]
+                people = "收件人：" + "、".join([r for r in recipients if r] or ["(无)"])
+            else:
+                people = "发件人：" + (sender or "(未知)")
+            lines = ["### [邮件·%s] %s %s" % (direction, date, subject), people]
+            if body:
+                lines.append(body)
+            parts.append((created, "\n".join(lines)))
+    parts.sort(key=lambda item: item[0])
+    return [item[1] for item in parts]
+
+
+# ---- collect podcasts -----------------------------------------------------
+def _fmt_duration(seconds):
+    try:
+        seconds = int(seconds)
+    except (TypeError, ValueError):
+        return ""
+    if seconds <= 0:
+        return ""
+    hours, rem = divmod(seconds, 3600)
+    minutes = rem // 60
+    return "%d小时%02d分" % (hours, minutes) if hours else "%d分" % minutes
+
+
+def _podcast_base(token):
+    if PODCAST_FOLDER_SHARE_URL:
+        return resolve_folder(token, PODCAST_FOLDER_SHARE_URL)
+    return "%s/me/drive/root:%s" % (GRAPH, PODCAST_DEFAULT_FOLDER_PATH)
+
+
+def collect_podcasts(token, window):
+    """Collect podcast episodes completed in the window, including reviews."""
+    base = _podcast_base(token)
+    raw = get_text(token, base, "podcast-history.json")
+    try:
+        records = json.loads(raw or "{}").get("records", [])
+    except (TypeError, ValueError):
+        records = []
+    parts = []
+    for record in records:
+        if not isinstance(record, dict):
+            continue
+        completed = parse_utc(record.get("completedAt"))
+        if not completed or not (window["start_utc"] <= completed <= window["end_utc"]):
+            continue
+        title = (record.get("title") or "(未知单集)").strip()
+        show = (record.get("showTitle") or "").strip()
+        when = completed.astimezone(BEIJING).strftime("%Y-%m-%d %H:%M")
+        lines = ["### [播客] %s%s" % (title, "（%s）" % show if show else "")]
+        lines.append("- 听完：%s" % when)
+        duration = _fmt_duration(record.get("durationSeconds"))
+        if duration:
+            lines.append("- 时长：%s" % duration)
+        description = re.sub(r"\s+", " ", record.get("description") or "").strip()
+        if description:
+            if len(description) > PODCAST_DESCRIPTION_MAX_CHARS:
+                description = description[:PODCAST_DESCRIPTION_MAX_CHARS] + "…"
+            lines.append("- 简介：%s" % description)
+        review = (record.get("review") or "").strip()
+        if review:
+            if len(review) > PODCAST_REVIEW_MAX_CHARS:
+                review = review[:PODCAST_REVIEW_MAX_CHARS] + "…"
+            lines.append("- 评价：%s" % review.replace("\n", " "))
+        parts.append((completed, "\n".join(lines)))
+    parts.sort(key=lambda item: item[0])
+    return [item[1] for item in parts]
+
+
+# ---- account diagnostics --------------------------------------------------
+def log_mailbox(token):
+    r = requests.get(
+        "%s/me?$select=mail,userPrincipalName,proxyAddresses" % GRAPH,
+        headers={"Authorization": "Bearer " + token},
+    )
+    if not r.ok:
+        print("WARN: cannot read /me: %s %s" % (r.status_code, r.text[:200]))
+        return
+    d = r.json()
+    aliases = [str(a).split(":")[-1] for a in (d.get("proxyAddresses") or [])]
+    print("Mailbox: %s (UPN %s); aliases: %s" % (
+        d.get("mail") or "(none)", d.get("userPrincipalName") or "?",
+        ", ".join(aliases) or "(none)"))
+
+
 # ---- DeepSeek -------------------------------------------------------------
 def summarize(corpus, model):
     key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
@@ -603,6 +768,7 @@ def main():
     print("Collecting Beijing window %s .. %s" % (
         window["start_bj"].strftime("%Y-%m-%d %H:%M"),
         window["end_bj"].strftime("%Y-%m-%d %H:%M")))
+    log_mailbox(access_token)
 
     blog_base, blog_parts = collect_blog(access_token, window)
     model = load_summary_model(access_token, blog_base)
@@ -611,17 +777,20 @@ def main():
     travel_parts = collect_travel(access_token, window)
     chat_parts = collect_chats(access_token, window)
     cal_parts = collect_calendar(access_token, window)
+    email_parts = collect_email(access_token, window)
+    podcast_parts = collect_podcasts(access_token, window)
     print("Found %d blog posts, %d blog comment blocks, %d forum topics, %d travel blocks, "
-          "%d chats, %d calendar blocks." % (
+          "%d chats, %d calendar blocks, %d emails, %d podcasts." % (
               len(blog_parts), len(comment_parts), len(forum_parts), len(travel_parts),
-              len(chat_parts), len(cal_parts)))
+              len(chat_parts), len(cal_parts), len(email_parts), len(podcast_parts)))
 
-    if not blog_parts and not comment_parts and not forum_parts and not travel_parts and not chat_parts and not cal_parts:
+    if not blog_parts and not comment_parts and not forum_parts and not travel_parts and not chat_parts and not cal_parts and not email_parts and not podcast_parts:
         print("No activity in the window. Nothing to summarize; exiting.")
         return
 
     corpus = "\n\n".join(
-        blog_parts + comment_parts + forum_parts + travel_parts + chat_parts + cal_parts)
+        blog_parts + comment_parts + forum_parts + travel_parts + chat_parts + cal_parts
+        + email_parts + podcast_parts)
     # Safety cap so a huge window can't blow up the request.
     max_chars = 120000
     if len(corpus) > max_chars:

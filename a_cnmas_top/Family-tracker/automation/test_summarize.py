@@ -169,5 +169,75 @@ class CollectorTests(unittest.TestCase):
         self.assertIn("总结评论", parts[0])
 
 
+    def test_email_collects_inbox_and_sent_and_skips_excluded(self):
+        def mail(subject, when, sender, to=None, body="<p>正文</p>"):
+            return {
+                "receivedDateTime": when, "subject": subject,
+                "from": {"emailAddress": {"address": sender}},
+                "toRecipients": [{"emailAddress": {"address": t}} for t in (to or [])],
+                "ccRecipients": [], "bodyPreview": "预览",
+                "body": {"content": body},
+            }
+
+        inbox = {"value": [
+            mail("窗口内来信", "2026-08-19T01:00:00Z", "friend@example.com"),
+            mail("通知来信", "2026-08-19T02:00:00Z", "PowerAutomateNoReply@microsoft.com"),
+            mail("窗口前来信", "2026-08-01T01:00:00Z", "old@example.com"),
+        ]}
+        sent = {"value": [
+            mail("窗口内回信", "2026-08-19T03:00:00Z", "me@outlook.com", to=["friend@example.com"]),
+        ]}
+
+        class Resp:
+            def __init__(self, data):
+                self._data = data
+                self.ok = True
+                self.status_code = 200
+                self.text = ""
+
+            def json(self):
+                return self._data
+
+        def fake_get(url, **_kwargs):
+            if "mailFolders/inbox" in url:
+                return Resp(inbox)
+            if "mailFolders/sentitems" in url:
+                return Resp(sent)
+            return Resp({"value": []})
+
+        with patch.object(summarize, "PODCAST_FOLDER_SHARE_URL", ""), \
+             patch.object(summarize.requests, "get", side_effect=fake_get):
+            parts = summarize.collect_email("token", self.window)
+        text = "\n".join(parts)
+        self.assertEqual(len(parts), 2)
+        self.assertIn("[邮件·收件]", text)
+        self.assertIn("[邮件·发件]", text)
+        self.assertIn("窗口内来信", text)
+        self.assertIn("窗口内回信", text)
+        self.assertIn("收件人：friend@example.com", text)
+        self.assertNotIn("通知来信", text)
+        self.assertNotIn("窗口前来信", text)
+
+    def test_podcasts_filter_completed_at_and_include_review(self):
+        records = {"records": [
+            {"title": "本期单集", "showTitle": "节目A", "durationSeconds": 3723,
+             "description": "简介文本", "review": "很好听",
+             "completedAt": "2026-08-19T01:00:00Z"},
+            {"title": "窗口前单集", "showTitle": "节目B", "durationSeconds": 60,
+             "completedAt": "2026-08-01T01:00:00Z"},
+        ]}
+        with patch.object(summarize, "PODCAST_FOLDER_SHARE_URL", ""), \
+             patch.object(summarize, "get_text", return_value=json.dumps(records)):
+            parts = summarize.collect_podcasts("token", self.window)
+        text = "\n".join(parts)
+        self.assertEqual(len(parts), 1)
+        self.assertIn("本期单集", text)
+        self.assertIn("节目A", text)
+        self.assertIn("1小时02分", text)
+        self.assertIn("简介：简介文本", text)
+        self.assertIn("评价：很好听", text)
+        self.assertNotIn("窗口前单集", text)
+
+
 if __name__ == "__main__":
     unittest.main()

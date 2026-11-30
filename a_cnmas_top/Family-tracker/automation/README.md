@@ -1,6 +1,7 @@
 # OneDrive 14 天摘要（GitHub Action）
 
-每 ~14 天自动读取**期间发表的生活博客与评论、贴吧新主题/新回复、旅行记录、AI 对话和日历记录**，
+每 ~14 天自动读取**期间发表的生活博客与评论、贴吧新主题/新回复、旅行记录、AI 对话、日历记录、
+Outlook 邮件（收件箱 + 已发送）以及听完的播客（节目信息、时长、简介和我的评价）**，
 交给 **DeepSeek** 汇总成一份中文 Markdown，写回 OneDrive **博客文件夹的
 `summaries/`** 子文件夹。评论按发表时间独立纳入，不会重复原文章；旧博客在本期修改不会纳入；贴吧按活动时间筛选，旅行按实际旅行日期筛选。
 
@@ -46,6 +47,11 @@ python bootstrap.py <你的 client_id>
 - 写出 `automation/rt.enc`；
 - 打印要配置的 4 个值（client id / TOKEN_ENC_KEY / refresh token / DeepSeek key）。
 
+> 需要读取邮件时，授权会请求 `Mail.Read`（收件箱 + 已发送）。若 `rt.enc` 是在加入
+> `Mail.Read` 之前生成的，请**重新运行一次 `bootstrap.py`** 完成授权，并更新
+> `rt.enc`、`ONEDRIVE_REFRESH_TOKEN`、`TOKEN_ENC_KEY`。运行日志会打印 `Mailbox: ...`
+> 及其别名，便于确认读取的是哪个邮箱。
+
 > 公司电脑因 SSL 拦截可能登录失败，请用家庭网络或手机热点。
 
 ## 三、配置 GitHub 仓库
@@ -61,6 +67,7 @@ python bootstrap.py <你的 client_id>
    | `TOKEN_ENC_KEY` | bootstrap 打印的 Fernet 密钥 |
    | `ONEDRIVE_REFRESH_TOKEN` | bootstrap 打印的 refresh token（仅首次兜底） |
    | `DEEPSEEK_API_KEY` | 你的 DeepSeek key |
+   | `PODCAST_FOLDER_SHARE_URL` | 可选：播客文件夹分享链接；留空则用 `/Apps/PodcastTracker` |
 
    > `TOKEN_ENC_KEY` 和明文 refresh token **绝不要**写进代码/仓库文件，只放 Secrets。
    > `rt.enc` 因为已用 `TOKEN_ENC_KEY` 加密，才可以安全提交。
@@ -71,7 +78,7 @@ python bootstrap.py <你的 client_id>
 ## 四、验证
 
 - **Actions** 标签 → 选 “OneDrive 14-day summary” → **Run workflow** 手动跑一次。
-- 日志应显示找到的博客、贴吧、旅行、对话和日历数量，调用 DeepSeek，并写回
+- 日志应显示找到的博客、贴吧、旅行、对话、日历、邮件和播客数量，调用 DeepSeek，并写回
   `summaries/summary-YYYY-MM-DD.md`。
 - 去 OneDrive 博客文件夹的 `summaries/` 看是否生成了摘要 `.md`。
 - 仓库应出现一个 `chore: rotate OneDrive refresh token [skip ci]` 的自动提交
