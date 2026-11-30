@@ -1339,6 +1339,20 @@ button.blog-tag:hover { background: #dbeafe; }
   width: 100%; min-width: 0; padding: 8px 10px;
   border: 1px solid #cbd5e1; border-radius: 8px; font-size: 15px;
 }
+.summary-filter-setting {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid #dbe4f0;
+}
+.summary-filter-setting label { font-weight: 600; }
+.summary-filter-setting textarea {
+  width: 100%; min-width: 0; padding: 8px 10px;
+  border: 1px solid #cbd5e1; border-radius: 8px;
+  font-size: 14px; font-family: inherit; resize: vertical;
+}
+.summary-filter-setting .btn { justify-self: start; }
 @media (max-width: 640px) {
   .summary-model-setting { grid-template-columns: 1fr; }
   .summary-model-setting .btn { justify-self: start; }

@@ -102,6 +102,10 @@ refresh token 的 90 天滑动有效期，token 不会过期。
 - **模型**：在网页“定期总结 → 数据来源与范围”中编辑并保存；写入博客目录的
   `summary-settings.json`。未设置时默认 `deepseek-v4-flash`。环境变量
   `DEEPSEEK_MODEL` 仅作为显式覆盖。
+- **邮件过滤**：同一面板可维护 `summary-settings.json` 的
+  `emailExcludeSubjects`（主题关键词）与 `emailExcludeSenders`（发件人邮箱），
+  与内置过滤（`筹码排行`、`12306@rails.com.cn` 等）合并生效；主题按子串、
+  发件人按邮箱精确匹配，均忽略大小写。
 - **重跑历史窗口**：手动运行工作流时可填写 `summary_end_beijing`，格式
   `YYYY-MM-DD HH:MM`；输出会覆盖该北京时间日期对应的总结文件。
 - **打印发送内容**：`LOG_PROMPT=1` 时会把发给 DeepSeek 的完整 prompt（含博客/对话原文）

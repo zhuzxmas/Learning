@@ -2120,14 +2120,25 @@
                 <li>旅行记录：按实际旅行日期，包含地点、同行人员和备注。</li>
                 <li>AI 对话：仅包含期间新增的消息，并保留对话标题。</li>
                 <li>日历：已经发生的日程、时间、地点和简要说明。</li>
+                <li>Outlook 邮件：期间收件箱与已发送，包含主题、收发件人、时间和正文摘要。</li>
+                <li>企业邮箱 cnmas.top：zhuzx@cnmas.top 及其别名 z@cnmas.top 的收件箱与已发送。</li>
+                <li>播客：期间听完的单集，包含节目、单集名、时长、简介和我写的评价；评价同步到博客后，其评论计入博客评论。</li>
               </ul>
-              <p>图片、音频和视频不参与总结。AI 会将以上信息融合为概览、要点、待办及一句话总结与鼓励。</p>
+              <p>自动通知类邮件（如 12306、GitHub 通知）以及主题含“筹码排行”的邮件默认不参与总结，可在下方自定义。图片、音频和视频不参与总结。AI 会将以上信息融合为概览、要点、待办及一句话总结与鼓励。</p>
               <div class="summary-model-setting">
                 <label for="summaryModelInput">总结模型</label>
                 <input type="text" id="summaryModelInput" autocomplete="off" placeholder="deepseek-v4-flash" />
                 <button type="button" class="btn btn-primary" id="summaryModelSaveBtn" disabled>保存模型</button>
               </div>
               <p class="muted mini" id="summaryModelHint">正在载入当前模型…</p>
+              <div class="summary-filter-setting">
+                <label for="summaryExcludeSubjects">不纳入的邮件主题关键词（每行一个）</label>
+                <textarea id="summaryExcludeSubjects" rows="2" placeholder="例如：筹码排行"></textarea>
+                <label for="summaryExcludeSenders">不纳入的发件人邮箱（每行一个）</label>
+                <textarea id="summaryExcludeSenders" rows="2" placeholder="例如：12306@rails.com.cn"></textarea>
+                <button type="button" class="btn btn-primary" id="summaryFilterSaveBtn">保存过滤设置</button>
+              </div>
+              <p class="muted mini" id="summaryFilterHint">正在载入过滤设置…</p>
             </div>
           </details>
           <div id="blogViewBody" class="blog-body"></div>

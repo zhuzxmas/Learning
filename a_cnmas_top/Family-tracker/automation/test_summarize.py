@@ -329,5 +329,24 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(text, "{\"records\": []}")
 
 
+    def test_load_email_filters_merges_defaults_and_settings(self):
+        settings = json.dumps({
+            "emailExcludeSubjects": ["广告推广"],
+            "emailExcludeSenders": ["Spam@Example.com"],
+        })
+        with patch.object(summarize, "get_text", return_value=settings):
+            senders, subjects = summarize.load_email_filters("token", "base")
+        self.assertIn("12306@rails.com.cn", senders)
+        self.assertIn("powerautomatenoreply@microsoft.com", senders)
+        self.assertIn("spam@example.com", senders)
+        self.assertIn("筹码排行", subjects)
+        self.assertIn("广告推广", subjects)
+
+    def test_email_excluded_matches_subject_and_sender(self):
+        self.assertTrue(summarize._email_excluded("a@b.com", "每日广告", set(), {"广告"}))
+        self.assertTrue(summarize._email_excluded("A@B.com", "hi", {"a@b.com"}, set()))
+        self.assertFalse(summarize._email_excluded("c@d.com", "hello", {"a@b.com"}, {"广告"}))
+
+
 if __name__ == "__main__":
     unittest.main()

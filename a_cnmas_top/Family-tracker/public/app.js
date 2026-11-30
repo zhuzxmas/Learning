@@ -855,6 +855,10 @@ const els = {
   summaryModelInput: $("summaryModelInput"),
   summaryModelSaveBtn: $("summaryModelSaveBtn"),
   summaryModelHint: $("summaryModelHint"),
+  summaryExcludeSubjects: $("summaryExcludeSubjects"),
+  summaryExcludeSenders: $("summaryExcludeSenders"),
+  summaryFilterSaveBtn: $("summaryFilterSaveBtn"),
+  summaryFilterHint: $("summaryFilterHint"),
   blogViewBody: $("blogViewBody"),
   blogComments: $("blogComments"), blogCommentCount: $("blogCommentCount"), blogCommentList: $("blogCommentList"), blogCommentEmpty: $("blogCommentEmpty"),
   blogCommentLabel: $("blogCommentLabel"), blogEditCommentId: $("blogEditCommentId"), blogCommentInput: $("blogCommentInput"), blogCommentSubmitBtn: $("blogCommentSubmitBtn"), blogCommentCancelBtn: $("blogCommentCancelBtn"),
@@ -11246,6 +11250,8 @@ function blogActiveSection() {
 let summaryModel = SUMMARY_MODEL_DEFAULT;
 let summarySettingsEtag = null;
 let summarySettingsLoaded = false;
+let summaryExcludeSubjects = [];
+let summaryExcludeSenders = [];
 const BLOG_LIST_PAGE_SIZE = 20;
 let blogListPage = 0;
 
@@ -11392,19 +11398,36 @@ async function blogWriteText(token, path, text) {
   if (!res.ok) throw new Error("保存失败(" + path + ")：" + res.status + " " + (await res.text()));
 }
 
+function summaryParseList(value) {
+  const items = Array.isArray(value) ? value : String(value || "").split(/[\n,，;；]+/);
+  return [...new Set(items.map((item) => String(item).trim()).filter(Boolean))];
+}
+
+function summaryFiltersFromData(data) {
+  return {
+    subjects: summaryParseList(Array.isArray(data && data.emailExcludeSubjects) ? data.emailExcludeSubjects : []),
+    senders: summaryParseList(Array.isArray(data && data.emailExcludeSenders) ? data.emailExcludeSenders : []),
+  };
+}
+
 async function loadSummarySettings(token) {
   const res = await fetch(blogContentUrl(SUMMARY_SETTINGS_FILE), { headers: { Authorization: "Bearer " + token } });
   if (res.status === 404) {
-    summaryModel = SUMMARY_MODEL_DEFAULT; summarySettingsEtag = null; summarySettingsLoaded = true;
+    summaryModel = SUMMARY_MODEL_DEFAULT; summaryExcludeSubjects = []; summaryExcludeSenders = [];
+    summarySettingsEtag = null; summarySettingsLoaded = true;
   } else if (res.ok) {
     let data = null; try { data = await res.json(); } catch {}
     summaryModel = String(data && data.model || SUMMARY_MODEL_DEFAULT).trim() || SUMMARY_MODEL_DEFAULT;
+    const filters = summaryFiltersFromData(data);
+    summaryExcludeSubjects = filters.subjects; summaryExcludeSenders = filters.senders;
     summarySettingsEtag = res.headers.get("ETag"); summarySettingsLoaded = true;
   } else {
-    summaryModel = SUMMARY_MODEL_DEFAULT; summarySettingsLoaded = true;
-    throw new Error("载入总结模型失败：" + res.status);
+    summaryModel = SUMMARY_MODEL_DEFAULT; summaryExcludeSubjects = []; summaryExcludeSenders = [];
+    summarySettingsLoaded = true;
+    throw new Error("载入总结设置失败：" + res.status);
   }
   renderSummaryModelSetting();
+  renderSummaryFilterSetting();
 }
 
 function renderSummaryModelSetting() {
@@ -11412,6 +11435,12 @@ function renderSummaryModelSetting() {
   els.summaryModelInput.value = summaryModel;
   els.summaryModelHint.textContent = "当前模型：" + summaryModel;
   updateSummaryModelSaveState();
+}
+
+function renderSummaryFilterSetting() {
+  if (els.summaryExcludeSubjects) els.summaryExcludeSubjects.value = summaryExcludeSubjects.join("\n");
+  if (els.summaryExcludeSenders) els.summaryExcludeSenders.value = summaryExcludeSenders.join("\n");
+  if (els.summaryFilterHint) els.summaryFilterHint.textContent = "以上规则与内置过滤合并生效（内置：主题含“筹码排行”、发件人 12306 等）。";
 }
 
 function updateSummaryModelSaveState() {
@@ -11432,7 +11461,12 @@ async function saveSummaryModel() {
       if (etag) headers["If-Match"] = etag;
       const res = await fetch(blogContentUrl(SUMMARY_SETTINGS_FILE), {
         method: "PUT", headers,
-        body: "\uFEFF" + JSON.stringify({ model, modified: new Date().toISOString() }),
+        body: "\uFEFF" + JSON.stringify({
+          model,
+          emailExcludeSubjects: summaryExcludeSubjects,
+          emailExcludeSenders: summaryExcludeSenders,
+          modified: new Date().toISOString(),
+        }),
       });
       if (res.ok) {
         const item = await res.json();
@@ -11448,6 +11482,43 @@ async function saveSummaryModel() {
     throw new Error("保存总结模型冲突，重试多次仍失败。");
   } catch (e) { setStatus(e.message || String(e), "error", 6000); }
   finally { updateSummaryModelSaveState(); }
+}
+
+async function saveSummaryFilters() {
+  if (!els.summaryExcludeSubjects || !els.summaryExcludeSenders) return;
+  const subjects = summaryParseList(els.summaryExcludeSubjects.value);
+  const senders = summaryParseList(els.summaryExcludeSenders.value);
+  if (els.summaryFilterSaveBtn) els.summaryFilterSaveBtn.disabled = true;
+  try {
+    const token = await getToken(); await blogResolveFolder(token);
+    let etag = summarySettingsEtag;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const headers = { Authorization: "Bearer " + token, "Content-Type": "application/json" };
+      if (etag) headers["If-Match"] = etag;
+      const res = await fetch(blogContentUrl(SUMMARY_SETTINGS_FILE), {
+        method: "PUT", headers,
+        body: "\uFEFF" + JSON.stringify({
+          model: summaryModel,
+          emailExcludeSubjects: subjects,
+          emailExcludeSenders: senders,
+          modified: new Date().toISOString(),
+        }),
+      });
+      if (res.ok) {
+        const item = await res.json();
+        summaryExcludeSubjects = subjects; summaryExcludeSenders = senders;
+        summarySettingsEtag = item.eTag || null;
+        renderSummaryFilterSetting(); setStatus("邮件过滤设置已保存。", "ok", 2500); return;
+      }
+      if (res.status === 412) {
+        const fresh = await fetch(blogContentUrl(SUMMARY_SETTINGS_FILE), { headers: { Authorization: "Bearer " + token } });
+        etag = fresh.headers.get("ETag"); continue;
+      }
+      throw new Error("保存邮件过滤设置失败：" + res.status + " " + (await res.text()));
+    }
+    throw new Error("保存邮件过滤设置冲突，重试多次仍失败。");
+  } catch (e) { setStatus(e.message || String(e), "error", 6000); }
+  finally { if (els.summaryFilterSaveBtn) els.summaryFilterSaveBtn.disabled = false; }
 }
 async function blogDeleteFile(token, path) {
   const res = await fetch(`${blogDriveBase}:/${blogEncPath(path)}`, {
@@ -12619,6 +12690,7 @@ function blogRenderPickerPage() {
 function blogWireEvents() {
   els.summaryModelInput.addEventListener("input", updateSummaryModelSaveState);
   els.summaryModelSaveBtn.onclick = () => saveSummaryModel();
+  if (els.summaryFilterSaveBtn) els.summaryFilterSaveBtn.onclick = () => saveSummaryFilters();
   els.blogTabListBtn.onclick = () => blogOpenListTab();
   els.blogTabViewBtn.onclick = () => { if (blogViewId) { blogCapturePosition(blogActiveSection()); blogSwitchTab("view"); blogRestorePosition("view"); } };
   els.blogTabEditBtn.onclick = () => blogNew();

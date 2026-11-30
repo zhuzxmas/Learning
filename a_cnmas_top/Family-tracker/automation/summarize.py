@@ -592,8 +592,40 @@ def _graph_paged(token, url):
     return out
 
 
-def collect_graph_email(token, window):
+def load_email_filters(token, blog_base):
+    """Merge built-in email exclusions with settings from summary-settings.json."""
+    senders = {str(s).strip().lower() for s in EMAIL_EXCLUDED_SENDERS if str(s).strip()}
+    subjects = {str(s).strip().lower() for s in EMAIL_EXCLUDED_SUBJECT_KEYWORDS if str(s).strip()}
+    raw = get_text(token, blog_base, "summary-settings.json")
+    if raw:
+        try:
+            data = json.loads(raw)
+        except (TypeError, ValueError) as exc:
+            print("WARN: invalid summary-settings.json: %s" % exc)
+            data = {}
+        for value in (data.get("emailExcludeSenders") or []):
+            value = str(value).strip().lower()
+            if value:
+                senders.add(value)
+        for value in (data.get("emailExcludeSubjects") or []):
+            value = str(value).strip().lower()
+            if value:
+                subjects.add(value)
+    print("Email filters: %d senders, %d subjects." % (len(senders), len(subjects)))
+    return senders, subjects
+
+
+def _email_excluded(sender, subject, exclude_senders, exclude_subjects):
+    if (sender or "").strip().lower() in exclude_senders:
+        return True
+    low_subject = (subject or "").lower()
+    return any(keyword in low_subject for keyword in exclude_subjects)
+
+
+def collect_graph_email(token, window, exclude_senders=None, exclude_subjects=None):
     """Collect inbox and sent mail from the personal Outlook mailbox (Graph)."""
+    exclude_senders = EMAIL_EXCLUDED_SENDERS if exclude_senders is None else exclude_senders
+    exclude_subjects = EMAIL_EXCLUDED_SUBJECT_KEYWORDS if exclude_subjects is None else exclude_subjects
     start = window["start_utc"].strftime("%Y-%m-%dT%H:%M:%SZ")
     select = "subject,receivedDateTime,from,toRecipients,ccRecipients,bodyPreview,body"
     parts = []
@@ -606,10 +638,8 @@ def collect_graph_email(token, window):
             if not in_utc_window(mail.get("receivedDateTime"), window):
                 continue
             sender = _email_address(mail.get("from"))
-            if sender.lower() in EMAIL_EXCLUDED_SENDERS:
-                continue
             subject = (mail.get("subject") or "(无主题)").strip()
-            if any(k in subject for k in EMAIL_EXCLUDED_SUBJECT_KEYWORDS):
+            if _email_excluded(sender, subject, exclude_senders, exclude_subjects):
                 continue
             body = _strip_html((mail.get("body") or {}).get("content")
                                or mail.get("bodyPreview"))
@@ -699,7 +729,9 @@ def _message_plain_text(msg):
         return ""
 
 
-def _parse_imap_message(raw, direction, window):
+def _parse_imap_message(raw, direction, window, exclude_senders=None, exclude_subjects=None):
+    exclude_senders = EMAIL_EXCLUDED_SENDERS if exclude_senders is None else exclude_senders
+    exclude_subjects = EMAIL_EXCLUDED_SUBJECT_KEYWORDS if exclude_subjects is None else exclude_subjects
     try:
         msg = BytesParser(policy=policy.default).parsebytes(raw)
     except Exception as exc:
@@ -718,10 +750,8 @@ def _parse_imap_message(raw, direction, window):
         return None
     sender = str(msg.get("From") or "").strip()
     sender_addr = parseaddr(sender)[1].strip().lower()
-    if sender_addr in EMAIL_EXCLUDED_SENDERS:
-        return None
     subject = re.sub(r"\s+", " ", str(msg.get("Subject") or "")).strip() or "(无主题)"
-    if any(k in subject for k in EMAIL_EXCLUDED_SUBJECT_KEYWORDS):
+    if _email_excluded(sender_addr, subject, exclude_senders, exclude_subjects):
         return None
     body = _message_plain_text(msg)
     if len(body) > EMAIL_MAX_CHARS:
@@ -739,8 +769,10 @@ def _parse_imap_message(raw, direction, window):
     return (received, "\n".join(lines))
 
 
-def collect_imap_email(window):
+def collect_imap_email(window, exclude_senders=None, exclude_subjects=None):
     """Collect inbox + sent mail from the zhuzx@cnmas.top Exmail mailbox."""
+    exclude_senders = EMAIL_EXCLUDED_SENDERS if exclude_senders is None else exclude_senders
+    exclude_subjects = EMAIL_EXCLUDED_SUBJECT_KEYWORDS if exclude_subjects is None else exclude_subjects
     user, password = _imap_credentials()
     if not user or not password:
         print("INFO: cnmas IMAP credentials not set; skipping cnmas mail.")
@@ -777,7 +809,7 @@ def collect_imap_email(window):
                                 if isinstance(item, tuple) and len(item) >= 2), None)
                     if not raw:
                         continue
-                    parsed = _parse_imap_message(raw, direction, window)
+                    parsed = _parse_imap_message(raw, direction, window, exclude_senders, exclude_subjects)
                     if parsed:
                         parts.append(parsed)
             except Exception as exc:
@@ -791,10 +823,10 @@ def collect_imap_email(window):
     return [item[1] for item in parts]
 
 
-def collect_email(token, window):
+def collect_email(token, window, exclude_senders=None, exclude_subjects=None):
     """Collect personal Outlook (Graph) and cnmas.top (IMAP) inbox + sent mail."""
-    parts = collect_graph_email(token, window)
-    parts += collect_imap_email(window)
+    parts = collect_graph_email(token, window, exclude_senders, exclude_subjects)
+    parts += collect_imap_email(window, exclude_senders, exclude_subjects)
     return parts
 
 
@@ -955,12 +987,13 @@ def main():
 
     blog_base, blog_parts = collect_blog(access_token, window)
     model = load_summary_model(access_token, blog_base)
+    email_senders, email_subjects = load_email_filters(access_token, blog_base)
     comment_parts = collect_blog_comments(access_token, blog_base, window)
     forum_parts = collect_forum(access_token, blog_base, window)
     travel_parts = collect_travel(access_token, window)
     chat_parts = collect_chats(access_token, window)
     cal_parts = collect_calendar(access_token, window)
-    email_parts = collect_email(access_token, window)
+    email_parts = collect_email(access_token, window, email_senders, email_subjects)
     podcast_parts = collect_podcasts(access_token, window)
     print("Found %d blog posts, %d blog comment blocks, %d forum topics, %d travel blocks, "
           "%d chats, %d calendar blocks, %d emails, %d podcasts." % (
