@@ -385,20 +385,13 @@ class CollectorTests(unittest.TestCase):
         self.assertEqual(fake_get.call_count, 1)
 
 
-    def test_email_exclude_reason_and_excluded_section(self):
+    def test_email_exclude_reason(self):
         self.assertEqual(
             summarize._email_exclude_reason("a@b.com", "每日广告", set(), {"广告"}),
             "主题关键词“广告”")
         self.assertIn("发件人", summarize._email_exclude_reason("a@b.com", "hi", {"a@b.com"}, set()))
         self.assertEqual(summarize._email_exclude_reason("c@d.com", "hello", set(), set()), "")
-        summarize.EXCLUDED_EMAILS.append({
-            "direction": "收件", "when": "2026-08-19T01:00:00Z",
-            "sender": "a@b.com", "subject": "每日广告", "reason": "主题关键词“广告”",
-        })
-        section = summarize.build_excluded_section()
-        self.assertIn("本次排除的邮件", section)
-        self.assertIn("每日广告", section)
-        self.assertIn("主题关键词“广告”", section)
+        self.assertIn("选股详情", summarize.EMAIL_EXCLUDED_SUBJECT_KEYWORDS)
 
 
     def test_get_text_retries_transient_503(self):
