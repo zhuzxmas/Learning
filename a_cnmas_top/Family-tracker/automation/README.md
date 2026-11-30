@@ -1,7 +1,7 @@
 # OneDrive 14 天摘要（GitHub Action）
 
 每 ~14 天自动读取**期间发表的生活博客与评论、贴吧新主题/新回复、旅行记录、AI 对话、日历记录、
-Outlook 邮件（收件箱 + 已发送）以及听完的播客（节目信息、时长、简介和我的评价）**，
+Outlook 邮件与 cnmas.top 企业邮箱（收件箱 + 已发送）以及听完的播客（节目信息、时长、简介和我的评价）**，
 交给 **DeepSeek** 汇总成一份中文 Markdown，写回 OneDrive **博客文件夹的
 `summaries/`** 子文件夹。评论按发表时间独立纳入，不会重复原文章；旧博客在本期修改不会纳入；贴吧按活动时间筛选，旅行按实际旅行日期筛选。
 
@@ -59,7 +59,7 @@ python bootstrap.py <你的 client_id>
 1. 新建/选一个仓库，把 **`spending-tracker/` 目录**和 **`.github/workflows/summarize.yml`**
    一起提交（保持本仓库现有的目录结构，即仓库根目录下有 `spending-tracker/` 和
    `.github/`）。**把 `automation/rt.enc` 也提交进去。**
-2. 仓库 **Settings → Secrets and variables → Actions** 加 4 个 Secret：
+2. 仓库 **Settings → Secrets and variables → Actions** 加以下 Secret：
 
    | Secret | 值 |
    |---|---|
@@ -68,6 +68,13 @@ python bootstrap.py <你的 client_id>
    | `ONEDRIVE_REFRESH_TOKEN` | bootstrap 打印的 refresh token（仅首次兜底） |
    | `DEEPSEEK_API_KEY` | 你的 DeepSeek key |
    | `PODCAST_FOLDER_SHARE_URL` | 可选：播客文件夹分享链接；留空则用 `/Apps/PodcastTracker` |
+   | `STOCK_MAIL_FROM` | cnmas.top 企业邮箱地址（同时也是 IMAP 登录名）|
+   | `STOCK_MAIL_SMTP_PASSWORD` | 该企业邮箱的客户端专用密码（同时用于 IMAP 收信）|
+
+   > cnmas.top 是腾讯企业邮箱（`imap.exmail.qq.com:993`），不走 Microsoft Graph；
+   > `zhuzx@cnmas.top` 与别名 `z@cnmas.top` 共用一个邮箱，登录一次即可读取两者。
+   > 需在腾讯企业邮箱设置中开启 IMAP/客户端服务。可用 `CNMAS_IMAP_HOST` /
+   > `CNMAS_IMAP_PORT` / `CNMAS_IMAP_USER` / `CNMAS_IMAP_PASSWORD` 覆盖默认值。
 
    > `TOKEN_ENC_KEY` 和明文 refresh token **绝不要**写进代码/仓库文件，只放 Secrets。
    > `rt.enc` 因为已用 `TOKEN_ENC_KEY` 加密，才可以安全提交。

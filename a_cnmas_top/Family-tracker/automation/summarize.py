@@ -29,12 +29,16 @@ Optional:
 import base64
 import datetime as dt
 import html
+import imaplib
 import json
 import os
 import re
 import sys
 import requests
 from cryptography.fernet import Fernet
+from email import policy
+from email.parser import BytesParser
+from email.utils import parseaddr, parsedate_to_datetime
 from zoneinfo import ZoneInfo
 
 # ---- constants (public; mirror the SPA's config) --------------------------
@@ -583,8 +587,8 @@ def _graph_paged(token, url):
     return out
 
 
-def collect_email(token, window):
-    """Collect inbox and sent mail from the personal Outlook mailbox."""
+def collect_graph_email(token, window):
+    """Collect inbox and sent mail from the personal Outlook mailbox (Graph)."""
     start = window["start_utc"].strftime("%Y-%m-%dT%H:%M:%SZ")
     select = "subject,receivedDateTime,from,toRecipients,ccRecipients,bodyPreview,body"
     parts = []
@@ -618,6 +622,171 @@ def collect_email(token, window):
             parts.append((created, "\n".join(lines)))
     parts.sort(key=lambda item: item[0])
     return [item[1] for item in parts]
+
+
+# ---- collect cnmas.top mail (Tencent Exmail via IMAP) ---------------------
+def _imap_credentials():
+    user = (os.environ.get("CNMAS_IMAP_USER", "").strip()
+            or os.environ.get("STOCK_MAIL_FROM", "").strip())
+    password = (os.environ.get("CNMAS_IMAP_PASSWORD", "").strip()
+                or os.environ.get("STOCK_MAIL_SMTP_PASSWORD", "").strip())
+    return user, password
+
+
+def _imap_decode(value):
+    if isinstance(value, bytes):
+        return value.decode("utf-8", "ignore")
+    return str(value or "")
+
+
+def _imap_folder_flags(line):
+    match = re.match(r"\(([^)]*)\)\s+\"[^\"]*\"\s+(.+)$", line)
+    if not match:
+        return line, ""
+    flags, name = match.group(1), match.group(2).strip()
+    if len(name) >= 2 and name[0] == '"' and name[-1] == '"':
+        name = name[1:-1]
+    return name, flags
+
+
+def _imap_sent_folder(client):
+    try:
+        _typ, data = client.list()
+    except Exception as exc:
+        print("WARN: cnmas IMAP list failed: %s" % exc)
+        return "Sent Messages"
+    names = []
+    for raw in data or []:
+        name, flags = _imap_folder_flags(_imap_decode(raw))
+        if "\\Sent" in flags:
+            return name
+        names.append(name)
+    for candidate in ("Sent Messages", "Sent", "已发送"):
+        for name in names:
+            if name.lower() == candidate.lower():
+                return name
+    return "Sent Messages"
+
+
+def _message_plain_text(msg):
+    try:
+        if msg.is_multipart():
+            texts, htmls = [], []
+            for part in msg.walk():
+                disposition = (part.get("Content-Disposition") or "").lower()
+                if "attachment" in disposition:
+                    continue
+                ctype = part.get_content_type()
+                if ctype == "text/plain":
+                    texts.append(str(part.get_content()))
+                elif ctype == "text/html":
+                    htmls.append(str(part.get_content()))
+            if texts:
+                return "\n".join(texts)
+            if htmls:
+                return _strip_html("\n".join(htmls))
+            return ""
+        content = str(msg.get_content())
+        return content if msg.get_content_type() == "text/plain" else _strip_html(content)
+    except Exception:
+        return ""
+
+
+def _parse_imap_message(raw, direction, window):
+    try:
+        msg = BytesParser(policy=policy.default).parsebytes(raw)
+    except Exception as exc:
+        print("WARN: cannot parse cnmas message: %s" % exc)
+        return None
+    try:
+        received = parsedate_to_datetime(msg.get("Date")) if msg.get("Date") else None
+    except (TypeError, ValueError):
+        received = None
+    if received is None:
+        return None
+    if received.tzinfo is None:
+        received = received.replace(tzinfo=dt.timezone.utc)
+    received = received.astimezone(dt.timezone.utc)
+    if not (window["start_utc"] <= received <= window["end_utc"]):
+        return None
+    sender = str(msg.get("From") or "").strip()
+    sender_addr = parseaddr(sender)[1].strip().lower()
+    if sender_addr in EMAIL_EXCLUDED_SENDERS:
+        return None
+    subject = re.sub(r"\s+", " ", str(msg.get("Subject") or "")).strip() or "(无主题)"
+    body = _message_plain_text(msg)
+    if len(body) > EMAIL_MAX_CHARS:
+        body = body[:EMAIL_MAX_CHARS] + "…"
+    date = received.astimezone(BEIJING).strftime("%Y-%m-%d %H:%M")
+    if direction == "发件":
+        recipients = str(msg.get("To") or "").strip()
+        cc = str(msg.get("Cc") or "").strip()
+        people = "收件人：" + "、".join(x for x in (recipients, cc) if x) if (recipients or cc) else "收件人：(无)"
+    else:
+        people = "发件人：" + (sender or "(未知)")
+    lines = ["### [邮件·cnmas·%s] %s %s" % (direction, date, subject), people]
+    if body:
+        lines.append(body)
+    return (received, "\n".join(lines))
+
+
+def collect_imap_email(window):
+    """Collect inbox + sent mail from the zhuzx@cnmas.top Exmail mailbox."""
+    user, password = _imap_credentials()
+    if not user or not password:
+        print("INFO: cnmas IMAP credentials not set; skipping cnmas mail.")
+        return []
+    host = os.environ.get("CNMAS_IMAP_HOST", "").strip() or "imap.exmail.qq.com"
+    try:
+        port = int(os.environ.get("CNMAS_IMAP_PORT", "").strip() or "993")
+    except ValueError:
+        port = 993
+    try:
+        client = imaplib.IMAP4_SSL(host, port, timeout=30)
+        client.login(user, password)
+    except Exception as exc:
+        print("WARN: cnmas IMAP login failed (%s): %s" % (host, exc))
+        return []
+    parts = []
+    since = window["start_utc"].strftime("%d-%b-%Y")
+    try:
+        sent_folder = _imap_sent_folder(client)
+        for folder, direction in (("INBOX", "收件"), (sent_folder, "发件")):
+            try:
+                typ, _ = client.select(folder, readonly=True)
+                if typ != "OK":
+                    print("WARN: cnmas IMAP cannot select %s" % folder)
+                    continue
+                typ, data = client.search(None, "SINCE", since)
+                if typ != "OK" or not data:
+                    continue
+                for mid in (data[0] or b"").split():
+                    _t, fetched = client.fetch(mid, "(RFC822)")
+                    if _t != "OK" or not fetched:
+                        continue
+                    raw = next((item[1] for item in fetched
+                                if isinstance(item, tuple) and len(item) >= 2), None)
+                    if not raw:
+                        continue
+                    parsed = _parse_imap_message(raw, direction, window)
+                    if parsed:
+                        parts.append(parsed)
+            except Exception as exc:
+                print("WARN: cnmas IMAP folder %s failed: %s" % (folder, exc))
+    finally:
+        try:
+            client.logout()
+        except Exception:
+            pass
+    parts.sort(key=lambda item: item[0])
+    return [item[1] for item in parts]
+
+
+def collect_email(token, window):
+    """Collect personal Outlook (Graph) and cnmas.top (IMAP) inbox + sent mail."""
+    parts = collect_graph_email(token, window)
+    parts += collect_imap_email(window)
+    return parts
 
 
 # ---- collect podcasts -----------------------------------------------------

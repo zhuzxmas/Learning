@@ -206,6 +206,7 @@ class CollectorTests(unittest.TestCase):
             return Resp({"value": []})
 
         with patch.object(summarize, "PODCAST_FOLDER_SHARE_URL", ""), \
+             patch.object(summarize, "_imap_credentials", return_value=("", "")), \
              patch.object(summarize.requests, "get", side_effect=fake_get):
             parts = summarize.collect_email("token", self.window)
         text = "\n".join(parts)
@@ -237,6 +238,74 @@ class CollectorTests(unittest.TestCase):
         self.assertIn("简介：简介文本", text)
         self.assertIn("评价：很好听", text)
         self.assertNotIn("窗口前单集", text)
+
+
+    def test_imap_email_collects_inbox_and_sent_via_alias(self):
+        def raw(subject, date, frm, to, body):
+            return (
+                "From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\n"
+                "MIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n%s"
+                % (frm, to, subject, date, body)
+            ).encode("utf-8")
+
+        inbox = {
+            b"1": raw("窗口内来信", "Wed, 19 Aug 2026 01:00:00 +0000",
+                      "friend@example.com", "z@cnmas.top", "<p>来信正文</p>"),
+            b"2": raw("通知来信", "Wed, 19 Aug 2026 02:00:00 +0000",
+                      "PowerAutomateNoReply@microsoft.com", "zhuzx@cnmas.top", "<p>x</p>"),
+            b"3": raw("窗口前来信", "Sat, 01 Aug 2026 01:00:00 +0000",
+                      "old@example.com", "zhuzx@cnmas.top", "<p>x</p>"),
+        }
+        sent = {
+            b"4": raw("窗口内回信", "Wed, 19 Aug 2026 03:00:00 +0000",
+                      "zhuzx@cnmas.top", "friend@example.com", "<p>回信正文</p>"),
+        }
+
+        class FakeIMAP:
+            def __init__(self, *_args, **_kwargs):
+                self.box = None
+
+            def login(self, _user, _password):
+                return ("OK", [b""])
+
+            def list(self):
+                return ("OK", [b'(\\HasNoChildren \\Sent) "/" "Sent Messages"',
+                               b'(\\HasNoChildren) "/" "INBOX"'])
+
+            def select(self, box, readonly=False):
+                self.box = box
+                return ("OK", [b"1"])
+
+            def search(self, _charset, *_criteria):
+                return ("OK", [b"1 2 3"]) if self.box == "INBOX" else ("OK", [b"4"])
+
+            def fetch(self, mid, _spec):
+                source = inbox if self.box == "INBOX" else sent
+                return ("OK", [(b"1 (RFC822", source[mid]), b")"])
+
+            def logout(self):
+                return ("BYE", [b""])
+
+        env = {
+            "STOCK_MAIL_FROM": "zhuzx@cnmas.top",
+            "STOCK_MAIL_SMTP_PASSWORD": "secret",
+            "CNMAS_IMAP_USER": "",
+            "CNMAS_IMAP_PASSWORD": "",
+        }
+        with patch.dict("os.environ", env), \
+             patch.object(summarize.imaplib, "IMAP4_SSL", FakeIMAP):
+            parts = summarize.collect_imap_email(self.window)
+        text = "\n".join(parts)
+        self.assertEqual(len(parts), 2)
+        self.assertIn("[邮件·cnmas·收件]", text)
+        self.assertIn("[邮件·cnmas·发件]", text)
+        self.assertIn("窗口内来信", text)
+        self.assertIn("窗口内回信", text)
+        self.assertIn("发件人：friend@example.com", text)
+        self.assertIn("收件人：friend@example.com", text)
+        self.assertIn("来信正文", text)
+        self.assertNotIn("通知来信", text)
+        self.assertNotIn("窗口前来信", text)
 
 
 if __name__ == "__main__":
