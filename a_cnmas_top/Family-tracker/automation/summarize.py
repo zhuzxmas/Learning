@@ -67,6 +67,8 @@ EMAIL_EXCLUDED_SENDERS = {
     "12306@rails.com.cn",
     "ccsvc@message.cmbchina.com",
 }
+# Subjects containing any of these keywords are skipped (e.g. automated reports).
+EMAIL_EXCLUDED_SUBJECT_KEYWORDS = ("筹码排行",)
 EMAIL_MAX_CHARS = 1500
 EMAIL_FOLDERS = (("inbox", "收件"), ("sentitems", "发件"))
 
@@ -604,6 +606,8 @@ def collect_graph_email(token, window):
             if sender.lower() in EMAIL_EXCLUDED_SENDERS:
                 continue
             subject = (mail.get("subject") or "(无主题)").strip()
+            if any(k in subject for k in EMAIL_EXCLUDED_SUBJECT_KEYWORDS):
+                continue
             body = _strip_html((mail.get("body") or {}).get("content")
                                or mail.get("bodyPreview"))
             if len(body) > EMAIL_MAX_CHARS:
@@ -714,6 +718,8 @@ def _parse_imap_message(raw, direction, window):
     if sender_addr in EMAIL_EXCLUDED_SENDERS:
         return None
     subject = re.sub(r"\s+", " ", str(msg.get("Subject") or "")).strip() or "(无主题)"
+    if any(k in subject for k in EMAIL_EXCLUDED_SUBJECT_KEYWORDS):
+        return None
     body = _message_plain_text(msg)
     if len(body) > EMAIL_MAX_CHARS:
         body = body[:EMAIL_MAX_CHARS] + "…"

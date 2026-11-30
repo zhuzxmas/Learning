@@ -182,6 +182,8 @@ class CollectorTests(unittest.TestCase):
         inbox = {"value": [
             mail("窗口内来信", "2026-08-19T01:00:00Z", "friend@example.com"),
             mail("通知来信", "2026-08-19T02:00:00Z", "PowerAutomateNoReply@microsoft.com"),
+            mail("股票筹码排行周报", "2026-08-19T02:30:00Z", "robot@example.com"),
+            mail("12306购票提醒", "2026-08-19T02:45:00Z", "12306@rails.com.cn"),
             mail("窗口前来信", "2026-08-01T01:00:00Z", "old@example.com"),
         ]}
         sent = {"value": [
@@ -217,6 +219,8 @@ class CollectorTests(unittest.TestCase):
         self.assertIn("窗口内回信", text)
         self.assertIn("收件人：friend@example.com", text)
         self.assertNotIn("通知来信", text)
+        self.assertNotIn("筹码排行", text)
+        self.assertNotIn("12306购票提醒", text)
         self.assertNotIn("窗口前来信", text)
 
     def test_podcasts_filter_completed_at_and_include_review(self):
@@ -255,6 +259,10 @@ class CollectorTests(unittest.TestCase):
                       "PowerAutomateNoReply@microsoft.com", "zhuzx@cnmas.top", "<p>x</p>"),
             b"3": raw("窗口前来信", "Sat, 01 Aug 2026 01:00:00 +0000",
                       "old@example.com", "zhuzx@cnmas.top", "<p>x</p>"),
+            b"5": raw("股票筹码排行周报", "Wed, 19 Aug 2026 04:00:00 +0000",
+                      "robot@example.com", "zhuzx@cnmas.top", "<p>x</p>"),
+            b"6": raw("12306购票提醒", "Wed, 19 Aug 2026 05:00:00 +0000",
+                      "12306@rails.com.cn", "zhuzx@cnmas.top", "<p>x</p>"),
         }
         sent = {
             b"4": raw("窗口内回信", "Wed, 19 Aug 2026 03:00:00 +0000",
@@ -277,7 +285,7 @@ class CollectorTests(unittest.TestCase):
                 return ("OK", [b"1"])
 
             def search(self, _charset, *_criteria):
-                return ("OK", [b"1 2 3"]) if self.box == "INBOX" else ("OK", [b"4"])
+                return ("OK", [b"1 2 3 5 6"]) if self.box == "INBOX" else ("OK", [b"4"])
 
             def fetch(self, mid, _spec):
                 source = inbox if self.box == "INBOX" else sent
@@ -305,6 +313,8 @@ class CollectorTests(unittest.TestCase):
         self.assertIn("收件人：friend@example.com", text)
         self.assertIn("来信正文", text)
         self.assertNotIn("通知来信", text)
+        self.assertNotIn("筹码排行", text)
+        self.assertNotIn("12306购票提醒", text)
         self.assertNotIn("窗口前来信", text)
 
 
