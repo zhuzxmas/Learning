@@ -533,7 +533,6 @@ function notifyRate(value) {
 
 function buildStockTradeMessage(body) {
   const trade = (body && body.trade && typeof body.trade === "object") ? body.trade : {};
-  const income = (body && body.income && typeof body.income === "object") ? body.income : null;
   const action = notifyText(body && body.action, 16);
   const actionLabel = action === "add" ? "新增交易"
     : action === "edit" ? "修改交易"
@@ -588,14 +587,6 @@ function buildStockTradeMessage(body) {
     lines.push(line);
   } else if (shares > 0) {
     lines.push("> 本次已实现收益：—");
-  }
-  const syncError = notifyText(body && body.syncError, 120);
-  if (syncError) {
-    lines.push("> 收入同步：失败（" + syncError + "）");
-  } else if (income) {
-    lines.push("> 收入同步：生成 " + (Number(income.generatedCount) || 0)
-      + " 条；待映射账户 " + (Number(income.unmappedCycles) || 0)
-      + "；未匹配红利 " + (Number(income.unmatchedDividends) || 0));
   }
   const operator = notifyText(body && body.operator, 40);
   if (operator) lines.push("> 操作人：" + operator);
