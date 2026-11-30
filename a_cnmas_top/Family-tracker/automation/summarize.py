@@ -34,6 +34,7 @@ import json
 import os
 import re
 import sys
+import time
 import requests
 from cryptography.fernet import Fernet
 from email import policy
@@ -182,6 +183,29 @@ def resolve_folder(token, share_url):
     return "%s/drives/%s/items/%s" % (GRAPH, drive_id, item["id"])
 
 
+TRANSIENT_HTTP_STATUS = (429, 500, 502, 503, 504)
+
+
+def _get_with_retry(url, headers, timeout=60, attempts=4):
+    """GET with backoff retries for transient Graph/OneDrive failures."""
+    last_error = None
+    response = None
+    for attempt in range(attempts):
+        try:
+            response = requests.get(url, headers=headers, timeout=timeout)
+        except requests.RequestException as exc:
+            last_error = exc
+        else:
+            if response.status_code not in TRANSIENT_HTTP_STATUS:
+                return response
+            last_error = "HTTP %s" % response.status_code
+        if attempt < attempts - 1:
+            time.sleep(1.5 * (attempt + 1))
+    if response is not None:
+        return response
+    raise requests.RequestException(last_error or "request failed")
+
+
 def list_children(token, drive_base, subpath):
     """List children of drive_base/subpath, following pagination."""
     url = "%s:/%s:/children?$select=name,lastModifiedDateTime,file&$top=200" % (
@@ -189,7 +213,7 @@ def list_children(token, drive_base, subpath):
     out = []
     headers = {"Authorization": "Bearer " + token}
     while url:
-        r = requests.get(url, headers=headers)
+        r = _get_with_retry(url, headers)
         if r.status_code == 404:
             return []  # subfolder doesn't exist yet
         if not r.ok:
@@ -201,8 +225,11 @@ def list_children(token, drive_base, subpath):
 
 
 def get_text(token, drive_base, path):
-    r = requests.get("%s:/%s:/content" % (drive_base, path),
-                     headers={"Authorization": "Bearer " + token})
+    try:
+        r = _get_with_retry("%s:/%s:/content" % (drive_base, path),
+                            {"Authorization": "Bearer " + token})
+    except requests.RequestException as exc:
+        fail("download failed (%s): %s" % (path, exc))
     if r.status_code == 404:
         return None
     if not r.ok:
@@ -610,7 +637,11 @@ def _graph_paged(token, url):
     headers = {"Authorization": "Bearer " + token}
     out = []
     while url:
-        r = requests.get(url, headers=headers)
+        try:
+            r = _get_with_retry(url, headers)
+        except requests.RequestException as exc:
+            print("WARN: graph request failed (%s): %s" % (url.split("?")[0], exc))
+            break
         if not r.ok:
             print("WARN: graph request failed (%s): %s %s"
                   % (url.split("?")[0], r.status_code, r.text[:200]))

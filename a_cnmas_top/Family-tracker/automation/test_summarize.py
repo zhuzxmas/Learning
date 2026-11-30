@@ -401,5 +401,19 @@ class CollectorTests(unittest.TestCase):
         self.assertIn("主题关键词“广告”", section)
 
 
+    def test_get_text_retries_transient_503(self):
+        class Resp:
+            def __init__(self, status, text=""):
+                self.status_code = status
+                self.ok = 200 <= status < 300
+                self.text = text
+
+        responses = [Resp(503, "busy"), Resp(200, "content")]
+        with patch.object(summarize.requests, "get", side_effect=responses) as fake_get, \
+             patch.object(summarize.time, "sleep", return_value=None):
+            self.assertEqual(summarize.get_text("token", "base", "travel.json"), "content")
+        self.assertEqual(fake_get.call_count, 2)
+
+
 if __name__ == "__main__":
     unittest.main()
