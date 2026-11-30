@@ -521,6 +521,16 @@ function notifySignedMoney(value) {
   return n > 0 ? "+" + s : s;
 }
 
+function notifyPrice(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n.toFixed(3) : "0.000";
+}
+
+function notifyRate(value) {
+  const n = Number(value);
+  return Number.isFinite(n) ? n.toFixed(4) : "";
+}
+
 function buildStockTradeMessage(body) {
   const trade = (body && body.trade && typeof body.trade === "object") ? body.trade : {};
   const income = (body && body.income && typeof body.income === "object") ? body.income : null;
@@ -529,6 +539,8 @@ function buildStockTradeMessage(body) {
     : action === "edit" ? "修改交易"
     : action === "delete" ? "删除交易" : "股票交易";
   const shares = Number(trade.shares) || 0;
+  const isHk = String(trade.code || "").trim().toUpperCase().startsWith("H");
+  const fx = Number(trade.fx);
   const side = action === "delete" ? ""
     : (shares < 0 ? "买入" : shares > 0 ? "卖出" : "股息/红利");
   const lines = [
@@ -541,8 +553,14 @@ function buildStockTradeMessage(body) {
   if (trade.date) lines.push("> 日期：" + notifyText(trade.date, 20));
   if (action !== "delete") {
     lines.push("> 股数：" + (Number.isFinite(Number(trade.shares)) ? String(Number(trade.shares)) : "0"));
-    lines.push("> 价格：" + notifyMoney(trade.price));
-    lines.push("> 成交金额：" + notifyMoney(trade.amount));
+    if (isHk) {
+      lines.push("> 港股价格：HK$" + notifyPrice(trade.price));
+      if (Number.isFinite(fx) && fx > 0) lines.push("> 汇率：" + notifyRate(fx));
+      lines.push("> 成交金额（人民币）：" + notifyMoney(trade.amount));
+    } else {
+      lines.push("> 价格：" + notifyMoney(trade.price));
+      lines.push("> 成交金额：" + notifyMoney(trade.amount));
+    }
     lines.push("> 佣金：" + notifyMoney(trade.commission)
       + "　印花税：" + notifyMoney(trade.stampTax)
       + "　过户费：" + notifyMoney(trade.transferFee));

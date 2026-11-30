@@ -193,5 +193,6 @@ If that binding already exists in the `api.cnmas.top` Worker, no new secret is
 needed. The notification is best-effort: a WeCom failure never blocks the trade
 save. Sell notifications include the transaction's realized profit with
 proceeds/cost basis; buys show “—”, and deletes show the reversed realized
+amount. HK stocks also show the HK$ price, the exchange rate, and the CNY
 amount. Redeploy `tools/deepseek-worker.js` after changing this route.
 

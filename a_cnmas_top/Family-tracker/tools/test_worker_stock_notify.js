@@ -101,6 +101,23 @@ function post(payload, token = "test-token") {
     /已删除交易已实现收益：\+50\.00（将同步冲减收入）/);
 
   requests.length = 0;
+  const hk = Object.assign({}, payload, {
+    realized: null,
+    trade: {
+      code: "H01548金斯瑞", account: "88--5302", date: "2026-11-30",
+      shares: -100, price: 12.34, fx: 0.9123, amount: -1125.00,
+      commission: -5, stampTax: -1.27, transferFee: 0, total: -1131.27,
+    },
+  });
+  await context.worker.fetch(post(hk), env(), { waitUntil() {} });
+  const hkHook = requests.find((r) => r.url.includes("qyapi.weixin.qq.com"));
+  const hkMessage = JSON.parse(hkHook.options.body).markdown.content;
+  assert.match(hkMessage, /港股价格：HK\$12\.340/);
+  assert.match(hkMessage, /汇率：0\.9123/);
+  assert.match(hkMessage, /成交金额（人民币）：-1125\.00/);
+  assert.doesNotMatch(body.markdown.content, /港股价格/);
+
+  requests.length = 0;
   const noKey = await context.worker.fetch(post(payload), env({ QY_WECHAT_API_KEY: "" }), { waitUntil() {} });
   assert.equal(noKey.status, 500);
   assert.equal(requests.filter((r) => r.url.includes("qyapi.weixin.qq.com")).length, 0);

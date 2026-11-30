@@ -6226,7 +6226,7 @@ async function stkNotifyTrade(rec, action, sync, syncError, realized) {
         action,
         trade: {
           code: rec.code, account: rec.account, date: rec.date, shares: rec.shares,
-          price: rec.price, amount: rec.amount, commission: rec.commission,
+          price: rec.price, fx: rec.fx, amount: rec.amount, commission: rec.commission,
           stampTax: rec.stampTax, transferFee: rec.transferFee, total: rec.total,
         },
         realized: realized || null,
