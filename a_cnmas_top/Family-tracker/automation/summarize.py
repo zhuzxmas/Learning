@@ -98,6 +98,9 @@ _SHARE_CACHE = {}
 _SHARE_FETCH_COUNT = {"n": 0}
 _SHARE_FETCH_LIMIT_WARNED = {"done": False}
 
+# Emails skipped by the exclusion rules, surfaced in the generated summary.
+EXCLUDED_EMAILS = []
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RT_ENC_PATH = os.path.join(HERE, "rt.enc")
 
@@ -774,11 +777,47 @@ def load_email_filters(token, blog_base):
     return senders, subjects
 
 
-def _email_excluded(sender, subject, exclude_senders, exclude_subjects):
+def _email_exclude_reason(sender, subject, exclude_senders, exclude_subjects):
     if (sender or "").strip().lower() in exclude_senders:
-        return True
+        return "发件人 %s" % sender
     low_subject = (subject or "").lower()
-    return any(keyword in low_subject for keyword in exclude_subjects)
+    for keyword in exclude_subjects:
+        if keyword and keyword in low_subject:
+            return "主题关键词“%s”" % keyword
+    return ""
+
+
+def _email_excluded(sender, subject, exclude_senders, exclude_subjects):
+    return bool(_email_exclude_reason(sender, subject, exclude_senders, exclude_subjects))
+
+
+def _record_excluded(direction, when, sender, subject, reason):
+    EXCLUDED_EMAILS.append({
+        "direction": direction,
+        "when": when,
+        "sender": sender,
+        "subject": subject,
+        "reason": reason,
+    })
+
+
+def build_excluded_section():
+    lines = ["", "---", "", "## 本次排除的邮件"]
+    if not EXCLUDED_EMAILS:
+        lines.append("本期没有因过滤规则排除的邮件。")
+        return "\n".join(lines) + "\n"
+    lines.append("以下邮件因过滤设置未纳入本期总结：")
+    lines.append("")
+    ordered = sorted(EXCLUDED_EMAILS, key=lambda item: str(item.get("when") or ""))
+    for item in ordered[:50]:
+        parsed = parse_utc(item.get("when"))
+        when = parsed.astimezone(BEIJING).strftime("%Y-%m-%d %H:%M") if parsed else str(item.get("when") or "?")
+        lines.append("- %s · %s · %s · %s（原因：%s）" % (
+            when, item.get("direction") or "?", item.get("sender") or "(未知)",
+            item.get("subject") or "(无主题)", item.get("reason") or "过滤规则"))
+    if len(ordered) > 50:
+        lines.append("- …另有 %d 封未列出" % (len(ordered) - 50))
+    return "\n".join(lines) + "\n"
 
 
 def collect_graph_email(token, window, exclude_senders=None, exclude_subjects=None):
@@ -798,7 +837,10 @@ def collect_graph_email(token, window, exclude_senders=None, exclude_subjects=No
                 continue
             sender = _email_address(mail.get("from"))
             subject = (mail.get("subject") or "(无主题)").strip()
-            if _email_excluded(sender, subject, exclude_senders, exclude_subjects):
+            created = parse_utc(mail.get("receivedDateTime"))
+            reason = _email_exclude_reason(sender, subject, exclude_senders, exclude_subjects)
+            if reason:
+                _record_excluded(direction, mail.get("receivedDateTime"), sender, subject, reason)
                 continue
             raw_body = ((mail.get("body") or {}).get("content")
                         or mail.get("bodyPreview") or "")
@@ -806,7 +848,6 @@ def collect_graph_email(token, window, exclude_senders=None, exclude_subjects=No
             if len(body) > EMAIL_MAX_CHARS:
                 body = body[:EMAIL_MAX_CHARS] + "…"
             body = _append_deepseek_shares(body, _deepseek_share_urls(raw_body))
-            created = parse_utc(mail.get("receivedDateTime"))
             date = created.astimezone(BEIJING).strftime("%Y-%m-%d %H:%M")
             if direction == "发件":
                 recipients = [_email_address(r) for r in (mail.get("toRecipients") or [])]
@@ -912,7 +953,10 @@ def _parse_imap_message(raw, direction, window, exclude_senders=None, exclude_su
     sender = str(msg.get("From") or "").strip()
     sender_addr = parseaddr(sender)[1].strip().lower()
     subject = re.sub(r"\s+", " ", str(msg.get("Subject") or "")).strip() or "(无主题)"
-    if _email_excluded(sender_addr, subject, exclude_senders, exclude_subjects):
+    reason = _email_exclude_reason(sender_addr, subject, exclude_senders, exclude_subjects)
+    if reason:
+        _record_excluded(direction, received.strftime("%Y-%m-%dT%H:%M:%SZ"),
+                         sender_addr or sender, subject, reason)
         return None
     body = _message_plain_text(msg)
     if len(body) > EMAIL_MAX_CHARS:
@@ -1124,6 +1168,7 @@ def load_summary_model(token, blog_base):
 
 # ---- main -----------------------------------------------------------------
 def main():
+    EXCLUDED_EMAILS.clear()
     client_id = os.environ.get("ONEDRIVE_CLIENT_ID", "").strip()
     enc_key = os.environ.get("TOKEN_ENC_KEY", "").strip()
     if not client_id or not enc_key:
@@ -1161,27 +1206,33 @@ def main():
           "%d chats, %d calendar blocks, %d emails, %d podcasts." % (
               len(blog_parts), len(comment_parts), len(forum_parts), len(travel_parts),
               len(chat_parts), len(cal_parts), len(email_parts), len(podcast_parts)))
+    print("Excluded %d emails by filters." % len(EXCLUDED_EMAILS))
 
-    if not blog_parts and not comment_parts and not forum_parts and not travel_parts and not chat_parts and not cal_parts and not email_parts and not podcast_parts:
+    has_content = bool(blog_parts or comment_parts or forum_parts or travel_parts
+                       or chat_parts or cal_parts or email_parts or podcast_parts)
+    if not has_content and not EXCLUDED_EMAILS:
         print("No activity in the window. Nothing to summarize; exiting.")
         return
 
-    corpus = "\n\n".join(
-        blog_parts + comment_parts + forum_parts + travel_parts + chat_parts + cal_parts
-        + email_parts + podcast_parts)
-    # Safety cap so a huge window can't blow up the request.
-    max_chars = 120000
-    if len(corpus) > max_chars:
-        corpus = corpus[:max_chars] + "\n\n（内容过长已截断）"
+    if has_content:
+        corpus = "\n\n".join(
+            blog_parts + comment_parts + forum_parts + travel_parts + chat_parts + cal_parts
+            + email_parts + podcast_parts)
+        # Safety cap so a huge window can't blow up the request.
+        max_chars = 120000
+        if len(corpus) > max_chars:
+            corpus = corpus[:max_chars] + "\n\n（内容过长已截断）"
 
-    print("Calling DeepSeek (%s)..." % model)
-    summary = summarize(corpus, model)
+        print("Calling DeepSeek (%s)..." % model)
+        summary = summarize(corpus, model)
+    else:
+        summary = "本期没有可纳入总结的内容。"
 
     today = window["end_bj"].date().strftime("%Y-%m-%d")
     header = "# 生活与对话摘要 · 最近 %d 天\n\n_生成于 %s（北京时间）_\n\n" % (
         SUMMARY_DAYS, window["end_bj"].strftime("%Y-%m-%d %H:%M"))
     out_path = "summaries/summary-%s.md" % today
-    put_text(access_token, blog_base, out_path, header + summary)
+    put_text(access_token, blog_base, out_path, header + summary + build_excluded_section())
     print("Wrote summary to blog folder:", out_path)
 
 

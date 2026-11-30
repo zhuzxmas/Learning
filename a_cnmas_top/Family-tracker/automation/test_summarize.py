@@ -12,6 +12,7 @@ class CollectorTests(unittest.TestCase):
             dt.datetime(2026, 8, 20, 8, 0, tzinfo=summarize.BEIJING), days=14)
         summarize._SHARE_CACHE.clear()
         summarize._SHARE_FETCH_COUNT["n"] = 0
+        summarize.EXCLUDED_EMAILS.clear()
 
     def test_forum_includes_new_topic_and_new_reply_only(self):
         index = {
@@ -382,6 +383,22 @@ class CollectorTests(unittest.TestCase):
         self.assertIn("完整对话内容", first)
         self.assertEqual(first, second)
         self.assertEqual(fake_get.call_count, 1)
+
+
+    def test_email_exclude_reason_and_excluded_section(self):
+        self.assertEqual(
+            summarize._email_exclude_reason("a@b.com", "每日广告", set(), {"广告"}),
+            "主题关键词“广告”")
+        self.assertIn("发件人", summarize._email_exclude_reason("a@b.com", "hi", {"a@b.com"}, set()))
+        self.assertEqual(summarize._email_exclude_reason("c@d.com", "hello", set(), set()), "")
+        summarize.EXCLUDED_EMAILS.append({
+            "direction": "收件", "when": "2026-08-19T01:00:00Z",
+            "sender": "a@b.com", "subject": "每日广告", "reason": "主题关键词“广告”",
+        })
+        section = summarize.build_excluded_section()
+        self.assertIn("本次排除的邮件", section)
+        self.assertIn("每日广告", section)
+        self.assertIn("主题关键词“广告”", section)
 
 
 if __name__ == "__main__":
