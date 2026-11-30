@@ -76,6 +76,7 @@ function post(payload, token = "test-token") {
   assert.equal(body.msgtype, "markdown");
   assert.match(body.markdown.content, /股票交易提醒/);
   assert.match(body.markdown.content, /新增交易（卖出）/);
+  assert.match(body.markdown.content, /> 价格：10\.000/);
   assert.match(body.markdown.content, /600132重庆啤酒/);
   assert.match(body.markdown.content, /本次已实现收益：\+123\.45（卖出金额 1000\.00 \/ 成本 876\.55）/);
   assert.doesNotMatch(body.markdown.content, /收入同步/);

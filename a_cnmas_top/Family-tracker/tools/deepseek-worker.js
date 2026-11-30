@@ -557,7 +557,7 @@ function buildStockTradeMessage(body) {
       if (Number.isFinite(fx) && fx > 0) lines.push("> 汇率：" + notifyRate(fx));
       lines.push("> 成交金额（人民币）：" + notifyMoney(trade.amount));
     } else {
-      lines.push("> 价格：" + notifyMoney(trade.price));
+      lines.push("> 价格：" + notifyPrice(trade.price));
       lines.push("> 成交金额：" + notifyMoney(trade.amount));
     }
     lines.push("> 佣金：" + notifyMoney(trade.commission)
