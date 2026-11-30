@@ -99,8 +99,28 @@ _SHARE_CACHE = {}
 _SHARE_FETCH_COUNT = {"n": 0}
 _SHARE_FETCH_LIMIT_WARNED = {"done": False}
 
-# Emails skipped by the exclusion rules, surfaced in the generated summary.
+# Emails skipped by the exclusion rules (counts only in public logs).
 EXCLUDED_EMAILS = []
+
+# Run diagnostics collected across all sources for logs + GitHub Step Summary.
+RUN_STATS = {}
+SHARE_URLS_SEEN = []
+
+
+def reset_run_stats():
+    RUN_STATS.clear()
+    SHARE_URLS_SEEN.clear()
+
+
+def add_stat(key, amount=1):
+    RUN_STATS[key] = RUN_STATS.get(key, 0) + amount
+
+
+def stat(key, default=0):
+    return RUN_STATS.get(key, default)
+
+
+LOG_EMAIL_META = os.environ.get("LOG_EMAIL_META", "").strip().lower() in ("1", "true", "yes")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RT_ENC_PATH = os.path.join(HERE, "rt.enc")
@@ -338,6 +358,7 @@ def collect_blog(token, window):
     base = resolve_folder(token, BLOG_FOLDER_SHARE_URL)
     idx = load_index_map(token, base, "blog-index.json", "id", ["title", "date", "created", "tags"])
     files = list_children(token, base, "posts")
+    add_stat("blog_scanned", sum(1 for f in files if "file" in f))
     parts = []
     for f in files:
         if "file" not in f:
@@ -354,6 +375,7 @@ def collect_blog(token, window):
         tags = [str(tag).strip() for tag in (meta.get("tags") or []) if str(tag).strip()]
         context = "；标签：" + "、".join(tags) if tags else ""
         parts.append((published, "### [博客] %s（%s%s）\n%s" % (title, date, context, body.strip())))
+        add_stat("blog_matched")
     parts.sort(key=lambda item: item[0])
     return base, [item[1] for item in parts]
 
@@ -369,6 +391,7 @@ def collect_forum(token, blog_base, window):
     for topic in topics:
         if not isinstance(topic, dict) or not topic.get("id"):
             continue
+        add_stat("forum_topics_scanned")
         topic_created = in_utc_window(topic.get("created"), window)
         topic_active = topic_created or in_utc_window(topic.get("lastUpdated"), window)
         if not topic_active:
@@ -396,6 +419,8 @@ def collect_forum(token, blog_base, window):
             lines.append("- %s %s：%s" % (date, who, content))
         if len(lines) > 1:
             parts.append("### [贴吧] %s\n%s" % (title, "\n".join(lines)))
+            add_stat("forum_topics_matched")
+            add_stat("forum_replies", len(recent_posts))
     return parts
 
 
@@ -407,6 +432,7 @@ def collect_blog_comments(token, blog_base, window):
     for item in files:
         if "file" not in item or not str(item.get("name", "")).endswith(".json"):
             continue
+        add_stat("comments_files")
         raw = get_text(token, blog_base, "comments/" + item["name"])
         try:
             data = json.loads(raw or "{}")
@@ -430,6 +456,7 @@ def collect_blog_comments(token, blog_base, window):
             who = (comment.get("author") or "未知").strip()
             date = created.astimezone(BEIJING).strftime("%Y-%m-%d %H:%M")
             rows.append((created, title, "- %s %s：%s" % (date, who, content)))
+            add_stat("comments_matched")
     rows.sort(key=lambda item: item[0])
     grouped = []
     for _, title, line in rows:
@@ -457,6 +484,7 @@ def collect_travel(token, window):
             visit_date = dt.date.fromisoformat(str(record.get("date") or ""))
         except ValueError:
             continue
+        add_stat("travel_scanned")
         if not (window["start_date"] <= visit_date <= window["end_date"]):
             continue
         title = (record.get("title") or "(未命名地点)").strip()
@@ -468,6 +496,7 @@ def collect_travel(token, window):
         if remark:
             line += "；备注：" + remark
         rows.append((visit_date, line))
+        add_stat("travel_matched")
     rows.sort(key=lambda item: item[0])
     return ["### [旅行]\n%s" % "\n".join(line for _, line in rows)] if rows else []
 
@@ -475,7 +504,9 @@ def collect_travel(token, window):
 def collect_chats(token, window):
     base = resolve_folder(token, CHAT_FOLDER_SHARE_URL)
     idx = load_index_map(token, base, "chat-index.json", "id", ["title", "updated"])
-    files = [f for f in list_children(token, base, "chats")
+    all_files = list_children(token, base, "chats")
+    add_stat("chats_scanned", sum(1 for f in all_files if "file" in f))
+    files = [f for f in all_files
              if in_utc_window(f.get("lastModifiedDateTime"), window)]
     files.sort(key=lambda f: f.get("lastModifiedDateTime", ""))
     parts = []
@@ -498,8 +529,10 @@ def collect_chats(token, window):
             if content:
                 created = parse_utc(m.get("created")).astimezone(BEIJING).strftime("%Y-%m-%d %H:%M")
                 lines.append("%s %s：%s" % (created, role, content))
+                add_stat("chat_messages")
         if lines:
             parts.append("### [对话] %s\n%s" % (title, "\n".join(lines)))
+            add_stat("chats_matched")
     return parts
 
 
@@ -607,6 +640,7 @@ def collect_calendar(token, window):
 
     print("Found %d calendar events in '%s' (last %d days)."
           % (len(events), cname, SUMMARY_DAYS))
+    add_stat("calendar_events", len(events))
     if not events:
         return []
     rows = sorted((_fmt_event(e) for e in events), key=lambda t: t[0])
@@ -763,12 +797,24 @@ def _append_deepseek_shares(text, urls=None):
     urls = _deepseek_share_urls(text) if urls is None else list(urls)
     if not urls:
         return text
+    add_stat("shares_detected", len(urls))
     blocks = []
     for url in urls[:DEEPSEEK_SHARE_MAX_LINKS]:
+        if LOG_EMAIL_META and url not in SHARE_URLS_SEEN:
+            SHARE_URLS_SEEN.append(url)
+        cached = url in _SHARE_CACHE
+        if not cached and _SHARE_FETCH_COUNT["n"] >= DEEPSEEK_SHARE_MAX_FETCHES:
+            add_stat("shares_limit")
+            blocks.append("【DeepSeek 分享链接（未抓取）】%s" % url)
+            continue
         content = _fetch_deepseek_share(url)
         if content:
+            if not cached:
+                add_stat("shares_fetched")
             blocks.append("【DeepSeek 分享内容】%s\n%s" % (url, content))
         else:
+            if not cached:
+                add_stat("shares_failed")
             blocks.append("【DeepSeek 分享链接（未能提取内容）】%s" % url)
     return text + "\n\n" + "\n\n".join(blocks)
 
@@ -847,12 +893,14 @@ def collect_graph_email(token, window, exclude_senders=None, exclude_subjects=No
         for mail in _graph_paged(token, url):
             if not in_utc_window(mail.get("receivedDateTime"), window):
                 continue
+            add_stat("graph_%s" % folder)
             sender = _email_address(mail.get("from"))
             subject = (mail.get("subject") or "(无主题)").strip()
             created = parse_utc(mail.get("receivedDateTime"))
             reason = _email_exclude_reason(sender, subject, exclude_senders, exclude_subjects)
             if reason:
                 _record_excluded(direction, mail.get("receivedDateTime"), sender, subject, reason)
+                add_stat("graph_excl_sender" if reason.startswith("发件人") else "graph_excl_subject")
                 continue
             raw_body = ((mail.get("body") or {}).get("content")
                         or mail.get("bodyPreview") or "")
@@ -871,6 +919,7 @@ def collect_graph_email(token, window, exclude_senders=None, exclude_subjects=No
             if body:
                 lines.append(body)
             parts.append((created, "\n".join(lines)))
+            add_stat("graph_included")
     parts.sort(key=lambda item: item[0])
     return [item[1] for item in parts]
 
@@ -969,6 +1018,7 @@ def _parse_imap_message(raw, direction, window, exclude_senders=None, exclude_su
     if reason:
         _record_excluded(direction, received.strftime("%Y-%m-%dT%H:%M:%SZ"),
                          sender_addr or sender, subject, reason)
+        add_stat("imap_excl_sender" if reason.startswith("发件人") else "imap_excl_subject")
         return None
     body = _message_plain_text(msg)
     if len(body) > EMAIL_MAX_CHARS:
@@ -984,6 +1034,7 @@ def _parse_imap_message(raw, direction, window, exclude_senders=None, exclude_su
     lines = ["### [邮件·cnmas·%s] %s %s" % (direction, date, subject), people]
     if body:
         lines.append(body)
+    add_stat("imap_included")
     return (received, "\n".join(lines))
 
 
@@ -994,6 +1045,7 @@ def collect_imap_email(window, exclude_senders=None, exclude_subjects=None):
     user, password = _imap_credentials()
     if not user or not password:
         print("INFO: cnmas IMAP credentials not set; skipping cnmas mail.")
+        add_stat("imap_skipped")
         return []
     host = os.environ.get("CNMAS_IMAP_HOST", "").strip() or "imap.exmail.qq.com"
     try:
@@ -1005,6 +1057,7 @@ def collect_imap_email(window, exclude_senders=None, exclude_subjects=None):
         client.login(user, password)
     except Exception as exc:
         print("WARN: cnmas IMAP login failed (%s): %s" % (host, exc))
+        add_stat("imap_skipped")
         return []
     parts = []
     since = window["start_utc"].strftime("%d-%b-%Y")
@@ -1027,6 +1080,7 @@ def collect_imap_email(window, exclude_senders=None, exclude_subjects=None):
                                 if isinstance(item, tuple) and len(item) >= 2), None)
                     if not raw:
                         continue
+                    add_stat("imap_inbox" if direction == "收件" else "imap_sent")
                     parsed = _parse_imap_message(raw, direction, window, exclude_senders, exclude_subjects)
                     if parsed:
                         parts.append(parsed)
@@ -1080,6 +1134,7 @@ def collect_podcasts(token, window):
         print("WARN: invalid podcast-history.json: %s" % exc)
         records = []
     print("Podcast history: %d records." % len(records))
+    add_stat("podcast_total", len(records))
     parts = []
     for record in records:
         if not isinstance(record, dict):
@@ -1106,11 +1161,22 @@ def collect_podcasts(token, window):
                 review = review[:PODCAST_REVIEW_MAX_CHARS] + "…"
             lines.append("- 评价：%s" % review.replace("\n", " "))
         parts.append((completed, "\n".join(lines)))
+        add_stat("podcast_matched")
     parts.sort(key=lambda item: item[0])
     return [item[1] for item in parts]
 
 
 # ---- account diagnostics --------------------------------------------------
+def _mask_email(value):
+    value = str(value or "")
+    if LOG_EMAIL_META or not value:
+        return value or "(none)"
+    if "@" in value:
+        local, domain = value.split("@", 1)
+        return (local[:1] + "***@" + domain) if local else "***@" + domain
+    return "***"
+
+
 def log_mailbox(token):
     r = requests.get(
         "%s/me?$select=mail,userPrincipalName,proxyAddresses" % GRAPH,
@@ -1120,10 +1186,92 @@ def log_mailbox(token):
         print("WARN: cannot read /me: %s %s" % (r.status_code, r.text[:200]))
         return
     d = r.json()
+    mail = d.get("mail") or d.get("userPrincipalName") or "(none)"
     aliases = [str(a).split(":")[-1] for a in (d.get("proxyAddresses") or [])]
-    print("Mailbox: %s (UPN %s); aliases: %s" % (
-        d.get("mail") or "(none)", d.get("userPrincipalName") or "?",
-        ", ".join(aliases) or "(none)"))
+    RUN_STATS["mailbox"] = _mask_email(mail)
+    if LOG_EMAIL_META:
+        print("Mailbox: %s (UPN %s); aliases: %s" % (
+            mail, d.get("userPrincipalName") or "?", ", ".join(aliases) or "(none)"))
+    else:
+        print("Mailbox: %s (aliases hidden; set LOG_EMAIL_META=1 to show)" % _mask_email(mail))
+
+
+def build_run_report():
+    lines = ["## OneDrive 14-day summary", ""]
+    if RUN_STATS.get("window"):
+        lines.append("- **Window (Beijing):** %s" % RUN_STATS["window"])
+    if RUN_STATS.get("model"):
+        lines.append("- **Model:** `%s`" % RUN_STATS["model"])
+    if RUN_STATS.get("mailbox"):
+        lines.append("- **Mailbox:** %s" % RUN_STATS["mailbox"])
+    lines.append("")
+    lines.append("| Source | Scanned | Matched | Notes |")
+    lines.append("|---|---:|---:|---|")
+
+    def row(name, scanned, matched, notes=""):
+        lines.append("| %s | %s | %s | %s |" % (name, scanned, matched, notes))
+
+    row("Blog", stat("blog_scanned"), stat("blog_matched"))
+    row("Blog comments", stat("comments_files"), stat("comments_matched"))
+    row("Forum", stat("forum_topics_scanned"), stat("forum_topics_matched"),
+        "%d replies" % stat("forum_replies"))
+    row("Travel", stat("travel_scanned"), stat("travel_matched"))
+    row("Chats", stat("chats_scanned"), stat("chats_matched"),
+        "%d messages" % stat("chat_messages"))
+    row("Calendar", "-", stat("calendar_events"), CAL_NAME or "disabled")
+    row("Email (Outlook)",
+        stat("graph_inbox") + stat("graph_sentitems"), stat("graph_included"),
+        "inbox %d / sent %d; excluded sender %d, subject %d" % (
+            stat("graph_inbox"), stat("graph_sentitems"),
+            stat("graph_excl_sender"), stat("graph_excl_subject")))
+    imap_note = ("inbox %d / sent %d; excluded sender %d, subject %d" % (
+        stat("imap_inbox"), stat("imap_sent"),
+        stat("imap_excl_sender"), stat("imap_excl_subject")))
+    if stat("imap_skipped"):
+        imap_note += "; skipped"
+    row("Email (cnmas)", stat("imap_inbox") + stat("imap_sent"),
+        stat("imap_included"), imap_note)
+    row("Podcasts", stat("podcast_total"), stat("podcast_matched"))
+    row("DeepSeek shares", stat("shares_detected"), stat("shares_fetched"),
+        "failed %d, limit-hit %d" % (stat("shares_failed"), stat("shares_limit")))
+
+    lines.append("")
+    lines.append("- **Excluded emails:** %d" % len(EXCLUDED_EMAILS))
+    if stat("corpus_chars"):
+        lines.append("- **Corpus:** %d chars" % stat("corpus_chars"))
+    if RUN_STATS.get("output"):
+        lines.append("- **Summary file:** `%s`" % RUN_STATS["output"])
+
+    if LOG_EMAIL_META:
+        if EXCLUDED_EMAILS:
+            lines.append("")
+            lines.append("<details><summary>Excluded email details</summary>")
+            for item in EXCLUDED_EMAILS[:100]:
+                parsed = parse_utc(item.get("when"))
+                when = (parsed.astimezone(BEIJING).strftime("%Y-%m-%d %H:%M")
+                        if parsed else str(item.get("when") or "?"))
+                lines.append("- %s · %s · %s · %s（%s）" % (
+                    when, item.get("direction") or "?", item.get("sender") or "(未知)",
+                    item.get("subject") or "(无主题)", item.get("reason") or "过滤规则"))
+            lines.append("</details>")
+        if SHARE_URLS_SEEN:
+            lines.append("")
+            lines.append("<details><summary>DeepSeek share links</summary>")
+            for url in SHARE_URLS_SEEN[:50]:
+                lines.append("- %s" % url)
+            lines.append("</details>")
+    return "\n".join(lines) + "\n"
+
+
+def write_step_summary():
+    path = os.environ.get("GITHUB_STEP_SUMMARY", "").strip()
+    if not path:
+        return
+    try:
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(build_run_report())
+    except Exception as exc:
+        print("WARN: cannot write GitHub Step Summary: %s" % exc)
 
 
 # ---- DeepSeek -------------------------------------------------------------
@@ -1179,7 +1327,7 @@ def load_summary_model(token, blog_base):
 
 
 # ---- main -----------------------------------------------------------------
-def main():
+def run_summary():
     EXCLUDED_EMAILS.clear()
     client_id = os.environ.get("ONEDRIVE_CLIENT_ID", "").strip()
     enc_key = os.environ.get("TOKEN_ENC_KEY", "").strip()
@@ -1202,18 +1350,46 @@ def main():
     print("Collecting Beijing window %s .. %s" % (
         window["start_bj"].strftime("%Y-%m-%d %H:%M"),
         window["end_bj"].strftime("%Y-%m-%d %H:%M")))
+    RUN_STATS["window"] = "%s .. %s" % (
+        window["start_bj"].strftime("%Y-%m-%d %H:%M"),
+        window["end_bj"].strftime("%Y-%m-%d %H:%M"))
     log_mailbox(access_token)
 
     blog_base, blog_parts = collect_blog(access_token, window)
+    print("Blog: scanned %d files, matched %d." % (stat("blog_scanned"), stat("blog_matched")))
     model = load_summary_model(access_token, blog_base)
+    RUN_STATS["model"] = model
     email_senders, email_subjects = load_email_filters(access_token, blog_base)
     comment_parts = collect_blog_comments(access_token, blog_base, window)
+    print("Blog comments: scanned %d files, matched %d comments."
+          % (stat("comments_files"), stat("comments_matched")))
     forum_parts = collect_forum(access_token, blog_base, window)
+    print("Forum: scanned %d topics, matched %d (%d replies)."
+          % (stat("forum_topics_scanned"), stat("forum_topics_matched"),
+             stat("forum_replies")))
     travel_parts = collect_travel(access_token, window)
+    print("Travel: scanned %d records, matched %d."
+          % (stat("travel_scanned"), stat("travel_matched")))
     chat_parts = collect_chats(access_token, window)
+    print("Chats: scanned %d conversations, matched %d (%d messages)."
+          % (stat("chats_scanned"), stat("chats_matched"), stat("chat_messages")))
     cal_parts = collect_calendar(access_token, window)
     email_parts = collect_email(access_token, window, email_senders, email_subjects)
+    print("Email[outlook]: inbox %d, sent %d; included %d; excluded %d (sender %d, subject %d)."
+          % (stat("graph_inbox"), stat("graph_sentitems"), stat("graph_included"),
+             stat("graph_excl_sender") + stat("graph_excl_subject"),
+             stat("graph_excl_sender"), stat("graph_excl_subject")))
+    print("Email[cnmas]: inbox %d, sent %d; included %d; excluded %d (sender %d, subject %d)%s."
+          % (stat("imap_inbox"), stat("imap_sent"), stat("imap_included"),
+             stat("imap_excl_sender") + stat("imap_excl_subject"),
+             stat("imap_excl_sender"), stat("imap_excl_subject"),
+             " [skipped]" if stat("imap_skipped") else ""))
+    print("DeepSeek shares: detected %d, fetched %d, failed %d, limit-hit %d."
+          % (stat("shares_detected"), stat("shares_fetched"),
+             stat("shares_failed"), stat("shares_limit")))
     podcast_parts = collect_podcasts(access_token, window)
+    print("Podcasts: %d records, matched %d."
+          % (stat("podcast_total"), stat("podcast_matched")))
     print("Found %d blog posts, %d blog comment blocks, %d forum topics, %d travel blocks, "
           "%d chats, %d calendar blocks, %d emails, %d podcasts." % (
               len(blog_parts), len(comment_parts), len(forum_parts), len(travel_parts),
@@ -1229,6 +1405,7 @@ def main():
     corpus = "\n\n".join(
         blog_parts + comment_parts + forum_parts + travel_parts + chat_parts + cal_parts
         + email_parts + podcast_parts)
+    add_stat("corpus_chars", len(corpus))
     # Safety cap so a huge window can't blow up the request.
     max_chars = 120000
     if len(corpus) > max_chars:
@@ -1241,8 +1418,17 @@ def main():
     header = "# 生活与对话摘要 · 最近 %d 天\n\n_生成于 %s（北京时间）_\n\n" % (
         SUMMARY_DAYS, window["end_bj"].strftime("%Y-%m-%d %H:%M"))
     out_path = "summaries/summary-%s.md" % today
+    RUN_STATS["output"] = out_path
     put_text(access_token, blog_base, out_path, header + summary)
     print("Wrote summary to blog folder:", out_path)
+
+
+def main():
+    reset_run_stats()
+    try:
+        run_summary()
+    finally:
+        write_step_summary()
 
 
 if __name__ == "__main__":

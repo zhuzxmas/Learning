@@ -116,6 +116,10 @@ refresh token 的 90 天滑动有效期，token 不会过期。
   `YYYY-MM-DD HH:MM`；输出会覆盖该北京时间日期对应的总结文件。
 - **打印发送内容**：`LOG_PROMPT=1` 时会把发给 DeepSeek 的完整 prompt（含博客/对话原文）
   打印到 Action 日志，默认关闭。公开仓库慎用（日志任何人可见）。
+- **运行统计**：每次运行会在 GitHub Actions 的 **Step Summary** 生成数据源统计表
+  （扫描/命中、邮件收件/发件与排除数、播客、DeepSeek 分享抓取、语料字符数、输出文件），
+  控制台也会逐项打印统计行。公开仓库默认只记录数量并隐藏邮箱别名；
+  设置 `LOG_EMAIL_META=1` 才会显示邮箱别名、被排除邮件的主题/发件人和 DeepSeek 分享链接。
 - **汇总重点**：改 `summarize.py` 里的 `SYSTEM_PROMPT`。
 - **路径**：workflow 会用 `find` 自动定位仓库里任意位置的 `*automation*/summarize.py`，
   无需写死路径。例如本仓库实际布局为

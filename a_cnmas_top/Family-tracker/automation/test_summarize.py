@@ -1,5 +1,7 @@
 import datetime as dt
 import json
+import os
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -13,6 +15,7 @@ class CollectorTests(unittest.TestCase):
         summarize._SHARE_CACHE.clear()
         summarize._SHARE_FETCH_COUNT["n"] = 0
         summarize.EXCLUDED_EMAILS.clear()
+        summarize.reset_run_stats()
 
     def test_forum_includes_new_topic_and_new_reply_only(self):
         index = {
@@ -406,6 +409,44 @@ class CollectorTests(unittest.TestCase):
              patch.object(summarize.time, "sleep", return_value=None):
             self.assertEqual(summarize.get_text("token", "base", "travel.json"), "content")
         self.assertEqual(fake_get.call_count, 2)
+
+
+    def test_mask_email_respects_log_email_meta(self):
+        with patch.object(summarize, "LOG_EMAIL_META", False):
+            self.assertEqual(summarize._mask_email("zhuzx2006@outlook.com"), "z***@outlook.com")
+        with patch.object(summarize, "LOG_EMAIL_META", True):
+            self.assertEqual(summarize._mask_email("zhuzx2006@outlook.com"), "zhuzx2006@outlook.com")
+
+    def test_build_run_report_and_step_summary(self):
+        summarize.RUN_STATS.update({
+            "window": "2026-11-14 06:00 .. 2026-11-28 06:00",
+            "model": "deepseek-v4-flash",
+            "mailbox": "z***@outlook.com",
+            "blog_scanned": 10, "blog_matched": 2,
+            "graph_inbox": 8, "graph_sentitems": 2, "graph_included": 6,
+            "graph_excl_sender": 4, "graph_excl_subject": 2,
+            "podcast_total": 7, "podcast_matched": 7,
+            "corpus_chars": 19621, "output": "summaries/summary-2026-11-28.md",
+        })
+        summarize.EXCLUDED_EMAILS.append({
+            "direction": "收件", "when": "2026-11-19T01:00:00Z",
+            "sender": "a@b.com", "subject": "每日广告", "reason": "主题关键词“广告”",
+        })
+        with patch.object(summarize, "LOG_EMAIL_META", False):
+            report = summarize.build_run_report()
+        self.assertIn("| Blog | 10 | 2 |", report)
+        self.assertIn("Email (Outlook)", report)
+        self.assertIn("19621 chars", report)
+        self.assertNotIn("每日广告", report)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "summary.md")
+            with patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": path}), \
+                 patch.object(summarize, "LOG_EMAIL_META", True):
+                summarize.write_step_summary()
+            with open(path, encoding="utf-8") as fh:
+                content = fh.read()
+        self.assertIn("OneDrive 14-day summary", content)
+        self.assertIn("每日广告", content)
 
 
 if __name__ == "__main__":
