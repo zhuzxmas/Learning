@@ -318,5 +318,16 @@ class CollectorTests(unittest.TestCase):
         self.assertNotIn("窗口前来信", text)
 
 
+    def test_get_text_strips_utf8_bom(self):
+        class Resp:
+            status_code = 200
+            ok = True
+            text = "\ufeff{\"records\": []}"
+
+        with patch.object(summarize.requests, "get", return_value=Resp()):
+            text = summarize.get_text("token", "base", "podcast-history.json")
+        self.assertEqual(text, "{\"records\": []}")
+
+
 if __name__ == "__main__":
     unittest.main()

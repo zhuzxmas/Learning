@@ -178,7 +178,10 @@ def get_text(token, drive_base, path):
         return None
     if not r.ok:
         fail("download failed (%s): %s" % (path, r.status_code))
-    return r.text
+    text = r.text
+    if text.startswith("\ufeff"):
+        text = text[1:]
+    return text
 
 
 def put_text(token, drive_base, path, text):
@@ -818,10 +821,15 @@ def collect_podcasts(token, window):
     """Collect podcast episodes completed in the window, including reviews."""
     base = _podcast_base(token)
     raw = get_text(token, base, "podcast-history.json")
+    if raw is None:
+        print("WARN: podcast-history.json not found; skipping podcasts.")
+        return []
     try:
         records = json.loads(raw or "{}").get("records", [])
-    except (TypeError, ValueError):
+    except (TypeError, ValueError) as exc:
+        print("WARN: invalid podcast-history.json: %s" % exc)
         records = []
+    print("Podcast history: %d records." % len(records))
     parts = []
     for record in records:
         if not isinstance(record, dict):
