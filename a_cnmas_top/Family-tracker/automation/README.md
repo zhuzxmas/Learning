@@ -106,6 +106,10 @@ refresh token 的 90 天滑动有效期，token 不会过期。
   `emailExcludeSubjects`（主题关键词）与 `emailExcludeSenders`（发件人邮箱），
   与内置过滤（`筹码排行`、`12306@rails.com.cn` 等）合并生效；主题按子串、
   发件人按邮箱精确匹配，均忽略大小写。
+- **DeepSeek 分享链接**：邮件正文（含 HTML 链接）中出现
+  `chat.deepseek.com/share/...` 等分享链接时会自动抓取分享页内容（优先解析
+  `__NEXT_DATA__`/内嵌 JSON，回退到正文文本），附在邮件内容后一起总结；
+  每次运行最多抓取 10 个链接，失败时只保留链接。
 - **重跑历史窗口**：手动运行工作流时可填写 `summary_end_beijing`，格式
   `YYYY-MM-DD HH:MM`；输出会覆盖该北京时间日期对应的总结文件。
 - **打印发送内容**：`LOG_PROMPT=1` 时会把发给 DeepSeek 的完整 prompt（含博客/对话原文）

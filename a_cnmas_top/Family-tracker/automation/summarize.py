@@ -72,6 +72,24 @@ EMAIL_EXCLUDED_SUBJECT_KEYWORDS = ("筹码排行",)
 EMAIL_MAX_CHARS = 1500
 EMAIL_FOLDERS = (("inbox", "收件"), ("sentitems", "发件"))
 
+# DeepSeek share links found inside mail: extract the shared conversation text
+# so the digest can summarize it.
+DEEPSEEK_SHARE_PATTERN = re.compile(
+    r"https?://(?:[A-Za-z0-9-]+\.)*deepseek\.com/(?:share|a/chat/s|s)/[A-Za-z0-9_-]+",
+    re.I)
+DEEPSEEK_SHARE_MAX_LINKS = 3
+DEEPSEEK_SHARE_MAX_CHARS = 6000
+DEEPSEEK_SHARE_MAX_FETCHES = 10
+DEEPSEEK_SHARE_HEADERS = {
+    "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                   "AppleWebKit/537.36 (KHTML, like Gecko) "
+                   "Chrome/124.0 Safari/537.36"),
+    "Accept": "text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8",
+    "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8",
+}
+_SHARE_CACHE = {}
+_SHARE_FETCH_COUNT = {"n": 0}
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 RT_ENC_PATH = os.path.join(HERE, "rt.enc")
 
@@ -592,6 +610,134 @@ def _graph_paged(token, url):
     return out
 
 
+def _looks_like_text(value):
+    if not isinstance(value, str):
+        return False
+    text = value.strip()
+    if len(text) < 20 or len(text) > 20000:
+        return False
+    low = text.lower()
+    if low.startswith(("http://", "https://", "data:", "/", "./")):
+        return False
+    if any(token in low for token in ("function(", "=>", "{\"", "webpack", "__next")):
+        return False
+    printable = sum(1 for ch in text if ch.isprintable() or ch in "\n\t")
+    return printable / max(len(text), 1) > 0.9
+
+
+def _collect_json_text(value, out, depth=0):
+    if depth > 14:
+        return
+    if isinstance(value, dict):
+        for child in value.values():
+            _collect_json_text(child, out, depth + 1)
+    elif isinstance(value, list):
+        for child in value:
+            _collect_json_text(child, out, depth + 1)
+    elif _looks_like_text(value):
+        out.append(value.strip())
+
+
+def _deepseek_share_text(html_text):
+    out = []
+    script_patterns = (
+        r"<script[^>]+id=[\"']__NEXT_DATA__[\"'][^>]*>(.*?)</script>",
+        r"<script[^>]+type=[\"']application/json[\"'][^>]*>(.*?)</script>",
+    )
+    for pattern in script_patterns:
+        for block in re.findall(pattern, html_text, re.I | re.S):
+            try:
+                data = json.loads(html.unescape(block.strip()))
+            except (TypeError, ValueError):
+                continue
+            _collect_json_text(data, out)
+    for match in re.finditer(
+            r"window\.__(?:INITIAL_STATE|NEXT_DATA)__\s*=\s*(\{.*?\})\s*;",
+            html_text, re.S):
+        try:
+            _collect_json_text(json.loads(match.group(1)), out)
+        except (TypeError, ValueError):
+            continue
+    texts, seen = [], set()
+    for item in out:
+        if item in seen:
+            continue
+        seen.add(item)
+        texts.append(item)
+    if not texts:
+        meta = re.search(
+            r"<meta[^>]+(?:name|property)=[\"'](?:description|og:description)[\"'][^>]+"
+            r"content=[\"']([^\"']+)[\"']", html_text, re.I)
+        if meta:
+            texts.append(html.unescape(meta.group(1)).strip())
+        visible = _strip_html(html_text)
+        if visible:
+            texts.append(visible)
+    text = "\n".join(texts).strip()
+    if len(text) > DEEPSEEK_SHARE_MAX_CHARS:
+        text = text[:DEEPSEEK_SHARE_MAX_CHARS] + "…"
+    return text
+
+
+def _deepseek_share_urls(text):
+    urls = []
+    for match in DEEPSEEK_SHARE_PATTERN.finditer(str(text or "")):
+        url = match.group(0).rstrip(".,;:!?)）】”\"'")
+        if url not in urls:
+            urls.append(url)
+    return urls
+
+
+def _fetch_deepseek_share(url):
+    if url in _SHARE_CACHE:
+        return _SHARE_CACHE[url]
+    if _SHARE_FETCH_COUNT["n"] >= DEEPSEEK_SHARE_MAX_FETCHES:
+        return ""
+    _SHARE_FETCH_COUNT["n"] += 1
+    try:
+        response = requests.get(url, headers=DEEPSEEK_SHARE_HEADERS, timeout=25)
+    except Exception as exc:
+        print("WARN: DeepSeek share fetch failed (%s): %s" % (url, exc))
+        _SHARE_CACHE[url] = ""
+        return ""
+    if not response.ok:
+        print("WARN: DeepSeek share fetch failed (%s): %s" % (url, response.status_code))
+        _SHARE_CACHE[url] = ""
+        return ""
+    html_text = response.content.decode("utf-8-sig", errors="replace")
+    text = _deepseek_share_text(html_text)
+    if not text:
+        print("WARN: no text extracted from DeepSeek share (%s)" % url)
+    _SHARE_CACHE[url] = text
+    return text
+
+
+def _append_deepseek_shares(text, urls=None):
+    urls = _deepseek_share_urls(text) if urls is None else list(urls)
+    if not urls:
+        return text
+    blocks = []
+    for url in urls[:DEEPSEEK_SHARE_MAX_LINKS]:
+        content = _fetch_deepseek_share(url)
+        if content:
+            blocks.append("【DeepSeek 分享内容】%s\n%s" % (url, content))
+        else:
+            blocks.append("【DeepSeek 分享链接（未能提取内容）】%s" % url)
+    return text + "\n\n" + "\n\n".join(blocks)
+
+
+def _message_link_source(msg):
+    parts = []
+    try:
+        for part in msg.walk():
+            ctype = part.get_content_type()
+            if ctype in ("text/plain", "text/html"):
+                parts.append(str(part.get_content()))
+    except Exception:
+        parts.append(str(msg))
+    return "\n".join(parts)
+
+
 def load_email_filters(token, blog_base):
     """Merge built-in email exclusions with settings from summary-settings.json."""
     senders = {str(s).strip().lower() for s in EMAIL_EXCLUDED_SENDERS if str(s).strip()}
@@ -641,10 +787,12 @@ def collect_graph_email(token, window, exclude_senders=None, exclude_subjects=No
             subject = (mail.get("subject") or "(无主题)").strip()
             if _email_excluded(sender, subject, exclude_senders, exclude_subjects):
                 continue
-            body = _strip_html((mail.get("body") or {}).get("content")
-                               or mail.get("bodyPreview"))
+            raw_body = ((mail.get("body") or {}).get("content")
+                        or mail.get("bodyPreview") or "")
+            body = _strip_html(raw_body)
             if len(body) > EMAIL_MAX_CHARS:
                 body = body[:EMAIL_MAX_CHARS] + "…"
+            body = _append_deepseek_shares(body, _deepseek_share_urls(raw_body))
             created = parse_utc(mail.get("receivedDateTime"))
             date = created.astimezone(BEIJING).strftime("%Y-%m-%d %H:%M")
             if direction == "发件":
@@ -756,6 +904,7 @@ def _parse_imap_message(raw, direction, window, exclude_senders=None, exclude_su
     body = _message_plain_text(msg)
     if len(body) > EMAIL_MAX_CHARS:
         body = body[:EMAIL_MAX_CHARS] + "…"
+    body = _append_deepseek_shares(body, _deepseek_share_urls(_message_link_source(msg)))
     date = received.astimezone(BEIJING).strftime("%Y-%m-%d %H:%M")
     if direction == "发件":
         recipients = str(msg.get("To") or "").strip()

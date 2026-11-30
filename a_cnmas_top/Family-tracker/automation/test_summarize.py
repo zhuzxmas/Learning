@@ -10,6 +10,8 @@ class CollectorTests(unittest.TestCase):
     def setUp(self):
         self.window = summarize.beijing_window(
             dt.datetime(2026, 8, 20, 8, 0, tzinfo=summarize.BEIJING), days=14)
+        summarize._SHARE_CACHE.clear()
+        summarize._SHARE_FETCH_COUNT["n"] = 0
 
     def test_forum_includes_new_topic_and_new_reply_only(self):
         index = {
@@ -346,6 +348,40 @@ class CollectorTests(unittest.TestCase):
         self.assertTrue(summarize._email_excluded("a@b.com", "每日广告", set(), {"广告"}))
         self.assertTrue(summarize._email_excluded("A@B.com", "hi", {"a@b.com"}, set()))
         self.assertFalse(summarize._email_excluded("c@d.com", "hello", {"a@b.com"}, {"广告"}))
+
+
+    def test_deepseek_share_urls_detected(self):
+        html = ('<a href="https://chat.deepseek.com/share/abc123">分享</a> '
+                'https://chat.deepseek.com/a/chat/s/def456')
+        urls = summarize._deepseek_share_urls(html)
+        self.assertIn("https://chat.deepseek.com/share/abc123", urls)
+        self.assertIn("https://chat.deepseek.com/a/chat/s/def456", urls)
+
+    def test_deepseek_share_text_from_next_data(self):
+        html = ('<script id="__NEXT_DATA__" type="application/json">'
+                '{"props":{"messages":[{"content":"这是 DeepSeek 分享出来的完整对话内容，用来验证提取逻辑。"}]}}'
+                '</script>')
+        text = summarize._deepseek_share_text(html)
+        self.assertIn("完整对话内容", text)
+
+    def test_append_deepseek_share_extracts_and_caches(self):
+        html = ('<script id="__NEXT_DATA__" type="application/json">'
+                '{"props":{"messages":[{"content":"这是 DeepSeek 分享出来的完整对话内容，用来验证总结逻辑。"}]}}'
+                '</script>')
+
+        class Resp:
+            ok = True
+            status_code = 200
+            content = html.encode("utf-8")
+
+        text = "邮件正文 https://chat.deepseek.com/share/abc123"
+        with patch.object(summarize.requests, "get", return_value=Resp()) as fake_get:
+            first = summarize._append_deepseek_shares(text)
+            second = summarize._append_deepseek_shares(text)
+        self.assertIn("【DeepSeek 分享内容】", first)
+        self.assertIn("完整对话内容", first)
+        self.assertEqual(first, second)
+        self.assertEqual(fake_get.call_count, 1)
 
 
 if __name__ == "__main__":
