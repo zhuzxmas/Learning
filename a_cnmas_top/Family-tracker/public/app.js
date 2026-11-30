@@ -5877,6 +5877,24 @@ function stkDeriveRealizedEvents(records) {
   return StockRealization.derive(records);
 }
 
+function stkRealizedForRecord(records, rec) {
+  if (!rec || !rec.id) return null;
+  const shares = Number(rec.shares) || 0;
+  if (shares < 0) return null;
+  const event = stkDeriveRealizedEvents(records || [])
+    .find((row) => row.transactionId === rec.id);
+  if (event) {
+    return {
+      kind: event.kind, pnl: event.pnl,
+      proceeds: event.proceeds, costBasis: event.costBasis,
+    };
+  }
+  const cycle = stkDeriveClosedCycles(records || []).cycles
+    .find((row) => row.closingTransactionId === rec.id);
+  if (cycle) return { kind: "legacy", pnl: cycle.pnl };
+  return null;
+}
+
 function stkRealizedRows(records) {
   return stkDeriveClosedCycles(records).cycles.map((cycle) =>
     Object.assign({ kind: "legacy", date: cycle.endDate }, cycle))
@@ -6198,7 +6216,7 @@ async function stkLoad() {
   }
 }
 
-async function stkNotifyTrade(rec, action, sync, syncError) {
+async function stkNotifyTrade(rec, action, sync, syncError, realized) {
   try {
     const token = await getToken();
     const res = await fetch(CHAT_API_URL + "/notify-stock-trade", {
@@ -6211,6 +6229,7 @@ async function stkNotifyTrade(rec, action, sync, syncError) {
           price: rec.price, amount: rec.amount, commission: rec.commission,
           stampTax: rec.stampTax, transferFee: rec.transferFee, total: rec.total,
         },
+        realized: realized || null,
         income: sync || null,
         syncError: syncError || "",
         operator: (account && (account.name || account.username)) || "",
@@ -6649,7 +6668,8 @@ async function stkOnSubmit(e) {
       syncError = syncErr.message || String(syncErr);
       setStatus("股票已保存，家庭收入同步待重试：" + syncError, "warn", 8000);
     }
-    stkNotifyTrade(rec, isEdit ? "edit" : "add", sync, syncError);
+    const realized = stkRealizedForRecord(stockRecords, rec);
+    stkNotifyTrade(rec, isEdit ? "edit" : "add", sync, syncError, realized);
     try {
       await stkReconcileForum();
     } catch (forumErr) {
@@ -6694,6 +6714,7 @@ async function stkDelete(id) {
   if (!r) return;
   if (!confirm(`确定删除这条交易记录吗？\n${r.date} ${r.code} ${r.account} ${fmtAmount(stkRecordTotal(r))}`)) return;
   const snap = stockRecords.slice();
+  const realized = stkRealizedForRecord(snap, r);
   stockRecords = stockRecords.filter((x) => x.id !== id);
   const oversell = stkFindOversell(stockRecords, r.code, r.account);
   if (oversell) {
@@ -6713,7 +6734,7 @@ async function stkDelete(id) {
       syncError = syncErr.message || String(syncErr);
       setStatus("交易已删除，家庭收入同步待重试：" + syncError, "warn", 8000);
     }
-    stkNotifyTrade(r, "delete", sync, syncError);
+    stkNotifyTrade(r, "delete", sync, syncError, realized);
     try {
       await stkReconcileForum();
     } catch (forumErr) {

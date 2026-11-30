@@ -514,6 +514,13 @@ function notifyMoney(value) {
   return Number.isFinite(n) ? n.toFixed(2) : "0.00";
 }
 
+function notifySignedMoney(value) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "0.00";
+  const s = n.toFixed(2);
+  return n > 0 ? "+" + s : s;
+}
+
 function buildStockTradeMessage(body) {
   const trade = (body && body.trade && typeof body.trade === "object") ? body.trade : {};
   const income = (body && body.income && typeof body.income === "object") ? body.income : null;
@@ -540,6 +547,29 @@ function buildStockTradeMessage(body) {
       + "　印花税：" + notifyMoney(trade.stampTax)
       + "　过户费：" + notifyMoney(trade.transferFee));
     lines.push("> 总金额：" + notifyMoney(trade.total));
+  }
+  const realized = (body && body.realized && typeof body.realized === "object")
+    ? body.realized : null;
+  const realizedPnl = realized ? Number(realized.pnl) : NaN;
+  if (action === "delete") {
+    if (Number.isFinite(realizedPnl)) {
+      lines.push("> 已删除交易已实现收益：" + notifySignedMoney(realizedPnl)
+        + "（将同步冲减收入）");
+    }
+  } else if (shares < 0) {
+    lines.push("> 本次已实现收益：—（买入）");
+  } else if (Number.isFinite(realizedPnl)) {
+    const kind = notifyText(realized.kind, 16);
+    let line = "> " + (kind === "dividend" ? "本次股息收益" : "本次已实现收益")
+      + "：" + notifySignedMoney(realizedPnl);
+    const proceeds = Number(realized.proceeds);
+    const cost = Number(realized.costBasis);
+    if (kind !== "dividend" && Number.isFinite(proceeds) && Number.isFinite(cost)) {
+      line += "（卖出金额 " + notifyMoney(proceeds) + " / 成本 " + notifyMoney(cost) + "）";
+    }
+    lines.push(line);
+  } else if (shares > 0) {
+    lines.push("> 本次已实现收益：—");
   }
   const syncError = notifyText(body && body.syncError, 120);
   if (syncError) {

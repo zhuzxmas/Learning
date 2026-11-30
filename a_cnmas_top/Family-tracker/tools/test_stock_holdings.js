@@ -55,6 +55,14 @@ for (const name of ["stkIsFundCode", "stkHoldingKind", "stkHoldingSort", "stkHol
   vm.runInContext(match[0], context);
 }
 
+context.stkDeriveRealizedEvents = (rows) => StockRealization.derive(rows);
+context.stkDeriveClosedCycles = () => ({ cycles: [] });
+{
+  const match = app.match(/^function stkRealizedForRecord\([^]*?^}/m);
+  assert.ok(match, "stkRealizedForRecord");
+  vm.runInContext(match[0], context);
+}
+
 for (const code of ["510300沪深300ETF", "510300", "159915创业板ETF", "159915"]) {
   assert.equal(context.stkHoldingKind(code), "fund", code);
 }
@@ -75,6 +83,27 @@ for (const code of ["000001测试", "600132重庆啤酒", "H01548金斯瑞", "�
   const stock = context.stkComputeDerived("600132重庆啤酒", 10, 1000, 0);
   assert.ok(stock.stampTax < 0);
   assert.ok(stock.transferFee < 0);
+}
+
+// Per-transaction realized profit for notifications.
+{
+  const records = [
+    {
+      id: "b1", code: "510300ETF", account: "A", shares: -1000, total: -1000,
+      date: "2026-01-01", tradeOrder: 1, realizationVersion: 2,
+      incomeSyncEligible: true, amount: -1000,
+    },
+    {
+      id: "s1", code: "510300ETF", account: "A", shares: 1000, total: 1200,
+      date: "2026-01-02", tradeOrder: 2, realizationVersion: 2,
+      incomeSyncEligible: true, amount: 1200,
+    },
+  ];
+  const realized = context.stkRealizedForRecord(records, records[1]);
+  assert.equal(realized.pnl, 200);
+  assert.equal(realized.proceeds, 1200);
+  assert.equal(realized.costBasis, 1000);
+  assert.equal(context.stkRealizedForRecord(records, records[0]), null);
 }
 
 const trade = (id, date, shares, total, extra = {}) => ({

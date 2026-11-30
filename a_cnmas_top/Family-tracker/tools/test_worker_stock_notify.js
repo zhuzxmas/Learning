@@ -58,10 +58,11 @@ function post(payload, token = "test-token") {
     action: "add",
     trade: {
       code: "600132重庆啤酒", account: "15--7583教", date: "2026-11-30",
-      shares: -100, price: 10, amount: -1000, commission: -5,
-      stampTax: 0, transferFee: -0.01, total: -1005.01,
+      shares: 100, price: 10, amount: 1000, commission: -5,
+      stampTax: -0.5, transferFee: -0.01, total: 994.49,
     },
     income: { generatedCount: 2, unmappedCycles: 0, unmatchedDividends: 1 },
+    realized: { kind: "sale", pnl: 123.45, proceeds: 1000, costBasis: 876.55 },
     operator: "Nathan",
   };
   const ok = await context.worker.fetch(post(payload), env(), { waitUntil() {} });
@@ -74,10 +75,30 @@ function post(payload, token = "test-token") {
   const body = JSON.parse(hook.options.body);
   assert.equal(body.msgtype, "markdown");
   assert.match(body.markdown.content, /股票交易提醒/);
-  assert.match(body.markdown.content, /新增交易（买入）/);
+  assert.match(body.markdown.content, /新增交易（卖出）/);
   assert.match(body.markdown.content, /600132重庆啤酒/);
   assert.match(body.markdown.content, /收入同步：生成 2 条/);
+  assert.match(body.markdown.content, /本次已实现收益：\+123\.45（卖出金额 1000\.00 \/ 成本 876\.55）/);
   assert.match(body.markdown.content, /操作人：Nathan/);
+
+  requests.length = 0;
+  const buy = Object.assign({}, payload, {
+    realized: null,
+    trade: Object.assign({}, payload.trade, { shares: -100 }),
+  });
+  await context.worker.fetch(post(buy), env(), { waitUntil() {} });
+  const buyHook = requests.find((r) => r.url.includes("qyapi.weixin.qq.com"));
+  assert.match(JSON.parse(buyHook.options.body).markdown.content, /本次已实现收益：—（买入）/);
+
+  requests.length = 0;
+  const del = Object.assign({}, payload, {
+    action: "delete",
+    realized: { kind: "sale", pnl: 50 },
+  });
+  await context.worker.fetch(post(del), env(), { waitUntil() {} });
+  const delHook = requests.find((r) => r.url.includes("qyapi.weixin.qq.com"));
+  assert.match(JSON.parse(delHook.options.body).markdown.content,
+    /已删除交易已实现收益：\+50\.00（将同步冲减收入）/);
 
   requests.length = 0;
   const noKey = await context.worker.fetch(post(payload), env({ QY_WECHAT_API_KEY: "" }), { waitUntil() {} });
