@@ -131,15 +131,21 @@ html.wecom-pull-refresh, html.wecom-pull-refresh body { overscroll-behavior-y: n
   padding-top: 0;
   padding-bottom: 0;
   line-height: 36px;
+  justify-content: center;
+  text-align: center;
+  text-align-last: center;
 }
 #remForm input[type="date"]::-webkit-date-and-time-value {
+  width: 100%;
   min-height: 36px;
   line-height: 36px;
-  text-align: left;
+  text-align: center;
 }
 #remForm input[type="date"]::-webkit-datetime-edit {
   display: flex;
   align-items: center;
+  justify-content: center;
+  width: 100%;
   height: 100%;
   padding: 0;
 }
