@@ -85,8 +85,8 @@
       }, 800);
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=91" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
-  <noscript><link rel="stylesheet" href="style.css?v=91" /></noscript>
+  <link rel="stylesheet" href="style.css?v=92" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
+  <noscript><link rel="stylesheet" href="style.css?v=92" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
   <link rel="preload" href="app.js?v=142" as="script" />
 </head>
@@ -1631,7 +1631,26 @@
             <label for="remTitle">标题</label>
             <input type="text" id="remTitle" placeholder="如：妈妈生日 / 车险到期" required />
           </div>
-          <div class="field">
+          <div class="field rem-calendar-field">
+            <label for="remCalendar">日历</label>
+            <select id="remCalendar">
+              <option value="solar">公历</option>
+              <option value="lunar">农历</option>
+            </select>
+          </div>
+          <div class="field rem-date-field" id="remSolarFields">
+            <label for="remDate">日期</label>
+            <input type="date" id="remDate" />
+          </div>
+          <div class="field hidden rem-date-field" id="remLunarFields">
+            <label>农历日期</label>
+            <div class="rem-lunar-row">
+              <select id="remLunarMonth"></select>
+              <select id="remLunarDay"></select>
+              <label class="rem-check"><input type="checkbox" id="remLunarLeap" /> 闰月</label>
+            </div>
+          </div>
+          <div class="field rem-category-field">
             <label for="remCategory">分类</label>
             <select id="remCategory">
               <option value="birthday">生日</option>
@@ -1647,26 +1666,7 @@
               <option value="other" selected>其他</option>
             </select>
           </div>
-          <div class="field">
-            <label for="remCalendar">日历</label>
-            <select id="remCalendar">
-              <option value="solar">公历</option>
-              <option value="lunar">农历</option>
-            </select>
-          </div>
-          <div class="field" id="remSolarFields">
-            <label for="remDate">日期</label>
-            <input type="date" id="remDate" />
-          </div>
-          <div class="field hidden" id="remLunarFields">
-            <label>农历日期</label>
-            <div class="rem-lunar-row">
-              <select id="remLunarMonth"></select>
-              <select id="remLunarDay"></select>
-              <label class="rem-check"><input type="checkbox" id="remLunarLeap" /> 闰月</label>
-            </div>
-          </div>
-          <div class="field">
+          <div class="field rem-repeat-field">
             <label for="remRepeat">重复</label>
             <select id="remRepeat">
               <option value="once">一次</option>
@@ -1696,7 +1696,7 @@
             <label for="remEmail">邮件收件人（逗号分隔，可留空）</label>
             <input type="text" id="remEmail" placeholder="name@example.com, other@example.com" />
           </div>
-          <div class="field">
+          <div class="field rem-wecom-field">
             <label class="rem-check"><input type="checkbox" id="remWecom" checked /> 发送企业微信</label>
           </div>
           <div class="field field-wide">

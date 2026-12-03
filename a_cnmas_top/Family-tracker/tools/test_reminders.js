@@ -5,10 +5,15 @@ const R = require("../public/reminder-dates.js");
 
 const app = fs.readFileSync(path.join(__dirname, "../public/app.js"), "utf8");
 const html = fs.readFileSync(path.join(__dirname, "../public/index.html"), "utf8");
+const css = fs.readFileSync(path.join(__dirname, "../public/style.css"), "utf8");
 const remIds = [...app.matchAll(/\$\("(rem[A-Za-z0-9]+)"\)/g)].map((m) => m[1]);
 assert.ok(remIds.length > 10, "reminder element ids found");
 for (const id of remIds) assert.ok(html.includes(`id="${id}"`), `missing #${id}`);
 assert.match(html, /data-mode="reminders"/);
+assert.match(html, /class="field rem-calendar-field"/);
+assert.match(html, /class="field rem-category-field"/);
+assert.match(html, /class="field rem-wecom-field"/);
+assert.match(css, /#remForm\.record-form \{ grid-template-columns: repeat\(4/);
 assert.ok(html.indexOf("solarlunar.min.js") < html.indexOf("reminder-dates.js"));
 assert.ok(html.indexOf("reminder-dates.js") < html.lastIndexOf("app.js?v="));
 

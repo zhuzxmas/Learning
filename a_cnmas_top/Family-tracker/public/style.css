@@ -464,6 +464,44 @@ td:nth-child(6) {
   .field-wide { grid-column: span 1; }
 }
 
+/* Phone landscape: keep 日历/日期/分类/重复 on one compact row. */
+@media (orientation: landscape) and (max-height: 600px) and (max-width: 1000px) {
+  #remForm.record-form { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  #remForm .field-wide { grid-column: 1 / -1; }
+  #remForm .rem-category-field,
+  #remForm .rem-calendar-field,
+  #remForm .rem-date-field,
+  #remForm .rem-repeat-field { grid-column: span 1; min-width: 0; }
+  #remForm .rem-category-field label,
+  #remForm .rem-calendar-field label,
+  #remForm .rem-date-field > label,
+  #remForm .rem-repeat-field label {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #remForm .rem-category-field select,
+  #remForm .rem-calendar-field select,
+  #remForm .rem-date-field input,
+  #remForm .rem-repeat-field select,
+  #remForm .rem-date-field .rem-lunar-row select {
+    height: 40px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+  #remForm .rem-date-field .rem-lunar-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+    gap: 4px;
+    align-items: center;
+  }
+  #remForm .rem-date-field .rem-lunar-row select { min-width: 0; }
+  #remForm .rem-date-field .rem-lunar-row .rem-check { white-space: nowrap; }
+  #remForm .rem-wecom-field { grid-column: 1 / -1; }
+  #remForm .rem-wecom-field .rem-check { width: max-content; max-width: 100%; gap: 5px; }
+  #remForm .rem-wecom-field .rem-check input[type="checkbox"] { margin: 0; }
+}
+
 /* Narrow screens: stack each spending record onto two lines (line 1 = 日期/
    分类/操作, line 2 = 金额/备注) so no horizontal scrolling is needed. */
 @media (max-width: 640px) {
