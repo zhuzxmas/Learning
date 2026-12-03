@@ -711,6 +711,7 @@ const els = {
   remAdvance1: $("remAdvance1"),
   remAdvance0: $("remAdvance0"),
   remExpireDate: $("remExpireDate"),
+  remExpireEnable: $("remExpireEnable"),
   remEmail: $("remEmail"),
   remWecom: $("remWecom"),
   remNote: $("remNote"),
@@ -7807,7 +7808,9 @@ function remDraftFromForm() {
     lunarLeap: !!(els.remLunarLeap && els.remLunarLeap.checked),
     repeat: calendar === "lunar" && !["once", "yearly"].includes(repeat) ? "yearly" : repeat,
     repeatN: Number(els.remRepeatN.value) || 1,
-    expireDate: els.remExpireDate ? els.remExpireDate.value : "",
+    expireDate: els.remExpireEnable && els.remExpireEnable.checked && els.remExpireDate
+      ? els.remExpireDate.value
+      : "",
   };
 }
 
@@ -7831,6 +7834,10 @@ function remSyncForm() {
   }
   if (els.remDoneWrap) {
     els.remDoneWrap.classList.toggle("hidden", !els.remEditId.value);
+  }
+  if (els.remExpireDate) {
+    const expireOn = !!(els.remExpireEnable && els.remExpireEnable.checked);
+    els.remExpireDate.classList.toggle("hidden", !expireOn);
   }
   if (!els.remNextPreview) return;
   const draft = remDraftFromForm();
@@ -7874,6 +7881,7 @@ function remResetForm() {
   els.remCategory.value = "other";
   els.remWecom.checked = true;
   els.remDone.checked = false;
+  els.remExpireEnable.checked = false;
   els.remExpireDate.value = "";
   els.remFormTitle.textContent = "添加提醒";
   els.remAddBtn.textContent = "保存提醒";
@@ -7902,6 +7910,7 @@ function remEdit(id) {
   els.remWecom.checked = !!rec.wecom;
   els.remNote.value = rec.note || "";
   els.remDone.checked = !!rec.done;
+  els.remExpireEnable.checked = !!rec.expireDate;
   els.remExpireDate.value = rec.expireDate || "";
   remSetAdvanceDays(rec.advanceDays);
   els.remFormTitle.textContent = "编辑提醒";
@@ -7931,6 +7940,11 @@ async function remOnSubmit(e) {
   if (!emailTo.length && !wecom) {
     setStatus("请至少填写一个邮件收件人，或勾选企业微信。", "warn"); return;
   }
+  const expireOn = !!els.remExpireEnable.checked;
+  const expireDate = expireOn ? els.remExpireDate.value : "";
+  if (expireOn && !expireDate) {
+    setStatus("请选择到期日，或取消“设置到期日”。", "warn"); return;
+  }
   const repeatN = Math.max(1, Math.floor(Number(els.remRepeatN.value) || 1));
   const existing = reminderRecords.find((r) => r.id === els.remEditId.value);
   const rec = {
@@ -7951,7 +7965,7 @@ async function remOnSubmit(e) {
     repeat,
     repeatN: ["everyNDays", "everyNMonths"].includes(repeat) ? repeatN : null,
     advanceDays: remAdvanceDaysFromForm(),
-    expireDate: els.remExpireDate.value || "",
+    expireDate,
     emailTo,
     wecom,
     note: els.remNote.value.trim(),
@@ -8088,7 +8102,7 @@ function remWireEvents() {
   els.remCancelBtn.onclick = () => { remResetForm(); remSwitchTab("list"); };
   els.remCalendar.onchange = remSyncForm;
   els.remRepeat.onchange = remSyncForm;
-  [els.remDate, els.remLunarMonth, els.remLunarDay, els.remLunarLeap, els.remRepeatN, els.remExpireDate]
+  [els.remDate, els.remLunarMonth, els.remLunarDay, els.remLunarLeap, els.remRepeatN, els.remExpireDate, els.remExpireEnable]
     .filter(Boolean)
     .forEach((el) => el.addEventListener("change", remSyncForm));
   if (els.remShowDone) els.remShowDone.onchange = () => { remShowDone = !!els.remShowDone.checked; remRender(); };

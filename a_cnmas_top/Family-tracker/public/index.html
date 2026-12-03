@@ -85,10 +85,10 @@
       }, 800);
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=94" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
-  <noscript><link rel="stylesheet" href="style.css?v=94" /></noscript>
+  <link rel="stylesheet" href="style.css?v=96" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
+  <noscript><link rel="stylesheet" href="style.css?v=96" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
-  <link rel="preload" href="app.js?v=143" as="script" />
+  <link rel="preload" href="app.js?v=144" as="script" />
 </head>
 <body>
   <header class="topbar">
@@ -1692,15 +1692,15 @@
             </div>
           </div>
           <div class="field rem-expire-field">
-            <label for="remExpireDate">到期日（可选，超过后不再提醒）</label>
-            <input type="date" id="remExpireDate" />
+            <label class="rem-check" title="超过该日期后不再提醒"><input type="checkbox" id="remExpireEnable" />设置到期日</label>
+            <input type="date" id="remExpireDate" class="hidden" />
           </div>
           <div class="field field-wide">
             <label for="remEmail">邮件收件人（逗号分隔，可留空）</label>
             <input type="text" id="remEmail" placeholder="name@example.com, other@example.com" />
           </div>
           <div class="field rem-wecom-field">
-            <label class="rem-check"><input type="checkbox" id="remWecom" checked /> 发送企业微信</label>
+            <label class="rem-check"><input type="checkbox" id="remWecom" checked />发送企业微信</label>
           </div>
           <div class="field field-wide">
             <label for="remNote">备注</label>
@@ -2586,6 +2586,6 @@
 <script defer src="solarlunar.min.js"></script>
 <script defer src="reminder-dates.js?v=1"></script>
 <script defer src="page-refresh.js?v=3"></script>
-<script defer src="app.js?v=143" onerror="StartupTiming.scriptsFailed()"></script>
+<script defer src="app.js?v=144" onerror="StartupTiming.scriptsFailed()"></script>
 </body>
 </html>

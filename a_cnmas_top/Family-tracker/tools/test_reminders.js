@@ -14,8 +14,9 @@ assert.match(html, /class="field rem-calendar-field"/);
 assert.match(html, /class="field rem-category-field"/);
 assert.match(html, /class="field rem-wecom-field"/);
 assert.match(html, /id="remExpireDate"/);
+assert.match(html, /id="remExpireEnable"/);
 assert.doesNotMatch(html, /id="remAdvanceCustom"/);
-assert.match(css, /#remForm\.record-form \{ grid-template-columns: repeat\(4/);
+assert.match(css, /grid-template-columns: minmax\(56px, 0\.5fr\)/);
 assert.ok(html.indexOf("solarlunar.min.js") < html.indexOf("reminder-dates.js"));
 assert.ok(html.indexOf("reminder-dates.js") < html.lastIndexOf("app.js?v="));
 
