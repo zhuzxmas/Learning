@@ -19,6 +19,7 @@ assert.match(html, /id="remEmail" value="zhuzx@cnmas\.top"/);
 assert.doesNotMatch(html, /id="remAdvanceCustom"/);
 assert.match(css, /grid-template-columns: 72px 160px/);
 assert.match(css, /record-form\.rem-lunar-active/);
+assert.match(css, /::-webkit-date-and-time-value/);
 assert.ok(html.indexOf("solarlunar.min.js") < html.indexOf("reminder-dates.js"));
 assert.ok(html.indexOf("reminder-dates.js") < html.lastIndexOf("app.js?v="));
 

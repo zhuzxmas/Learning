@@ -120,13 +120,31 @@ html.wecom-pull-refresh, html.wecom-pull-refresh body { overscroll-behavior-y: n
 #remForm .rem-expire-field input[type="date"] {
   -webkit-appearance: none;
   appearance: none;
-  display: block;
+  display: flex;
+  align-items: center;
   width: 180px;
   max-width: 100%;
   min-width: 0;
   inline-size: 180px;
   min-inline-size: 0;
   overflow: hidden;
+  padding-top: 0;
+  padding-bottom: 0;
+  line-height: 36px;
+}
+#remForm input[type="date"]::-webkit-date-and-time-value {
+  min-height: 36px;
+  line-height: 36px;
+  text-align: left;
+}
+#remForm input[type="date"]::-webkit-datetime-edit {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  padding: 0;
+}
+#remForm input[type="date"]::-webkit-calendar-picker-indicator {
+  margin: 0;
 }
 .rem-due { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
 .rem-due-ok { background: #ecfdf3; color: #067647; }
