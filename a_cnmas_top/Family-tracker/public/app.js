@@ -149,7 +149,7 @@ const MORE_GROUPS = [
       { mode: "health", label: "健康", description: "体重与血压记录" },
       { mode: "medical", label: "看病", description: "就诊、费用与报销" },
       { mode: "vehicle", label: "车辆保养", description: "保养、维修与里程" },
-      { mode: "travel", label: "旅行地图", description: "旅行足迹与同行记录" },
+      { mode: "travel", label: "旅行地图", description: "旅行足迹、记录与心愿单" },
     ],
   },
   {
@@ -1006,8 +1006,11 @@ blogSaveBtn: $("blogSaveBtn"),
   travelApp: $("travelApp"),
   travelTabMapBtn: $("travelTabMapBtn"),
   travelTabListBtn: $("travelTabListBtn"),
+  travelTabWishBtn: $("travelTabWishBtn"),
   travelTabMap: $("travelTabMap"),
   travelTabList: $("travelTabList"),
+  travelTabWish: $("travelTabWish"),
+  travelTabWishEdit: $("travelTabWishEdit"),
   travelTabEdit: $("travelTabEdit"),
   travelPersonFilter: $("travelPersonFilter"),
   travelMapCount: $("travelMapCount"),
@@ -1029,6 +1032,23 @@ blogSaveBtn: $("blogSaveBtn"),
   travelListCount: $("travelListCount"),
   travelTableBody: $("travelTableBody"),
   travelListEmpty: $("travelListEmpty"),
+  travelWishNewBtn: $("travelWishNewBtn"),
+  travelWishSearch: $("travelWishSearch"),
+  travelWishStatusFilter: $("travelWishStatusFilter"),
+  travelWishCount: $("travelWishCount"),
+  travelWishList: $("travelWishList"),
+  travelWishEmpty: $("travelWishEmpty"),
+  travelWishEditTitle: $("travelWishEditTitle"),
+  travelWishEditId: $("travelWishEditId"),
+  travelWishTitleInput: $("travelWishTitleInput"),
+  travelWishPriorityInput: $("travelWishPriorityInput"),
+  travelWishStatusInput: $("travelWishStatusInput"),
+  travelWishTargetInput: $("travelWishTargetInput"),
+  travelWishNoteInput: $("travelWishNoteInput"),
+  travelWishPeopleBox: $("travelWishPeopleBox"),
+  travelWishPeopleExtra: $("travelWishPeopleExtra"),
+  travelWishSaveBtn: $("travelWishSaveBtn"),
+  travelWishCancelBtn: $("travelWishCancelBtn"),
   travelEditTitle: $("travelEditTitle"),
   travelEditId: $("travelEditId"),
   travelTitleInput: $("travelTitleInput"),
@@ -14082,13 +14102,14 @@ function forumWireEvents() {
 /* ========================================================================= *
  *                    旅行地图 (travel*)  —  腾讯地图 + 记录                     *
  *   Records live in the shared OtherTracker folder (EXTRA_FOLDER_SHARE_URL)  *
- *   as travel.json:  { records: [{id,title,date,latitude,longitude,          *
- *   remark,people,createdBy,modified}], customPeople: [name, ...] }. The map *
+ *   as travel.json:  { records: [...], wishlist: [...],                       *
+ *   customPeople: [name, ...] }. The map                                     *
  *   is Tencent Map GL JS. customPeople is the shared pool of extra people    *
  *   (besides Nathan/Celine/Cloud) remembered across the family.              *
  * ========================================================================= */
 let travelDriveBase = "";
 let travelRecords = [];        // travel.json records
+let travelWishlist = [];       // travel.json wishlist
 let travelCustomPeople = [];   // travel.json customPeople (shared extra people)
 let travelEtag = null;
 let travelLoaded = false;
@@ -14107,6 +14128,7 @@ let travelSearchMarkerLayer = null;
 let travelPlaceRequestId = 0;
 let travelPlaceSearchInFlight = 0;
 let travelPlaceQuotaExceeded = false;
+let travelConvertWishlistId = "";
 const travelPlaceCache = new Map();
 const TRAVEL_INITIAL_CENTER = { lat: 31.2, lng: 121.5 };
 const TRAVEL_INITIAL_ZOOM = 5;
@@ -14132,6 +14154,23 @@ function travelCmp(a, b) {
   if ((a.date || "") !== (b.date || "")) return (b.date || "") < (a.date || "") ? -1 : 1;
   return (b.title || "") < (a.title || "") ? -1 : 1;
 }
+function travelWishStatus(value) {
+  return ["idea", "planned", "done"].includes(value) ? value : "idea";
+}
+function travelWishStatusLabel(value) {
+  return { idea: "想去", planned: "计划中", done: "已实现" }[travelWishStatus(value)];
+}
+function travelWishPriority(value) {
+  return Math.min(3, Math.max(1, Math.round(Number(value) || 1)));
+}
+function travelWishCmp(a, b) {
+  const order = { planned: 0, idea: 1, done: 2 };
+  const statusDiff = order[travelWishStatus(a.status)] - order[travelWishStatus(b.status)];
+  if (statusDiff) return statusDiff;
+  const priorityDiff = travelWishPriority(b.priority) - travelWishPriority(a.priority);
+  if (priorityDiff) return priorityDiff;
+  return String(b.modified || b.createdAt || "").localeCompare(String(a.modified || a.createdAt || ""));
+}
 
 // ---- folder + file addressing (OtherTracker folder) -----------------------
 async function travelResolveFolder(token) {
@@ -14152,13 +14191,14 @@ function travelContentUrl(path) { return `${travelDriveBase}:/${travelEncPath(pa
 // ---- travel.json read/write (eTag optimistic concurrency) ----------------
 async function travelRead(token) {
   const res = await fetch(travelContentUrl(TRAVEL_RECORDS_FILE), { headers: { Authorization: "Bearer " + token } });
-  if (res.status === 404) return { records: [], customPeople: [], etag: null };
+  if (res.status === 404) return { records: [], wishlist: [], customPeople: [], etag: null };
   if (!res.ok) throw new Error("载入旅行数据失败：" + res.status);
   let data = null;
   try { data = await res.json(); } catch { data = null; }
   const records = (data && Array.isArray(data.records)) ? data.records : [];
+  const wishlist = (data && Array.isArray(data.wishlist)) ? data.wishlist : [];
   const customPeople = travelCleanCustomPeople(data && data.customPeople);
-  return { records, customPeople, etag: res.headers.get("ETag") };
+  return { records, wishlist, customPeople, etag: res.headers.get("ETag") };
 }
 async function travelWrite(token) {
   for (let attempt = 0; attempt < 4; attempt++) {
@@ -14166,7 +14206,7 @@ async function travelWrite(token) {
     const headers = { Authorization: "Bearer " + token, "Content-Type": "application/json" };
     if (travelEtag) headers["If-Match"] = travelEtag;
     const res = await fetch(travelContentUrl(TRAVEL_RECORDS_FILE), {
-      method: "PUT", headers, body: "\uFEFF" + JSON.stringify({ records: travelRecords, customPeople: travelCustomPeople }),
+      method: "PUT", headers, body: "\uFEFF" + JSON.stringify({ records: travelRecords, wishlist: travelWishlist, customPeople: travelCustomPeople }),
     });
     if (res.ok) { const it = await res.json(); travelEtag = it.eTag; return; }
     if (res.status === 412) { // merge by id, keep our edits
@@ -14174,6 +14214,9 @@ async function travelWrite(token) {
       const byId = {}; fresh.records.forEach((r) => { byId[r.id] = r; });
       travelRecords.forEach((r) => { byId[r.id] = r; });
       travelRecords = Object.values(byId).sort(travelCmp);
+      const wishById = {}; fresh.wishlist.forEach((r) => { wishById[r.id] = r; });
+      travelWishlist.forEach((r) => { wishById[r.id] = r; });
+      travelWishlist = Object.values(wishById).sort(travelWishCmp);
       travelCustomPeople = travelCleanCustomPeople(
         travelCustomPeople.concat(fresh.customPeople || []));
       travelEtag = fresh.etag;
@@ -14192,14 +14235,16 @@ async function travelLoad(force) {
   await travelResolveFolder(token);
   const data = await travelRead(token);
   travelRecords = data.records.slice().sort(travelCmp);
+  travelWishlist = data.wishlist.slice().sort(travelWishCmp);
   travelCustomPeople = travelCleanCustomPeople(data.customPeople);
   travelEtag = data.etag;
   travelLoaded = true;
   travelRenderPersonFilter();
   travelRenderList();
+  travelRenderWishlist();
   travelRenderMarkers();
   travelEnsureMap();
-  setStatus("已载入 " + travelRecords.length + " 条旅行记录。", "ok", 2000);
+  setStatus(`已载入 ${travelRecords.length} 条旅行记录、${travelWishlist.length} 个心愿。`, "ok", 2000);
 }
 
 // ---- person filter -------------------------------------------------------
@@ -14587,6 +14632,196 @@ function travelCreateMarkerLayer(geometries) {
   });
 }
 
+// ---- wishlist -------------------------------------------------------------
+function travelWishFiltered() {
+  const q = String(els.travelWishSearch.value || "").trim().toLowerCase();
+  const status = els.travelWishStatusFilter.value || "active";
+  return travelWishlist.filter((wish) => {
+    const wishStatus = travelWishStatus(wish.status);
+    if (status === "active" && wishStatus === "done") return false;
+    if (!["active", "all"].includes(status) && wishStatus !== status) return false;
+    const hay = [wish.title, wish.note, wish.target, travelPeopleOf(wish).join(" ")]
+      .join(" ").toLowerCase();
+    return !q || hay.includes(q);
+  }).sort(travelWishCmp);
+}
+
+function travelWishButton(label, className, handler) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = className;
+  button.textContent = label;
+  button.onclick = handler;
+  return button;
+}
+
+function travelRenderWishlist() {
+  if (!els.travelWishList) return;
+  const list = travelWishFiltered();
+  const activeCount = travelWishlist.filter((wish) => travelWishStatus(wish.status) !== "done").length;
+  els.travelWishCount.textContent = `${activeCount} 个未实现 / 共 ${travelWishlist.length} 个`;
+  els.travelWishEmpty.classList.toggle("hidden", list.length > 0);
+  els.travelWishList.innerHTML = "";
+  for (const wish of list) {
+    const status = travelWishStatus(wish.status);
+    const card = document.createElement("article");
+    card.className = "travel-wish-card" + (status === "done" ? " travel-wish-done" : "");
+    const header = document.createElement("div");
+    header.className = "travel-wish-card-head";
+    const title = document.createElement("h3");
+    title.textContent = wish.title || "(未命名目的地)";
+    const badges = document.createElement("div");
+    badges.className = "travel-wish-badges";
+    const priority = document.createElement("span");
+    priority.className = "travel-wish-priority";
+    priority.textContent = "★".repeat(travelWishPriority(wish.priority));
+    priority.title = ["", "想去", "很想去", "梦想"][travelWishPriority(wish.priority)];
+    const statusBadge = document.createElement("span");
+    statusBadge.className = "travel-wish-status travel-wish-status-" + status;
+    statusBadge.textContent = travelWishStatusLabel(status);
+    badges.append(priority, statusBadge);
+    header.append(title, badges);
+    card.appendChild(header);
+
+    if (wish.target) {
+      const target = document.createElement("div");
+      target.className = "travel-wish-meta";
+      target.textContent = "目标时间：" + wish.target;
+      card.appendChild(target);
+    }
+    const people = travelPeopleOf(wish);
+    if (people.length) {
+      const peopleRow = document.createElement("div");
+      peopleRow.className = "travel-wish-meta";
+      peopleRow.textContent = "同行人：" + people.join("、");
+      card.appendChild(peopleRow);
+    }
+    if (wish.note) {
+      const note = document.createElement("p");
+      note.className = "travel-wish-note";
+      note.textContent = wish.note;
+      card.appendChild(note);
+    }
+    const actions = document.createElement("div");
+    actions.className = "travel-wish-actions";
+    actions.appendChild(travelWishButton("编辑", "btn btn-ghost btn-mini", () => travelWishEdit(wish.id)));
+    if (status !== "done") {
+      actions.appendChild(travelWishButton("转为旅行记录", "btn btn-primary btn-mini", () => travelWishConvert(wish.id)));
+    }
+    actions.appendChild(travelWishButton("删除", "btn btn-danger btn-mini", () => travelWishDelete(wish.id)));
+    card.appendChild(actions);
+    els.travelWishList.appendChild(card);
+  }
+}
+
+function travelWishAutoGrow() {
+  if (!els.travelWishNoteInput) return;
+  els.travelWishNoteInput.style.height = "auto";
+  els.travelWishNoteInput.style.height = els.travelWishNoteInput.scrollHeight + "px";
+}
+
+function travelWishNew() {
+  travelSwitchTab("wishEdit");
+  els.travelWishEditTitle.textContent = "新建心愿";
+  els.travelWishEditId.value = "";
+  els.travelWishTitleInput.value = "";
+  els.travelWishPriorityInput.value = "2";
+  els.travelWishStatusInput.value = "idea";
+  els.travelWishTargetInput.value = "";
+  els.travelWishNoteInput.value = "";
+  els.travelWishPeopleExtra.value = "";
+  travelRenderWishPeopleBox(new Set());
+  requestAnimationFrame(travelWishAutoGrow);
+  els.travelWishTitleInput.focus();
+}
+
+function travelWishEdit(id) {
+  const wish = travelWishlist.find((item) => item.id === id);
+  if (!wish) return;
+  travelWishNew();
+  els.travelWishEditTitle.textContent = "编辑心愿";
+  els.travelWishEditId.value = wish.id;
+  els.travelWishTitleInput.value = wish.title || "";
+  els.travelWishPriorityInput.value = String(travelWishPriority(wish.priority));
+  els.travelWishStatusInput.value = travelWishStatus(wish.status);
+  els.travelWishTargetInput.value = wish.target || "";
+  els.travelWishNoteInput.value = wish.note || "";
+  const people = travelPeopleOf(wish);
+  travelRenderWishPeopleBox(new Set(people));
+  els.travelWishPeopleExtra.value = people.filter((name) => !travelPeoplePool().includes(name)).join(";");
+  requestAnimationFrame(travelWishAutoGrow);
+}
+
+async function travelWishSave() {
+  const title = els.travelWishTitleInput.value.trim();
+  if (!title) { setStatus("请填写心愿目的地。", "warn"); els.travelWishTitleInput.focus(); return; }
+  const checked = travelCheckedSetFrom(els.travelWishPeopleBox);
+  const extra = String(els.travelWishPeopleExtra.value || "").split(";").map(travelNormalizeName).filter(Boolean);
+  const people = Array.from(checked).concat(extra).filter((name, index, all) => all.indexOf(name) === index);
+  const newCustom = people.filter((name) => !travelPeoplePool().includes(name));
+  if (newCustom.length) travelCustomPeople = travelCleanCustomPeople(travelCustomPeople.concat(newCustom));
+  const id = els.travelWishEditId.value;
+  const existing = travelWishlist.find((item) => item.id === id);
+  const status = travelWishStatus(els.travelWishStatusInput.value);
+  const now = new Date().toISOString();
+  const wish = {
+    id: id || ("w" + Date.now() + Math.floor(Math.random() * 1000)),
+    title,
+    note: els.travelWishNoteInput.value.trim(),
+    priority: travelWishPriority(els.travelWishPriorityInput.value),
+    target: els.travelWishTargetInput.value.trim(),
+    status,
+    people,
+    travelRecordId: status === "done" ? String(existing && existing.travelRecordId || "") : "",
+    doneAt: status === "done" ? String(existing && existing.doneAt || now) : "",
+    createdAt: String(existing && existing.createdAt || now),
+    createdBy: String(existing && existing.createdBy || (account && (account.name || account.username)) || ""),
+    modified: now,
+  };
+  els.travelWishSaveBtn.disabled = true;
+  try {
+    setStatus("正在保存心愿…");
+    const token = await getToken();
+    await travelResolveFolder(token);
+    const index = travelWishlist.findIndex((item) => item.id === wish.id);
+    if (index >= 0) travelWishlist[index] = wish; else travelWishlist.push(wish);
+    travelWishlist.sort(travelWishCmp);
+    await travelWrite(token);
+    travelRenderWishlist();
+    travelSwitchTab("wish");
+    setStatus("心愿已保存。", "ok", 2500);
+  } catch (error) {
+    setStatus("保存心愿失败：" + (error.message || error), "error");
+  } finally {
+    els.travelWishSaveBtn.disabled = false;
+  }
+}
+
+async function travelWishDelete(id) {
+  const wish = travelWishlist.find((item) => item.id === id);
+  if (!wish || !confirm("确定删除心愿「" + (wish.title || "") + "」吗？")) return;
+  try {
+    setStatus("正在删除心愿…");
+    const token = await getToken();
+    await travelResolveFolder(token);
+    travelWishlist = travelWishlist.filter((item) => item.id !== id);
+    await travelWrite(token);
+    travelRenderWishlist();
+    setStatus("心愿已删除。", "ok", 2500);
+  } catch (error) {
+    setStatus("删除心愿失败：" + (error.message || error), "error");
+  }
+}
+
+function travelWishConvert(id) {
+  const wish = travelWishlist.find((item) => item.id === id);
+  if (!wish) return;
+  travelConvertWishlistId = id;
+  travelNew(null, null, true);
+  travelPrefillRecordFromWish(wish);
+  setStatus("心愿内容已填入；可手动填写经纬度，或切到地图取坐标后再保存。", "ok", 4000);
+}
+
 document.querySelectorAll(".media-local-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
     const input = document.getElementById(btn.dataset.input);
@@ -14658,7 +14893,9 @@ async function travelCopyCoord(which) {
 function travelCoordFill() {
   const picked = travelPickedCoords;
   const place = travelSelectedPlace;
-  travelNew(picked, place);
+  const convertingWish = travelWishlist.find((wish) => wish.id === travelConvertWishlistId);
+  travelNew(picked, place, !!convertingWish);
+  if (convertingWish) travelPrefillRecordFromWish(convertingWish);
   if (picked) {
     setStatus("经纬度已填入表单，可补充地点/日期后保存。", "ok", 2500);
   } else {
@@ -14668,22 +14905,28 @@ function travelCoordFill() {
 
 // ---- tabs ----------------------------------------------------------------
 function travelSwitchTab(tab) {
+  if (tab === "list" || tab === "wish") travelConvertWishlistId = "";
   els.travelTabMapBtn.classList.toggle("active", tab === "map");
   els.travelTabListBtn.classList.toggle("active", tab === "list");
+  els.travelTabWishBtn.classList.toggle("active", tab === "wish" || tab === "wishEdit");
   els.travelTabMap.classList.toggle("hidden", tab !== "map");
   els.travelTabList.classList.toggle("hidden", tab !== "list");
+  els.travelTabWish.classList.toggle("hidden", tab !== "wish");
+  els.travelTabWishEdit.classList.toggle("hidden", tab !== "wishEdit");
   els.travelTabEdit.classList.toggle("hidden", tab !== "edit");
   if (tab === "map") {
     travelLoad();
     travelEnsureMap();
     if (travelMapObj) setTimeout(() => travelMapObj.resize(), 60);
+  } else if (tab === "wish") {
+    travelLoad();
+    travelRenderWishlist();
   }
 }
 
 // ---- add / edit / delete -------------------------------------------------
-function travelRenderPeopleBox(checkedSet) {
+function travelRenderPeopleInto(box, checkedSet, allowDelete) {
   const checked = checkedSet || new Set();
-  const box = els.travelPeopleBox;
   box.innerHTML = "";
   travelPeoplePool().forEach((n) => {
     const isFamily = TRAVEL_FAMILY.includes(n);
@@ -14693,7 +14936,7 @@ function travelRenderPeopleBox(checkedSet) {
     cb.type = "checkbox"; cb.value = n; cb.checked = checked.has(n);
     lbl.appendChild(cb);
     lbl.appendChild(document.createTextNode(" " + n));
-    if (!isFamily) {
+    if (allowDelete && !isFamily) {
       const del = document.createElement("span");
       del.className = "travel-chip-del"; del.textContent = "×";
       del.title = "删除该人员";
@@ -14705,6 +14948,9 @@ function travelRenderPeopleBox(checkedSet) {
     }
     box.appendChild(lbl);
   });
+}
+function travelRenderPeopleBox(checkedSet) {
+  travelRenderPeopleInto(els.travelPeopleBox, checkedSet, true);
   if (els.travelPeopleList) {
     const dl = els.travelPeopleList;
     dl.innerHTML = "";
@@ -14715,8 +14961,14 @@ function travelRenderPeopleBox(checkedSet) {
     });
   }
 }
+function travelRenderWishPeopleBox(checkedSet) {
+  travelRenderPeopleInto(els.travelWishPeopleBox, checkedSet, false);
+}
+function travelCheckedSetFrom(box) {
+  return new Set(Array.from(box.querySelectorAll("input:checked")).map((c) => c.value));
+}
 function travelCheckedSet() {
-  return new Set(Array.from(els.travelPeopleBox.querySelectorAll("input:checked")).map((c) => c.value));
+  return travelCheckedSetFrom(els.travelPeopleBox);
 }
 async function travelAddCustomFromInput() {
   const raw = (els.travelPeopleExtra.value || "").split(";").map(travelNormalizeName).filter(Boolean);
@@ -14756,7 +15008,8 @@ function travelAutoGrowRemark() {
   els.travelRemarkInput.style.height = "auto";
   els.travelRemarkInput.style.height = els.travelRemarkInput.scrollHeight + "px";
 }
-function travelNew(coords, place) {
+function travelNew(coords, place, preserveWishConversion) {
+  if (!preserveWishConversion) travelConvertWishlistId = "";
   travelSwitchTab("edit");
   els.travelEditTitle.textContent = "新建记录";
   els.travelEditId.value = "";
@@ -14773,6 +15026,14 @@ function travelNew(coords, place) {
     els.travelLatInput.value = Number(coords.lat).toFixed(6);
     els.travelLngInput.value = Number(coords.lng).toFixed(6);
   }
+}
+function travelPrefillRecordFromWish(wish) {
+  if (!wish) return;
+  els.travelEditTitle.textContent = "心愿转为旅行记录";
+  els.travelTitleInput.value = wish.title || "";
+  els.travelRemarkInput.value = [wish.note || "", wish.target ? "目标时间：" + wish.target : ""].filter(Boolean).join("\n");
+  travelRenderPeopleBox(new Set(travelPeopleOf(wish)));
+  requestAnimationFrame(travelAutoGrowRemark);
 }
 function travelEdit(id) {
   const r = travelRecords.find((x) => x.id === id);
@@ -14807,6 +15068,8 @@ async function travelSave() {
     travelCustomPeople = travelCleanCustomPeople(travelCustomPeople.concat(newCustom));
   }
   els.travelSaveBtn.disabled = true;
+  let convertedWishIndex = -1;
+  let convertedWishSnapshot = null;
   try {
     setStatus("正在保存…");
     const token = await getToken();
@@ -14823,13 +15086,34 @@ async function travelSave() {
     const idx = travelRecords.findIndex((x) => x.id === rec.id);
     if (idx >= 0) travelRecords[idx] = rec; else travelRecords.push(rec);
     travelRecords.sort(travelCmp);
+    if (travelConvertWishlistId) {
+      convertedWishIndex = travelWishlist.findIndex((wish) => wish.id === travelConvertWishlistId);
+      if (convertedWishIndex >= 0) {
+        convertedWishSnapshot = Object.assign({}, travelWishlist[convertedWishIndex]);
+        travelWishlist[convertedWishIndex] = Object.assign({}, travelWishlist[convertedWishIndex], {
+          status: "done",
+          travelRecordId: rec.id,
+          doneAt: new Date().toISOString(),
+          modified: new Date().toISOString(),
+        });
+        travelWishlist.sort(travelWishCmp);
+      }
+    }
     await travelWrite(token);
     travelRenderPersonFilter();
     travelRenderList();
+    travelRenderWishlist();
     travelRenderMarkers();
+    travelConvertWishlistId = "";
     travelSwitchTab("list");
     setStatus("已保存。", "ok", 2500);
   } catch (e) {
+    if (convertedWishSnapshot) {
+      const restoreIndex = travelWishlist.findIndex((wish) => wish.id === convertedWishSnapshot.id);
+      if (restoreIndex >= 0) travelWishlist[restoreIndex] = convertedWishSnapshot;
+      else travelWishlist.push(convertedWishSnapshot);
+      travelWishlist.sort(travelWishCmp);
+    }
     setStatus("保存失败：" + (e.message || e), "error");
   } finally {
     els.travelSaveBtn.disabled = false;
@@ -14862,6 +15146,7 @@ function travelWireEvents() {
   if (els.travelCoordFillBtn) els.travelCoordFillBtn.onclick = (e) => { e.stopPropagation(); travelCoordFill(); };
   els.travelTabMapBtn.onclick = () => travelSwitchTab("map");
   els.travelTabListBtn.onclick = () => { travelLoad(); travelSwitchTab("list"); };
+  els.travelTabWishBtn.onclick = () => { travelLoad(); travelSwitchTab("wish"); };
   els.travelPersonFilter.addEventListener("change", () => travelRenderMarkers());
   els.travelRefreshBtn.onclick = () => { travelLoad(true); travelEnsureMap(); };
   els.travelPlaceSearchBtn.onclick = () => travelSearchPlaces();
@@ -14881,10 +15166,20 @@ function travelWireEvents() {
     else if (e.key === "Escape") travelClearPlaceSearch(false);
   });
   els.travelSearch.addEventListener("input", () => travelRenderList());
+  els.travelWishSearch.addEventListener("input", () => travelRenderWishlist());
+  els.travelWishStatusFilter.addEventListener("change", () => travelRenderWishlist());
   els.travelRemarkInput.addEventListener("input", travelAutoGrowRemark);
+  els.travelWishNoteInput.addEventListener("input", travelWishAutoGrow);
   els.travelNewBtn.onclick = () => travelNew();
+  els.travelWishNewBtn.onclick = () => travelWishNew();
+  els.travelWishSaveBtn.onclick = () => travelWishSave();
+  els.travelWishCancelBtn.onclick = () => travelSwitchTab("wish");
   els.travelSaveBtn.onclick = () => travelSave();
-  els.travelCancelBtn.onclick = () => travelSwitchTab("list");
+  els.travelCancelBtn.onclick = () => {
+    const fromWishlist = !!travelConvertWishlistId;
+    travelConvertWishlistId = "";
+    travelSwitchTab(fromWishlist ? "wish" : "list");
+  };
   if (els.travelPeopleAddBtn) els.travelPeopleAddBtn.onclick = () => travelAddCustomFromInput();
 }
 

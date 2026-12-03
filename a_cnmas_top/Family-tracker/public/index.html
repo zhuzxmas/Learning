@@ -85,10 +85,10 @@
       }, 800);
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=101" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
-  <noscript><link rel="stylesheet" href="style.css?v=101" /></noscript>
+  <link rel="stylesheet" href="style.css?v=103" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
+  <noscript><link rel="stylesheet" href="style.css?v=103" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
-  <link rel="preload" href="app.js?v=147" as="script" />
+  <link rel="preload" href="app.js?v=148" as="script" />
 </head>
 <body>
   <header class="topbar">
@@ -990,6 +990,7 @@
       <div class="tabs" role="tablist">
         <button type="button" class="tab-btn active" id="travelTabMapBtn">旅行地图</button>
         <button type="button" class="tab-btn" id="travelTabListBtn">旅行记录</button>
+        <button type="button" class="tab-btn" id="travelTabWishBtn">心愿单</button>
       </div>
 
       <!-- 旅行地图 -->
@@ -1056,6 +1057,73 @@
             </table>
           </div>
           <p class="muted hidden" id="travelListEmpty">暂无记录，点「＋ 新建记录」添加。</p>
+        </div>
+      </div>
+
+      <!-- 旅行心愿单 -->
+      <div class="tab-panel hidden" id="travelTabWish">
+        <div class="card">
+          <div class="travel-toolbar travel-wish-toolbar">
+            <button type="button" class="btn btn-primary" id="travelWishNewBtn">＋ 新建心愿</button>
+            <input type="search" id="travelWishSearch" placeholder="搜索目的地或备注…" autocomplete="off" />
+            <select id="travelWishStatusFilter" aria-label="按心愿状态筛选">
+              <option value="active">未实现</option>
+              <option value="all">全部</option>
+              <option value="idea">想去</option>
+              <option value="planned">计划中</option>
+              <option value="done">已实现</option>
+            </select>
+            <span class="muted" id="travelWishCount"></span>
+          </div>
+          <div id="travelWishList" class="travel-wish-list"></div>
+          <p class="muted hidden" id="travelWishEmpty">暂无心愿，点「＋ 新建心愿」添加。</p>
+        </div>
+      </div>
+
+      <!-- 新建 / 编辑心愿 -->
+      <div class="tab-panel hidden" id="travelTabWishEdit">
+        <div class="card">
+          <h2 id="travelWishEditTitle">新建心愿</h2>
+          <input type="hidden" id="travelWishEditId" />
+          <div class="record-form travel-wish-form">
+            <div class="field field-wide">
+              <label for="travelWishTitleInput">目的地</label>
+              <input type="text" id="travelWishTitleInput" autocomplete="off" placeholder="如：冰岛看极光" />
+            </div>
+            <div class="field">
+              <label for="travelWishPriorityInput">优先级</label>
+              <select id="travelWishPriorityInput">
+                <option value="1">★ 想去</option>
+                <option value="2" selected>★★ 很想去</option>
+                <option value="3">★★★ 梦想</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="travelWishStatusInput">状态</label>
+              <select id="travelWishStatusInput">
+                <option value="idea">想去</option>
+                <option value="planned">计划中</option>
+                <option value="done">已实现</option>
+              </select>
+            </div>
+            <div class="field field-wide">
+              <label for="travelWishTargetInput">目标时间</label>
+              <input type="text" id="travelWishTargetInput" autocomplete="off" placeholder="如：2027 冬天、孩子暑假" />
+            </div>
+            <div class="field field-wide">
+              <label for="travelWishNoteInput">备注</label>
+              <textarea id="travelWishNoteInput" rows="2" class="autogrow" placeholder="想做的事情、路线灵感、注意事项…"></textarea>
+            </div>
+            <div class="field field-wide">
+              <label>同行人（可选）</label>
+              <div class="travel-people" id="travelWishPeopleBox"></div>
+              <input type="text" id="travelWishPeopleExtra" autocomplete="off" placeholder="其他人员，用 ; 分隔" />
+            </div>
+            <div class="form-actions">
+              <button type="button" class="btn btn-primary" id="travelWishSaveBtn">保存心愿</button>
+              <button type="button" class="btn btn-ghost" id="travelWishCancelBtn">取消</button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -2586,6 +2654,6 @@
 <script defer src="solarlunar.min.js"></script>
 <script defer src="reminder-dates.js?v=1"></script>
 <script defer src="page-refresh.js?v=3"></script>
-<script defer src="app.js?v=147" onerror="StartupTiming.scriptsFailed()"></script>
+<script defer src="app.js?v=148" onerror="StartupTiming.scriptsFailed()"></script>
 </body>
 </html>

@@ -1825,6 +1825,39 @@ button.blog-tag:hover { background: #dbeafe; }
   font-size: 14px;
   background: #fff;
 }
+.travel-wish-toolbar select {
+  min-width: 96px;
+  padding: 8px 9px;
+  border: 1px solid #ccc;
+  border-radius: 8px;
+  background: #fff;
+}
+.travel-wish-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; }
+.travel-wish-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+  padding: 13px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+}
+.travel-wish-card.travel-wish-done { background: #f8fafc; opacity: .72; }
+.travel-wish-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.travel-wish-card-head h3 { min-width: 0; margin: 0; font-size: 15px; overflow-wrap: anywhere; }
+.travel-wish-badges { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.travel-wish-priority { color: #d97706; font-size: 13px; letter-spacing: 1px; white-space: nowrap; }
+.travel-wish-status { padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+.travel-wish-status-idea { color: #175cd3; background: #eff8ff; }
+.travel-wish-status-planned { color: #9a3412; background: #fff7ed; }
+.travel-wish-status-done { color: #475467; background: #eaecf0; }
+.travel-wish-meta { color: var(--gray); font-size: 12px; overflow-wrap: anywhere; }
+.travel-wish-note { margin: 0; color: #344054; font-size: 13px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.travel-wish-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 3px; }
+.travel-wish-form { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.travel-wish-form .field-wide { grid-column: 1 / -1; }
+.travel-wish-form textarea { resize: none; overflow: hidden; }
 .travel-place-search { position: relative; z-index: 1100; margin: 2px 0 10px; }
 .travel-place-search > label { display: block; margin-bottom: 5px; font-size: 14px; font-weight: 600; color: #1b3a12; }
 .travel-place-search-row { display: flex; gap: 8px; align-items: center; }
@@ -1889,6 +1922,12 @@ button.blog-tag:hover { background: #dbeafe; }
   .travel-place-search-row input { flex-basis: 100%; font-size: 16px; }
   .travel-place-search-row .btn { flex: 1; }
   .travel-coord-panel { grid-template-columns: 1fr; }
+  .travel-wish-toolbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .travel-wish-toolbar .btn { grid-column: 1 / -1; }
+  .travel-wish-toolbar input[type="search"] { grid-column: 1 / -1; width: 100%; }
+  .travel-wish-toolbar select { min-width: 0; width: 100%; }
+  .travel-wish-list { grid-template-columns: 1fr; }
+  .travel-wish-form { grid-template-columns: 1fr; }
 }
 .travel-people { display: flex; gap: 14px; flex-wrap: wrap; margin: 4px 0 6px; }
 .travel-people-item { font-size: 14px; display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
