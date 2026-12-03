@@ -9,7 +9,7 @@ const css = fs.readFileSync(path.join(__dirname, "../public/style.css"), "utf8")
 const remIds = [...app.matchAll(/\$\("(rem[A-Za-z0-9]+)"\)/g)].map((m) => m[1]);
 assert.ok(remIds.length > 10, "reminder element ids found");
 for (const id of remIds) assert.ok(html.includes(`id="${id}"`), `missing #${id}`);
-assert.match(html, /data-mode="reminders"/);
+assert.match(app, /mode: "reminders", label: "生活提醒"/);
 assert.match(html, /class="field rem-calendar-field"/);
 assert.match(html, /class="field rem-category-field"/);
 assert.match(html, /class="field rem-wecom-field"/);

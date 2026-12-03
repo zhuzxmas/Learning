@@ -131,6 +131,36 @@ const HEALTH_WEIGHT_FILE = "health-weight.json";
 const HEALTH_BP_FILE = "health-bp.json";
 const REMINDERS_FILE = "reminders.json";
 
+const MORE_GROUPS = [
+  {
+    title: "财务",
+    items: [
+      { mode: "stock", label: "股票", description: "交易明细、收益与持仓" },
+      { mode: "invest", label: "理财", description: "产品、期限与到期收益" },
+      { mode: "borrow", label: "借还款", description: "家庭借款与还款记录" },
+      { mode: "cards", label: "储值卡", description: "余额、充值与消费" },
+      { mode: "celine", label: "Celine 存钱罐", description: "收入与支出统计" },
+    ],
+  },
+  {
+    title: "生活",
+    items: [
+      { mode: "reminders", label: "生活提醒", description: "生日、证件与生活倒计时" },
+      { mode: "health", label: "健康", description: "体重与血压记录" },
+      { mode: "medical", label: "看病", description: "就诊、费用与报销" },
+      { mode: "vehicle", label: "车辆保养", description: "保养、维修与里程" },
+      { mode: "travel", label: "旅行地图", description: "旅行足迹与同行记录" },
+    ],
+  },
+  {
+    title: "工具",
+    items: [
+      { mode: "deepseek", label: "DeepSeek", description: "打开独立 DeepSeek 对话" },
+    ],
+  },
+];
+const MORE_MODE_NAMES = new Set(MORE_GROUPS.flatMap((group) => group.items.map((item) => item.mode)));
+
 /* --------------------------- TRAVEL CONFIG ------------------------------- */
 // Travel records live in the shared "OtherTracker" folder (the same one that
 // holds Celine income, 借还款, 理财, 储值卡, 车辆保养, 健康). File: travel.json
@@ -578,10 +608,11 @@ const els = {
    medPersonBars: $("medPersonBars"),
    medPersonLegend: $("medPersonLegend"),
    medChartEmpty: $("medChartEmpty"),
-  // --- more dropdown + celine mode ---
+  // --- more hub + celine mode ---
   modeMoreWrap: $("modeMoreWrap"),
   modeMoreBtn: $("modeMoreBtn"),
-  modeMoreMenu: $("modeMoreMenu"),
+  moreApp: $("moreApp"),
+  moreGroups: $("moreGroups"),
   celineApp: $("celineApp"),
   // --- celine tabs ---
   celTabAddBtn: $("celTabAddBtn"),
@@ -5619,6 +5650,39 @@ function podcastWireEvents() {
   els.podcastCancelBtn.onclick = podcastResetForm;
 }
 
+function renderMoreHub() {
+  if (!els.moreGroups || els.moreGroups.childElementCount) return;
+  for (const group of MORE_GROUPS) {
+    const section = document.createElement("section");
+    section.className = "more-group";
+    const title = document.createElement("h3");
+    title.textContent = group.title;
+    section.appendChild(title);
+    const grid = document.createElement("div");
+    grid.className = "more-card-grid";
+    for (const item of group.items) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "more-card";
+      button.dataset.mode = item.mode;
+      const name = document.createElement("span");
+      name.className = "more-card-title";
+      name.textContent = item.label;
+      const description = document.createElement("span");
+      description.className = "more-card-description";
+      description.textContent = item.description;
+      button.append(name, description);
+      button.onclick = () => {
+        window.scrollTo(0, 0);
+        setMode(item.mode);
+      };
+      grid.appendChild(button);
+    }
+    section.appendChild(grid);
+    els.moreGroups.appendChild(section);
+  }
+}
+
 /* --------------------------- Mode switch --------------------------------- */
 async function setMode(next, options) {
   options = options || {};
@@ -5630,15 +5694,15 @@ async function setMode(next, options) {
   const isMed = next === "medical";
   const isSpend = next === "spending";
   const isCel = next === "celine";
+  const isMore = next === "more";
   els.modeSpendingBtn.classList.toggle("active", isSpend);
   els.modeIncomeBtn.classList.toggle("active", isInc);
   els.modeChatBtn.classList.toggle("active", next === "ai");
   els.modeBlogBtn.classList.toggle("active", next === "blog");
   if (els.modePodcastBtn) els.modePodcastBtn.classList.toggle("active", next === "podcast");
   if (els.modeStocksBtn) els.modeStocksBtn.classList.toggle("active", next === "stocks");
-els.modeMoreBtn.classList.toggle("active", isCel || next === "deepseek" || next === "borrow" || next === "invest" || next === "cards" || next === "vehicle" || next === "health" || next === "medical" || isStk || next === "travel" || next === "reminders");
-  els.modeMoreMenu.querySelectorAll(".mode-more-item").forEach((it) =>
-    it.classList.toggle("active", it.dataset.mode === next));
+  els.modeMoreBtn.classList.toggle("active", isMore || MORE_MODE_NAMES.has(next));
+  els.moreApp.classList.toggle("hidden", !isMore);
   els.spendingApp.classList.toggle("hidden", !isSpend);
   els.incomeApp.classList.toggle("hidden", !isInc);
   els.stockApp.classList.toggle("hidden", !isStk);
@@ -5657,7 +5721,6 @@ els.modeMoreBtn.classList.toggle("active", isCel || next === "deepseek" || next 
   els.deepSeekApp.classList.toggle("hidden", next !== "deepseek");
   els.travelApp.classList.toggle("hidden", next !== "travel");
   els.remindersApp.classList.toggle("hidden", next !== "reminders");
-  els.modeMoreMenu.classList.add("hidden");
   requestAnimationFrame(blogUpdateTopButton);
   if (!account) return;
   window.StartupTiming?.mark("当前模块数据请求开始");
@@ -5713,7 +5776,7 @@ els.modeMoreBtn.classList.toggle("active", isCel || next === "deepseek" || next 
   } else if (next === "reminders") {
     try { await remLoad(); }
     catch (e) { setStatus("提醒数据载入失败：" + (e.message || e), "error"); }
-  } else if (!spendingLoaded) {
+  } else if (isSpend && !spendingLoaded) {
     // Load spending only if it hasn't been fetched yet this session.
     try { await loadRecords(); }
     catch (e) { setStatus("支出数据载入失败：" + (e.message || e), "error"); }
@@ -5729,17 +5792,11 @@ function incWireEvents() {
   els.modeBlogBtn.onclick = () => setMode("blog");
   if (els.modePodcastBtn) els.modePodcastBtn.onclick = () => setMode("podcast");
 
-  // 更多 ▾ dropdown: toggle menu, pick a mode, close on outside-click.
-  els.modeMoreBtn.onclick = (e) => {
-    e.stopPropagation();
-    els.modeMoreMenu.classList.toggle("hidden");
+  renderMoreHub();
+  els.modeMoreBtn.onclick = () => {
+    window.scrollTo(0, 0);
+    setMode("more");
   };
-  els.modeMoreMenu.querySelectorAll(".mode-more-item").forEach((it) => {
-    it.onclick = () => { els.modeMoreMenu.classList.add("hidden"); setMode(it.dataset.mode); };
-  });
-  document.addEventListener("click", (e) => {
-    if (!els.modeMoreWrap.contains(e.target)) els.modeMoreMenu.classList.add("hidden");
-  });
 
 
   els.incTabAddBtn.onclick = () => incSwitchTab("add");

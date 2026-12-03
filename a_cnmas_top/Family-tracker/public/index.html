@@ -85,10 +85,10 @@
       }, 800);
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=99" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
-  <noscript><link rel="stylesheet" href="style.css?v=99" /></noscript>
+  <link rel="stylesheet" href="style.css?v=100" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
+  <noscript><link rel="stylesheet" href="style.css?v=100" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
-  <link rel="preload" href="app.js?v=145" as="script" />
+  <link rel="preload" href="app.js?v=146" as="script" />
 </head>
 <body>
   <header class="topbar">
@@ -145,20 +145,20 @@
           <button type="button" class="mode-btn" id="modePodcastBtn">播客</button>
         </div>
         <div class="mode-more" id="modeMoreWrap">
-          <button type="button" class="mode-btn mode-more-btn" id="modeMoreBtn">更多 ▾</button>
-          <div class="mode-more-menu hidden" id="modeMoreMenu">
-            <button type="button" class="mode-more-item" data-mode="deepseek">DeepSeek</button>
-            <button type="button" class="mode-more-item" data-mode="celine">Celine 存钱罐</button>
-            <button type="button" class="mode-more-item" data-mode="borrow">借还款</button>
-            <button type="button" class="mode-more-item" data-mode="invest">理财</button>
-            <button type="button" class="mode-more-item" data-mode="cards">储值卡</button>
-            <button type="button" class="mode-more-item" data-mode="vehicle">车辆保养</button>
-            <button type="button" class="mode-more-item" data-mode="health">健康</button>
-<button type="button" class="mode-more-item" data-mode="medical">看病</button>
-            <button type="button" class="mode-more-item" data-mode="stock">股票</button>
-            <button type="button" class="mode-more-item" data-mode="travel">旅行地图</button>
-            <button type="button" class="mode-more-item" data-mode="reminders">生活提醒</button>
+          <button type="button" class="mode-btn mode-more-btn" id="modeMoreBtn">更多</button>
+        </div>
+      </div>
+
+      <!-- ============ MORE MODULE HUB ============ -->
+      <div id="moreApp" class="hidden">
+        <div class="card more-hub">
+          <div class="more-hub-header">
+            <div>
+              <h2>更多功能</h2>
+              <p>按场景选择要使用的家庭工具。</p>
+            </div>
           </div>
+          <div id="moreGroups" class="more-groups"></div>
         </div>
       </div>
 
@@ -2586,6 +2586,6 @@
 <script defer src="solarlunar.min.js"></script>
 <script defer src="reminder-dates.js?v=1"></script>
 <script defer src="page-refresh.js?v=3"></script>
-<script defer src="app.js?v=145" onerror="StartupTiming.scriptsFailed()"></script>
+<script defer src="app.js?v=146" onerror="StartupTiming.scriptsFailed()"></script>
 </body>
 </html>

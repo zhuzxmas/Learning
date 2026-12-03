@@ -905,7 +905,7 @@ td:nth-child(6) {
 .mode-btn + .mode-btn { border-left: 1px solid var(--border); }
 .mode-btn.active { background: #118DFF; color: #fff; }
 
-/* 更多 ▾ dropdown (extra modules) */
+/* 更多功能入口 */
 .mode-bar {
   display: flex; align-items: stretch; gap: 0; margin-bottom: 16px; width: 100%;
   position: sticky; top: var(--topbar-height, 57px); z-index: 1001;
@@ -920,36 +920,55 @@ td:nth-child(6) {
   border-left: none;
   border-radius: 0 10px 10px 0;
 }
-.mode-more-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  left: auto;
-  z-index: 1100;
-  min-width: 150px;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  box-shadow: 0 6px 20px rgba(0,0,0,.14);
-  padding: 6px;
+
+.more-hub { padding: 22px; }
+.more-hub-header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 20px; }
+.more-hub-header h2 { margin: 0 0 4px; font-size: 20px; }
+.more-hub-header p { margin: 0; color: var(--gray); font-size: 13px; }
+.more-groups { display: grid; gap: 22px; }
+.more-group h3 {
+  margin: 0 0 10px;
+  color: var(--gray);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: .08em;
+}
+.more-card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.more-card {
+  appearance: none;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-}
-.mode-more-item {
-  appearance: none;
-  border: none;
-  background: transparent;
+  gap: 5px;
+  min-height: 82px;
+  padding: 14px 15px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--text);
+  font-family: inherit;
   text-align: left;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--ink, #222);
-  padding: 8px 12px;
-  border-radius: 7px;
   cursor: pointer;
+  transition: border-color .15s, box-shadow .15s, transform .15s;
 }
-.mode-more-item:hover { background: rgba(17,141,255,.12); }
-.mode-more-item.active { background: #118DFF; color: #fff; }
+.more-card:hover, .more-card:focus-visible {
+  border-color: #79baff;
+  box-shadow: 0 5px 16px rgba(17,141,255,.12);
+  transform: translateY(-1px);
+  outline: none;
+}
+.more-card-title { font-size: 15px; font-weight: 700; }
+.more-card-description { color: var(--gray); font-size: 12px; line-height: 1.4; }
+
+@media (max-width: 640px) {
+  .more-hub { padding: 14px 12px; }
+  .more-hub-header { margin-bottom: 16px; }
+  .more-hub-header h2 { font-size: 18px; }
+  .more-groups { gap: 18px; }
+  .more-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .more-card { min-height: 78px; padding: 11px 10px; }
+  .more-card-title { font-size: 14px; }
+  .more-card-description { font-size: 11px; }
+}
 
 /* Signed amounts (收入 green / 支出 red) */
 .num.pos { color: #12B76A; }
