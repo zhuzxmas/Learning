@@ -202,6 +202,8 @@ def next_occurrence(record, today):
     if not date:
         return None
     repeat = normalize_repeat(record.get("repeat"))
+    expire = parse_ymd(record.get("expireDate"))
+    expired = bool(expire and date > expire)
     label = lunar_label(record) if calendar_name == "lunar" else (
         "公历 %s" % date.isoformat() if repeat == "once" else "公历 %s" % date.isoformat()[5:]
     )
@@ -212,6 +214,7 @@ def next_occurrence(record, today):
         "calendar": calendar_name,
         "repeat": repeat,
         "label": label,
+        "expired": expired,
     }
 
 
@@ -286,7 +289,7 @@ def due_entries(records, today, sent):
         if record.get("done"):
             continue
         nxt = next_occurrence(record, today)
-        if not nxt or nxt["days_until"] < 0:
+        if not nxt or nxt["days_until"] < 0 or nxt.get("expired"):
             continue
         offsets = sorted(parse_advance_days(record.get("advanceDays")))
         milestone = next((offset for offset in offsets if nxt["days_until"] <= offset), None)

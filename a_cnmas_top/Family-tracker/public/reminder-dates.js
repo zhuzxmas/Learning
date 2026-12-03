@@ -276,6 +276,8 @@
     if (!result) return null;
     const daysUntil = daysBetween(ymd(today.y, today.m, today.d), result.date);
     const repeat = normalizeRepeat(record.repeat);
+    const expire = parseYmd(record.expireDate);
+    const expired = !!(expire && result.date > ymd(expire.y, expire.m, expire.d));
     const label = calendar === "lunar"
       ? lunarLabel(record)
       : (repeat === "once" ? `公历 ${result.date}` : `公历 ${result.date.slice(5)}`);
@@ -288,6 +290,7 @@
       label,
       lunarYear: result.lunarYear || null,
       overdue: daysUntil < 0,
+      expired,
     };
   }
 

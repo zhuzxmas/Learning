@@ -92,6 +92,12 @@ class ReminderDeliveryTests(unittest.TestCase):
         record = self.make_record(advanceDays=[3])
         self.assertEqual(r.due_entries([record], TODAY, {"sent": {}}), [])
 
+    def test_expired_reminder_is_skipped(self):
+        record = self.make_record(expireDate="2026-12-06")
+        nxt = r.next_occurrence(record, TODAY)
+        self.assertTrue(nxt["expired"])
+        self.assertEqual(r.due_entries([record], TODAY, {"sent": {}}), [])
+
     def test_done_and_invalid_date_are_skipped(self):
         self.assertEqual(r.due_entries([self.make_record(done=True)], TODAY, {"sent": {}}), [])
         bad = self.make_record(date="not-a-date")

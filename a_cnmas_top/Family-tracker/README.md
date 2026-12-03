@@ -129,7 +129,8 @@ folder (same folder as invest/cards/etc.) and supports:
 - once / yearly / monthly / weekly / every N days or months;
 - lunar birthdays and anniversaries, with leap-month fallback;
 - per-item email recipients plus an optional Enterprise WeChat switch;
-- advance reminders such as 30 / 7 / 1 / 0 days before.
+- advance reminders such as 30 / 7 / 1 / 0 days before;
+- an optional expiry date; reminders stop after that date.
 
 There is no in-app bell or browser popup. A daily GitHub Actions job
 (`.github/workflows/Reminder-Daily.yml`) runs at **04:00 Beijing**, reads

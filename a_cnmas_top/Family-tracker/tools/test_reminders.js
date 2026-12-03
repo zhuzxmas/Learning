@@ -13,6 +13,8 @@ assert.match(html, /data-mode="reminders"/);
 assert.match(html, /class="field rem-calendar-field"/);
 assert.match(html, /class="field rem-category-field"/);
 assert.match(html, /class="field rem-wecom-field"/);
+assert.match(html, /id="remExpireDate"/);
+assert.doesNotMatch(html, /id="remAdvanceCustom"/);
 assert.match(css, /#remForm\.record-form \{ grid-template-columns: repeat\(4/);
 assert.ok(html.indexOf("solarlunar.min.js") < html.indexOf("reminder-dates.js"));
 assert.ok(html.indexOf("reminder-dates.js") < html.lastIndexOf("app.js?v="));
@@ -42,6 +44,17 @@ assert.equal(
 );
 assert.equal(occ({ date: "2027-05-01", repeat: "once" }, "2026-12-03"), "2027-05-01");
 assert.equal(occ({ date: "2026-01-01", repeat: "once" }, "2026-12-03"), "2026-01-01");
+
+const expiredNext = R.nextOccurrence(
+  { date: "2026-12-04", repeat: "yearly", expireDate: "2026-12-03" },
+  "2026-12-03"
+);
+assert.equal(expiredNext.expired, true);
+const currentNext = R.nextOccurrence(
+  { date: "2026-12-04", repeat: "yearly", expireDate: "2026-12-04" },
+  "2026-12-03"
+);
+assert.equal(currentNext.expired, false);
 
 // --- lunar conversion ---
 assert.deepEqual(R.lunarToSolar(2024, 1, 1, false), { y: 2024, m: 2, d: 10 });

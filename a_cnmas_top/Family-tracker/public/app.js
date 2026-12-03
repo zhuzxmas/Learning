@@ -710,7 +710,7 @@ const els = {
   remAdvance3: $("remAdvance3"),
   remAdvance1: $("remAdvance1"),
   remAdvance0: $("remAdvance0"),
-  remAdvanceCustom: $("remAdvanceCustom"),
+  remExpireDate: $("remExpireDate"),
   remEmail: $("remEmail"),
   remWecom: $("remWecom"),
   remNote: $("remNote"),
@@ -7784,11 +7784,8 @@ function remAdvanceDaysFromForm() {
     const el = els[`remAdvance${n}`];
     if (el && el.checked) values.push(n);
   });
-  const customRaw = els.remAdvanceCustom ? els.remAdvanceCustom.value.trim() : "";
-  const custom = customRaw ? ReminderDates.parseAdvanceDays(customRaw) : [];
-  const merged = values.concat(custom.filter((n) => !values.includes(n)));
-  merged.sort((a, b) => b - a);
-  return merged.length ? merged : [7, 1, 0];
+  values.sort((a, b) => b - a);
+  return values.length ? values : [7, 1, 0];
 }
 
 function remSetAdvanceDays(value) {
@@ -7797,10 +7794,6 @@ function remSetAdvanceDays(value) {
     const el = els[`remAdvance${n}`];
     if (el) el.checked = days.includes(n);
   });
-  if (els.remAdvanceCustom) {
-    const extra = days.filter((n) => ![30, 7, 3, 1, 0].includes(n));
-    els.remAdvanceCustom.value = extra.join(",");
-  }
 }
 
 function remDraftFromForm() {
@@ -7814,6 +7807,7 @@ function remDraftFromForm() {
     lunarLeap: !!(els.remLunarLeap && els.remLunarLeap.checked),
     repeat: calendar === "lunar" && !["once", "yearly"].includes(repeat) ? "yearly" : repeat,
     repeatN: Number(els.remRepeatN.value) || 1,
+    expireDate: els.remExpireDate ? els.remExpireDate.value : "",
   };
 }
 
@@ -7842,11 +7836,16 @@ function remSyncForm() {
   const draft = remDraftFromForm();
   const next = ReminderDates.nextOccurrence(draft);
   if (!next) {
-    els.remNextPreview.textContent = "下次提醒：请填写有效日期";
+    els.remNextPreview.textContent = "下次提醒示例：请填写有效日期";
     els.remNextPreview.className = "rem-next-preview muted";
     return;
   }
-  els.remNextPreview.textContent = `下次提醒：${next.date} · ${ReminderDates.formatCountdown(next.daysUntil)}（${next.label}）`;
+  if (next.expired) {
+    els.remNextPreview.textContent = "下次提醒示例：已超过到期日，不再提醒";
+    els.remNextPreview.className = "rem-next-preview rem-due-none";
+    return;
+  }
+  els.remNextPreview.textContent = `下次提醒示例：${next.date} · ${ReminderDates.formatCountdown(next.daysUntil)}（${next.label}）`;
   els.remNextPreview.className = "rem-next-preview " + remCountdownClass(next.daysUntil);
 }
 
@@ -7875,6 +7874,7 @@ function remResetForm() {
   els.remCategory.value = "other";
   els.remWecom.checked = true;
   els.remDone.checked = false;
+  els.remExpireDate.value = "";
   els.remFormTitle.textContent = "添加提醒";
   els.remAddBtn.textContent = "保存提醒";
   hide(els.remCancelBtn);
@@ -7902,6 +7902,7 @@ function remEdit(id) {
   els.remWecom.checked = !!rec.wecom;
   els.remNote.value = rec.note || "";
   els.remDone.checked = !!rec.done;
+  els.remExpireDate.value = rec.expireDate || "";
   remSetAdvanceDays(rec.advanceDays);
   els.remFormTitle.textContent = "编辑提醒";
   els.remAddBtn.textContent = "保存修改";
@@ -7950,6 +7951,7 @@ async function remOnSubmit(e) {
     repeat,
     repeatN: ["everyNDays", "everyNMonths"].includes(repeat) ? repeatN : null,
     advanceDays: remAdvanceDaysFromForm(),
+    expireDate: els.remExpireDate.value || "",
     emailTo,
     wecom,
     note: els.remNote.value.trim(),
@@ -8052,10 +8054,12 @@ function remRender() {
     const countdown = rec.done
       ? '<span class="rem-due rem-due-done">已完成</span>'
       : (next
-        ? `<span class="rem-due ${remCountdownClass(next.daysUntil)}">${escapeHtml(ReminderDates.formatCountdown(next.daysUntil))}</span>`
+        ? (next.expired
+          ? '<span class="rem-due rem-due-none">已到期</span>'
+          : `<span class="rem-due ${remCountdownClass(next.daysUntil)}">${escapeHtml(ReminderDates.formatCountdown(next.daysUntil))}</span>`)
         : '<span class="rem-due rem-due-none">日期无效</span>');
     const nextDate = next
-      ? `${escapeHtml(next.date)}${next.calendar === "lunar" ? `<div class="rem-sub">${escapeHtml(next.label)}</div>` : ""}`
+      ? `${escapeHtml(next.date)}${next.expired ? '<div class="rem-sub">超过到期日</div>' : (next.calendar === "lunar" ? `<div class="rem-sub">${escapeHtml(next.label)}</div>` : "")}`
       : "—";
     const titleHtml = `${escapeHtml(rec.title || "")}${rec.note ? `<div class="rem-sub">${escapeHtml(rec.note)}</div>` : ""}`;
     tr.innerHTML = `
@@ -8084,7 +8088,7 @@ function remWireEvents() {
   els.remCancelBtn.onclick = () => { remResetForm(); remSwitchTab("list"); };
   els.remCalendar.onchange = remSyncForm;
   els.remRepeat.onchange = remSyncForm;
-  [els.remDate, els.remLunarMonth, els.remLunarDay, els.remLunarLeap, els.remRepeatN]
+  [els.remDate, els.remLunarMonth, els.remLunarDay, els.remLunarLeap, els.remRepeatN, els.remExpireDate]
     .filter(Boolean)
     .forEach((el) => el.addEventListener("change", remSyncForm));
   if (els.remShowDone) els.remShowDone.onchange = () => { remShowDone = !!els.remShowDone.checked; remRender(); };

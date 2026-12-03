@@ -85,10 +85,10 @@
       }, 800);
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=92" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
-  <noscript><link rel="stylesheet" href="style.css?v=92" /></noscript>
+  <link rel="stylesheet" href="style.css?v=94" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
+  <noscript><link rel="stylesheet" href="style.css?v=94" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
-  <link rel="preload" href="app.js?v=142" as="script" />
+  <link rel="preload" href="app.js?v=143" as="script" />
 </head>
 <body>
   <header class="topbar">
@@ -1689,8 +1689,11 @@
               <label class="rem-check"><input type="checkbox" id="remAdvance3" /> 3天</label>
               <label class="rem-check"><input type="checkbox" id="remAdvance1" checked /> 1天</label>
               <label class="rem-check"><input type="checkbox" id="remAdvance0" checked /> 当天</label>
-              <input type="text" id="remAdvanceCustom" placeholder="自定义，如 90,14" />
             </div>
+          </div>
+          <div class="field rem-expire-field">
+            <label for="remExpireDate">到期日（可选，超过后不再提醒）</label>
+            <input type="date" id="remExpireDate" />
           </div>
           <div class="field field-wide">
             <label for="remEmail">邮件收件人（逗号分隔，可留空）</label>
@@ -1703,10 +1706,10 @@
             <label for="remNote">备注</label>
             <input type="text" id="remNote" placeholder="可选" />
           </div>
+          <p id="remNextPreview" class="rem-next-preview muted"></p>
           <div class="field hidden" id="remDoneWrap">
             <label class="rem-check"><input type="checkbox" id="remDone" /> 已完成</label>
           </div>
-          <p id="remNextPreview" class="rem-next-preview muted"></p>
           <div class="form-actions">
             <button type="submit" class="btn btn-primary" id="remAddBtn">保存提醒</button>
             <button type="button" class="btn btn-ghost hidden" id="remCancelBtn">取消编辑</button>
@@ -2583,6 +2586,6 @@
 <script defer src="solarlunar.min.js"></script>
 <script defer src="reminder-dates.js?v=1"></script>
 <script defer src="page-refresh.js?v=3"></script>
-<script defer src="app.js?v=142" onerror="StartupTiming.scriptsFailed()"></script>
+<script defer src="app.js?v=143" onerror="StartupTiming.scriptsFailed()"></script>
 </body>
 </html>
