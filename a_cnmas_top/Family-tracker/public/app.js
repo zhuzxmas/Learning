@@ -7816,6 +7816,7 @@ function remDraftFromForm() {
 
 function remSyncForm() {
   const isLunar = els.remCalendar.value === "lunar";
+  els.remForm.classList.toggle("rem-lunar-active", isLunar);
   if (els.remSolarFields) els.remSolarFields.classList.toggle("hidden", isLunar);
   if (els.remLunarFields) els.remLunarFields.classList.toggle("hidden", !isLunar);
   if (els.remRepeat) {
@@ -7843,16 +7844,16 @@ function remSyncForm() {
   const draft = remDraftFromForm();
   const next = ReminderDates.nextOccurrence(draft);
   if (!next) {
-    els.remNextPreview.textContent = "下次提醒示例：请填写有效日期";
+    els.remNextPreview.textContent = "下次提醒：请填写有效日期";
     els.remNextPreview.className = "rem-next-preview muted";
     return;
   }
   if (next.expired) {
-    els.remNextPreview.textContent = "下次提醒示例：已超过到期日，不再提醒";
+    els.remNextPreview.textContent = "下次提醒：已超过到期日，不再提醒";
     els.remNextPreview.className = "rem-next-preview rem-due-none";
     return;
   }
-  els.remNextPreview.textContent = `下次提醒示例：${next.date} · ${ReminderDates.formatCountdown(next.daysUntil)}（${next.label}）`;
+  els.remNextPreview.textContent = `下次提醒：${next.date} · ${ReminderDates.formatCountdown(next.daysUntil)}（${next.label}）`;
   els.remNextPreview.className = "rem-next-preview " + remCountdownClass(next.daysUntil);
 }
 
@@ -7879,6 +7880,7 @@ function remResetForm() {
   els.remRepeat.value = "once";
   els.remRepeatN.value = "1";
   els.remCategory.value = "other";
+  els.remEmail.value = "zhuzx@cnmas.top";
   els.remWecom.checked = true;
   els.remDone.checked = false;
   els.remExpireEnable.checked = false;

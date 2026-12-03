@@ -15,8 +15,10 @@ assert.match(html, /class="field rem-category-field"/);
 assert.match(html, /class="field rem-wecom-field"/);
 assert.match(html, /id="remExpireDate"/);
 assert.match(html, /id="remExpireEnable"/);
+assert.match(html, /id="remEmail" value="zhuzx@cnmas\.top"/);
 assert.doesNotMatch(html, /id="remAdvanceCustom"/);
-assert.match(css, /grid-template-columns: minmax\(56px, 0\.5fr\)/);
+assert.match(css, /grid-template-columns: 72px 160px/);
+assert.match(css, /record-form\.rem-lunar-active/);
 assert.ok(html.indexOf("solarlunar.min.js") < html.indexOf("reminder-dates.js"));
 assert.ok(html.indexOf("reminder-dates.js") < html.lastIndexOf("app.js?v="));
 

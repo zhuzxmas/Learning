@@ -92,17 +92,41 @@ html.wecom-pull-refresh, html.wecom-pull-refresh body { overscroll-behavior-y: n
 /* --- reminders mode --- */
 .rem-check { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; white-space: nowrap; }
 .rem-wecom-field .rem-check, .rem-expire-field .rem-check { gap: 2px; }
-.rem-wecom-field .rem-check input[type="checkbox"],
-.rem-expire-field .rem-check input[type="checkbox"] { margin: 0; }
+#remForm .rem-check input[type="checkbox"] {
+  width: auto;
+  min-width: 0;
+  height: auto;
+  margin: 0;
+  padding: 0;
+  flex: 0 0 auto;
+}
 .rem-lunar-row, .rem-advance-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .rem-lunar-row select { min-width: 78px; }
 .rem-next-preview { grid-column: 1 / -1; margin: 0; font-size: 13px; }
+#remForm .rem-date-field { min-width: 0; overflow: hidden; }
+#remForm .rem-category-field select,
+#remForm .rem-calendar-field select,
+#remForm .rem-repeat-field select,
+#remForm .rem-date-field .rem-lunar-row select,
 #remForm .rem-date-field input[type="date"],
 #remForm .rem-expire-field input[type="date"] {
   height: 36px;
+  min-height: 36px;
   padding: 4px 8px;
   line-height: 1.2;
   box-sizing: border-box;
+}
+#remForm .rem-date-field input[type="date"],
+#remForm .rem-expire-field input[type="date"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 180px;
+  max-width: 100%;
+  min-width: 0;
+  inline-size: 180px;
+  min-inline-size: 0;
+  overflow: hidden;
 }
 .rem-due { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
 .rem-due-ok { background: #ecfdf3; color: #067647; }
@@ -476,14 +500,17 @@ td:nth-child(6) {
 /* Compact reminder meta row on tablet/desktop and phone landscape. */
 @media (min-width: 560px) {
   #remForm.record-form {
-    grid-template-columns: minmax(56px, 0.5fr) minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: 72px 160px minmax(100px, 1fr) minmax(90px, 1fr);
     gap: 10px;
+  }
+  #remForm.record-form.rem-lunar-active {
+    grid-template-columns: 72px 205px minmax(85px, 1fr) minmax(80px, 0.9fr);
   }
   #remForm .field-wide { grid-column: 1 / -1; }
   #remForm .rem-category-field,
   #remForm .rem-calendar-field,
   #remForm .rem-date-field,
-  #remForm .rem-repeat-field { grid-column: span 1; min-width: 0; }
+  #remForm .rem-repeat-field { grid-column: span 1; min-width: 0; overflow: hidden; }
   #remForm .rem-expire-field { grid-column: span 2; }
   #remForm .rem-category-field label,
   #remForm .rem-calendar-field label,
@@ -494,13 +521,9 @@ td:nth-child(6) {
   #remForm .rem-date-field input,
   #remForm .rem-repeat-field select,
   #remForm .rem-date-field .rem-lunar-row select {
-    height: 36px;
-    min-height: 0;
-    padding: 4px 8px;
-    line-height: 1.2;
-    box-sizing: border-box;
     font-size: 14px;
   }
+  #remForm .rem-date-field input[type="date"] { width: 100%; inline-size: 100%; }
   #remForm .rem-calendar-field select { padding-left: 4px; padding-right: 4px; }
   #remForm .rem-date-field .rem-lunar-row {
     display: grid;
@@ -517,7 +540,6 @@ td:nth-child(6) {
   #remForm .rem-date-field .rem-lunar-row .rem-check { white-space: nowrap; font-size: 12px; }
   #remForm .rem-wecom-field { grid-column: 1 / -1; }
   #remForm .rem-wecom-field .rem-check { width: max-content; max-width: 100%; gap: 2px; }
-  #remForm .rem-wecom-field .rem-check input[type="checkbox"] { margin: 0; }
 }
 
 /* Narrow screens: stack each spending record onto two lines (line 1 = 日期/
