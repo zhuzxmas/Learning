@@ -125,3 +125,30 @@ refresh token 的 90 天滑动有效期，token 不会过期。
   无需写死路径。例如本仓库实际布局为
   `a_cnmas_top/Family-tracker/automation/`，也能被自动找到。
   唯一要求：`.github/workflows/summarize.yml` 必须放在**仓库根目录**的 `.github/` 下。
+
+---
+
+## 生活提醒（reminders_daily.py）
+
+`reminders_daily.py` 每天北京时间 04:00 读取共享 extra 目录的
+`reminders.json`，计算公历/农历的下一次日期，把当天需要提醒的项目发送到：
+
+- **企业微信**：一条合并的 markdown；
+- **邮件**：按收件人合并，一人一封摘要。
+
+提醒由网页“更多 → 生活提醒”维护，每个提醒可单独设置邮件地址和企业微信开关。
+已发送记录写入同目录的 `reminders-sent.json`，避免重复推送；不要手工编辑。
+公历支持一次/每年/每月/每周/每 N 天/每 N 个月；农历支持一次/每年，闰月不存在时
+回退到普通月。提前天数默认 7/1/0，可在页面勾选 30/7/3/1/0 或填写自定义天数。
+
+运行方式：
+
+```bash
+python automation/reminders_daily.py --dry-run
+python automation/reminders_daily.py --today 2026-12-03 --dry-run
+python automation/reminders_daily.py --test-email you@example.com
+```
+
+工作流：`.github/workflows/Reminder-Daily.yml`，与 `summarize` 共用
+`onedrive-token` 并发组和 `rt.enc`。依赖 `lunardate`（见 `requirements.txt`）。
+

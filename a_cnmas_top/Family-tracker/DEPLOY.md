@@ -196,3 +196,41 @@ proceeds/cost basis; buys show “—”, and deletes show the reversed realized
 amount. HK stocks also show the HK$ price, the exchange rate, and the CNY
 amount. Redeploy `tools/deepseek-worker.js` after changing this route.
 
+## Life reminder daily job — email + Enterprise WeChat
+
+`automation/reminders_daily.py` reads `reminders.json` from the shared extra
+folder and sends due items to:
+
+- **Enterprise WeChat**: one combined markdown message per run.
+- **Email**: one digest per recipient, using the addresses set on each reminder.
+
+Workflow: `.github/workflows/Reminder-Daily.yml` (`0 20 * * *` UTC = **04:00
+Beijing**). It shares the `onedrive-token` concurrency group with the other
+OneDrive jobs.
+
+Required GitHub secrets (most already exist for the digest / stock mail):
+
+| Secret | Use |
+| --- | --- |
+| `ONEDRIVE_CLIENT_ID` | Same Entra app as the digest |
+| `ONEDRIVE_REFRESH_TOKEN` / `TOKEN_ENC_KEY` | OneDrive auth + `rt.enc` rotation |
+| `QY_Wechat_API_Key` | Enterprise WeChat group robot webhook |
+| `STOCK_MAIL_FROM` | SMTP sender (cnmas.top) |
+| `STOCK_MAIL_SMTP_PASSWORD` | SMTP password |
+
+Optional: `REMINDER_SMTP_HOST` (default `smtp.exmail.qq.com`) and
+`REMINDER_SMTP_PORT` (default `465`).
+
+`automation/requirements.txt` includes `lunardate` for lunar birthdays. Test
+locally with a dry run, or trigger the workflow manually with `dry_run=true`
+and an optional `today=YYYY-MM-DD`. The dry run prints the WeCom and email
+content without sending or updating `reminders-sent.json`. To test SMTP only:
+
+```bash
+python automation/reminders_daily.py --test-email you@example.com
+```
+
+The first real run creates `reminders-sent.json` in the extra folder; it is
+the idempotency log and should not be edited manually.
+
+

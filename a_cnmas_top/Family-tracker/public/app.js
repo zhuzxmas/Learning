@@ -129,6 +129,7 @@ const STORED_CARD_FILE = "stored-value-cards.json";
 const VEHICLE_FILE = "vehicle-maintenance.json";
 const HEALTH_WEIGHT_FILE = "health-weight.json";
 const HEALTH_BP_FILE = "health-bp.json";
+const REMINDERS_FILE = "reminders.json";
 
 /* --------------------------- TRAVEL CONFIG ------------------------------- */
 // Travel records live in the shared "OtherTracker" folder (the same one that
@@ -681,6 +682,46 @@ const els = {
   invWaterfall: $("invWaterfall"),
   invMonthBars: $("invMonthBars"),
   invChartEmpty: $("invChartEmpty"),
+  // --- reminders mode ---
+  remindersApp: $("remindersApp"),
+  remTabListBtn: $("remTabListBtn"),
+  remTabAddBtn: $("remTabAddBtn"),
+  remTabList: $("remTabList"),
+  remTabAdd: $("remTabAdd"),
+  remForm: $("remForm"),
+  remEditId: $("remEditId"),
+  remFormTitle: $("remFormTitle"),
+  remAddBtn: $("remAddBtn"),
+  remCancelBtn: $("remCancelBtn"),
+  remTitle: $("remTitle"),
+  remCategory: $("remCategory"),
+  remCalendar: $("remCalendar"),
+  remDate: $("remDate"),
+  remSolarFields: $("remSolarFields"),
+  remLunarFields: $("remLunarFields"),
+  remLunarMonth: $("remLunarMonth"),
+  remLunarDay: $("remLunarDay"),
+  remLunarLeap: $("remLunarLeap"),
+  remRepeat: $("remRepeat"),
+  remRepeatN: $("remRepeatN"),
+  remRepeatNWrap: $("remRepeatNWrap"),
+  remAdvance30: $("remAdvance30"),
+  remAdvance7: $("remAdvance7"),
+  remAdvance3: $("remAdvance3"),
+  remAdvance1: $("remAdvance1"),
+  remAdvance0: $("remAdvance0"),
+  remAdvanceCustom: $("remAdvanceCustom"),
+  remEmail: $("remEmail"),
+  remWecom: $("remWecom"),
+  remNote: $("remNote"),
+  remDone: $("remDone"),
+  remDoneWrap: $("remDoneWrap"),
+  remNextPreview: $("remNextPreview"),
+  remBody: $("remBody"),
+  remRecordCount: $("remRecordCount"),
+  remEmptyHint: $("remEmptyHint"),
+  remSearchInput: $("remSearchInput"),
+  remShowDone: $("remShowDone"),
   // --- stored-value cards mode ---
   cardsApp: $("cardsApp"),
   svcTabAddBtn: $("svcTabAddBtn"),
@@ -5594,7 +5635,7 @@ async function setMode(next, options) {
   els.modeBlogBtn.classList.toggle("active", next === "blog");
   if (els.modePodcastBtn) els.modePodcastBtn.classList.toggle("active", next === "podcast");
   if (els.modeStocksBtn) els.modeStocksBtn.classList.toggle("active", next === "stocks");
-els.modeMoreBtn.classList.toggle("active", isCel || next === "deepseek" || next === "borrow" || next === "invest" || next === "cards" || next === "vehicle" || next === "health" || next === "medical" || isStk || next === "travel");
+els.modeMoreBtn.classList.toggle("active", isCel || next === "deepseek" || next === "borrow" || next === "invest" || next === "cards" || next === "vehicle" || next === "health" || next === "medical" || isStk || next === "travel" || next === "reminders");
   els.modeMoreMenu.querySelectorAll(".mode-more-item").forEach((it) =>
     it.classList.toggle("active", it.dataset.mode === next));
   els.spendingApp.classList.toggle("hidden", !isSpend);
@@ -5614,6 +5655,7 @@ els.modeMoreBtn.classList.toggle("active", isCel || next === "deepseek" || next 
   els.aiApp.classList.toggle("hidden", next !== "ai");
   els.deepSeekApp.classList.toggle("hidden", next !== "deepseek");
   els.travelApp.classList.toggle("hidden", next !== "travel");
+  els.remindersApp.classList.toggle("hidden", next !== "reminders");
   els.modeMoreMenu.classList.add("hidden");
   requestAnimationFrame(blogUpdateTopButton);
   if (!account) return;
@@ -5667,6 +5709,9 @@ els.modeMoreBtn.classList.toggle("active", isCel || next === "deepseek" || next 
   } else if (next === "travel") {
     try { await travelLoad(); travelSwitchTab("map"); }
     catch (e) { setStatus("旅行数据载入失败：" + (e.message || e), "error"); }
+  } else if (next === "reminders") {
+    try { await remLoad(); }
+    catch (e) { setStatus("提醒数据载入失败：" + (e.message || e), "error"); }
   } else if (!spendingLoaded) {
     // Load spending only if it hasn't been fetched yet this session.
     try { await loadRecords(); }
@@ -7619,6 +7664,444 @@ function stkWireEvents() {
   if (els.stkPnlDetailsClose) els.stkPnlDetailsClose.onclick = () => { stkPnlDetailYear = null; stkRenderChart(); };
 }
 
+/* ========================================================================= *
+ *                       REMINDERS MODULE (rem*)                              *
+ *   Life reminders with countdown, solar/lunar recurrence, and per-item      *
+ *   email / WeCom delivery. Data: reminders.json in the extra folder.        *
+ * ========================================================================= */
+const REM_CATEGORIES = {
+  birthday: "生日",
+  anniversary: "纪念日",
+  document: "证件到期",
+  insurance: "保险",
+  vehicle: "车辆",
+  bill: "账单",
+  subscription: "订阅续费",
+  medical: "医疗",
+  trip: "旅行",
+  exam: "考试",
+  other: "其他",
+};
+
+let reminderRecords = [];
+let remEtag = null;
+let remindersLoaded = false;
+let remShowDone = false;
+let remSearchText = "";
+
+function remCategoryLabel(value) {
+  return REM_CATEGORIES[value] || REM_CATEGORIES.other;
+}
+
+function remApplyOp(list, op) {
+  const out = list.slice();
+  const idx = (id) => out.findIndex((r) => r.id === id);
+  if (op.type === "delete") {
+    const i = idx(op.id); if (i >= 0) out.splice(i, 1);
+    return out;
+  }
+  const i = idx(op.rec.id);
+  if (i >= 0) out[i] = op.rec; else out.push(op.rec);
+  return out;
+}
+
+async function remLoad() {
+  if (remindersLoaded) return;
+  setStatus("正在载入提醒…");
+  const token = await getToken();
+  await xtResolveFolder(token);
+  const r = await xtReadJson(token, REMINDERS_FILE);
+  reminderRecords = (r.data && Array.isArray(r.data.records)) ? r.data.records : [];
+  remEtag = r.etag;
+  remindersLoaded = true;
+  remRender();
+  setStatus("已载入 " + reminderRecords.length + " 条提醒。", "ok", 2000);
+}
+
+async function remPersist(op) {
+  setStatus("正在保存提醒…");
+  const token = await getToken();
+  remEtag = await xtWriteJson(
+    token, REMINDERS_FILE, () => ({ records: reminderRecords }), remEtag,
+    (fresh) => {
+      const list = (fresh && Array.isArray(fresh.records)) ? fresh.records : [];
+      reminderRecords = remApplyOp(list, op);
+    },
+    () => remRender()
+  );
+  setStatus("已保存。", "ok", 3000);
+}
+
+function remSwitchTab(name) {
+  const isAdd = name === "add";
+  els.remTabList.classList.toggle("hidden", isAdd);
+  els.remTabAdd.classList.toggle("hidden", !isAdd);
+  els.remTabListBtn.classList.toggle("active", !isAdd);
+  els.remTabAddBtn.classList.toggle("active", isAdd);
+}
+
+function remTodayLunar() {
+  return ReminderDates.solarToLunar(...(() => {
+    const p = ReminderDates.parseYmd(ReminderDates.todayYmd());
+    return [p.y, p.m, p.d];
+  })());
+}
+
+function remFillLunarSelects() {
+  if (!els.remLunarMonth || !els.remLunarDay) return;
+  if (!els.remLunarMonth.options.length) {
+    for (let m = 1; m <= 12; m++) {
+      const o = document.createElement("option");
+      o.value = String(m);
+      o.textContent = `${m} 月`;
+      els.remLunarMonth.appendChild(o);
+    }
+    for (let d = 1; d <= 30; d++) {
+      const o = document.createElement("option");
+      o.value = String(d);
+      o.textContent = `${d} 日`;
+      els.remLunarDay.appendChild(o);
+    }
+  }
+}
+
+function remParseEmails(value) {
+  const out = [];
+  String(value || "").split(/[\s,，;；]+/).forEach((part) => {
+    const email = part.trim();
+    if (email && !out.includes(email)) out.push(email);
+  });
+  return out;
+}
+
+function remValidEmail(value) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || "").trim());
+}
+
+function remAdvanceDaysFromForm() {
+  const values = [];
+  [30, 7, 3, 1, 0].forEach((n) => {
+    const el = els[`remAdvance${n}`];
+    if (el && el.checked) values.push(n);
+  });
+  const customRaw = els.remAdvanceCustom ? els.remAdvanceCustom.value.trim() : "";
+  const custom = customRaw ? ReminderDates.parseAdvanceDays(customRaw) : [];
+  const merged = values.concat(custom.filter((n) => !values.includes(n)));
+  merged.sort((a, b) => b - a);
+  return merged.length ? merged : [7, 1, 0];
+}
+
+function remSetAdvanceDays(value) {
+  const days = ReminderDates.parseAdvanceDays(value);
+  [30, 7, 3, 1, 0].forEach((n) => {
+    const el = els[`remAdvance${n}`];
+    if (el) el.checked = days.includes(n);
+  });
+  if (els.remAdvanceCustom) {
+    const extra = days.filter((n) => ![30, 7, 3, 1, 0].includes(n));
+    els.remAdvanceCustom.value = extra.join(",");
+  }
+}
+
+function remDraftFromForm() {
+  const calendar = els.remCalendar.value === "lunar" ? "lunar" : "solar";
+  const repeat = els.remRepeat.value;
+  return {
+    calendar,
+    date: els.remDate.value,
+    lunarMonth: Number(els.remLunarMonth.value) || 1,
+    lunarDay: Number(els.remLunarDay.value) || 1,
+    lunarLeap: !!(els.remLunarLeap && els.remLunarLeap.checked),
+    repeat: calendar === "lunar" && !["once", "yearly"].includes(repeat) ? "yearly" : repeat,
+    repeatN: Number(els.remRepeatN.value) || 1,
+  };
+}
+
+function remSyncForm() {
+  const isLunar = els.remCalendar.value === "lunar";
+  if (els.remSolarFields) els.remSolarFields.classList.toggle("hidden", isLunar);
+  if (els.remLunarFields) els.remLunarFields.classList.toggle("hidden", !isLunar);
+  if (els.remRepeat) {
+    for (const opt of els.remRepeat.options) {
+      if (["monthly", "weekly", "everyNDays", "everyNMonths"].includes(opt.value)) {
+        opt.disabled = isLunar;
+      }
+    }
+    if (isLunar && !["once", "yearly"].includes(els.remRepeat.value)) {
+      els.remRepeat.value = "yearly";
+    }
+  }
+  const repeat = els.remRepeat.value;
+  if (els.remRepeatNWrap) {
+    els.remRepeatNWrap.classList.toggle("hidden", !["everyNDays", "everyNMonths"].includes(repeat));
+  }
+  if (els.remDoneWrap) {
+    els.remDoneWrap.classList.toggle("hidden", !els.remEditId.value);
+  }
+  if (!els.remNextPreview) return;
+  const draft = remDraftFromForm();
+  const next = ReminderDates.nextOccurrence(draft);
+  if (!next) {
+    els.remNextPreview.textContent = "下次提醒：请填写有效日期";
+    els.remNextPreview.className = "rem-next-preview muted";
+    return;
+  }
+  els.remNextPreview.textContent = `下次提醒：${next.date} · ${ReminderDates.formatCountdown(next.daysUntil)}（${next.label}）`;
+  els.remNextPreview.className = "rem-next-preview " + remCountdownClass(next.daysUntil);
+}
+
+function remCountdownClass(days) {
+  if (!Number.isFinite(days)) return "rem-due-none";
+  if (days < 0) return "rem-due-overdue";
+  if (days <= 3) return "rem-due-soon";
+  return "rem-due-ok";
+}
+
+function remResetForm() {
+  if (!els.remForm) return;
+  remFillLunarSelects();
+  els.remForm.reset();
+  els.remEditId.value = "";
+  els.remDate.value = ReminderDates.todayYmd();
+  const lunar = remTodayLunar();
+  if (lunar) {
+    els.remLunarMonth.value = String(lunar.month);
+    els.remLunarDay.value = String(lunar.day);
+    els.remLunarLeap.checked = false;
+  }
+  els.remCalendar.value = "solar";
+  els.remRepeat.value = "once";
+  els.remRepeatN.value = "1";
+  els.remCategory.value = "other";
+  els.remWecom.checked = true;
+  els.remDone.checked = false;
+  els.remFormTitle.textContent = "添加提醒";
+  els.remAddBtn.textContent = "保存提醒";
+  hide(els.remCancelBtn);
+  remSetAdvanceDays([7, 1, 0]);
+  remSyncForm();
+}
+
+function remEdit(id) {
+  const rec = reminderRecords.find((r) => r.id === id);
+  if (!rec) return;
+  remFillLunarSelects();
+  els.remEditId.value = rec.id;
+  els.remTitle.value = rec.title || "";
+  els.remCategory.value = rec.category || "other";
+  els.remCalendar.value = rec.calendar === "lunar" ? "lunar" : "solar";
+  els.remDate.value = rec.date || ReminderDates.todayYmd();
+  if (rec.calendar === "lunar") {
+    els.remLunarMonth.value = String(rec.lunarMonth || 1);
+    els.remLunarDay.value = String(rec.lunarDay || 1);
+    els.remLunarLeap.checked = !!rec.lunarLeap;
+  }
+  els.remRepeat.value = rec.repeat || "once";
+  els.remRepeatN.value = String(rec.repeatN || 1);
+  els.remEmail.value = (rec.emailTo || []).join(", ");
+  els.remWecom.checked = !!rec.wecom;
+  els.remNote.value = rec.note || "";
+  els.remDone.checked = !!rec.done;
+  remSetAdvanceDays(rec.advanceDays);
+  els.remFormTitle.textContent = "编辑提醒";
+  els.remAddBtn.textContent = "保存修改";
+  show(els.remCancelBtn);
+  remSyncForm();
+  remSwitchTab("add");
+  els.remTitle.focus();
+}
+
+async function remOnSubmit(e) {
+  if (e) e.preventDefault();
+  if (!remindersLoaded) { setStatus("提醒数据尚未载入完成，请稍候再保存。", "warn"); return; }
+  const title = els.remTitle.value.trim();
+  if (!title) { setStatus("请填写提醒标题。", "warn"); return; }
+  const calendar = els.remCalendar.value === "lunar" ? "lunar" : "solar";
+  let repeat = els.remRepeat.value;
+  if (calendar === "lunar" && !["once", "yearly"].includes(repeat)) repeat = "yearly";
+  if (calendar === "solar" && !els.remDate.value) { setStatus("请选择日期。", "warn"); return; }
+  if (calendar === "lunar" && (!els.remLunarMonth.value || !els.remLunarDay.value)) {
+    setStatus("请选择农历月日。", "warn"); return;
+  }
+  const emailTo = remParseEmails(els.remEmail.value);
+  const badEmail = emailTo.find((x) => !remValidEmail(x));
+  if (badEmail) { setStatus("邮箱格式不正确：" + badEmail, "warn"); return; }
+  const wecom = !!els.remWecom.checked;
+  if (!emailTo.length && !wecom) {
+    setStatus("请至少填写一个邮件收件人，或勾选企业微信。", "warn"); return;
+  }
+  const repeatN = Math.max(1, Math.floor(Number(els.remRepeatN.value) || 1));
+  const existing = reminderRecords.find((r) => r.id === els.remEditId.value);
+  const rec = {
+    id: els.remEditId.value || uuid(),
+    title,
+    category: els.remCategory.value || "other",
+    calendar,
+    date: calendar === "solar" ? els.remDate.value : "",
+    lunarMonth: calendar === "lunar" ? Math.min(12, Math.max(1, Number(els.remLunarMonth.value))) : null,
+    lunarDay: calendar === "lunar" ? Math.min(30, Math.max(1, Number(els.remLunarDay.value))) : null,
+    lunarLeap: calendar === "lunar" ? !!els.remLunarLeap.checked : false,
+    lunarYear: calendar === "lunar" && repeat === "once"
+      ? (existing && existing.lunarYear) || (() => {
+        const lunar = remTodayLunar();
+        return lunar ? lunar.year : null;
+      })()
+      : null,
+    repeat,
+    repeatN: ["everyNDays", "everyNMonths"].includes(repeat) ? repeatN : null,
+    advanceDays: remAdvanceDaysFromForm(),
+    emailTo,
+    wecom,
+    note: els.remNote.value.trim(),
+    done: !!els.remDone.checked,
+    createdBy: (existing && existing.createdBy) || (account && (account.name || account.username)) || "",
+    modified: new Date().toISOString(),
+  };
+  const op = { type: "put", rec };
+  const snap = reminderRecords.slice();
+  reminderRecords = remApplyOp(reminderRecords, op);
+  remRender();
+  try {
+    await remPersist(op);
+    remResetForm();
+    remSwitchTab("list");
+  } catch (err) {
+    reminderRecords = snap;
+    remRender();
+    setStatus("保存失败：" + (err.message || err), "error");
+  }
+}
+
+async function remDelete(id) {
+  const rec = reminderRecords.find((r) => r.id === id);
+  if (!rec) return;
+  if (!confirm(`删除提醒“${rec.title || ""}”？`)) return;
+  const op = { type: "delete", id };
+  const snap = reminderRecords.slice();
+  reminderRecords = remApplyOp(reminderRecords, op);
+  remRender();
+  try {
+    await remPersist(op);
+  } catch (err) {
+    reminderRecords = snap;
+    remRender();
+    setStatus("删除失败：" + (err.message || err), "error");
+  }
+}
+
+async function remToggleDone(id) {
+  const rec = reminderRecords.find((r) => r.id === id);
+  if (!rec) return;
+  const next = Object.assign({}, rec, { done: !rec.done, modified: new Date().toISOString() });
+  const op = { type: "put", rec: next };
+  const snap = reminderRecords.slice();
+  reminderRecords = remApplyOp(reminderRecords, op);
+  remRender();
+  try {
+    await remPersist(op);
+  } catch (err) {
+    reminderRecords = snap;
+    remRender();
+    setStatus("更新失败：" + (err.message || err), "error");
+  }
+}
+
+function remNotifyText(rec) {
+  const parts = [];
+  if (rec.emailTo && rec.emailTo.length) parts.push(`邮件 ${rec.emailTo.length}`);
+  if (rec.wecom) parts.push("企业微信");
+  return parts.length ? parts.join(" / ") : "—";
+}
+
+function remAdvanceText(rec) {
+  const days = ReminderDates.parseAdvanceDays(rec.advanceDays);
+  return days.map((n) => (n === 0 ? "当天" : `提前${n}天`)).join("、");
+}
+
+function remRender() {
+  if (!els.remBody) return;
+  const today = ReminderDates.todayYmd();
+  const query = remSearchText.trim().toLowerCase();
+  const rows = reminderRecords.map((rec) => ({
+    rec,
+    next: ReminderDates.nextOccurrence(rec, today),
+  })).filter(({ rec, next }) => {
+    if (!remShowDone && rec.done) return false;
+    if (!query) return true;
+    const hay = [rec.title, rec.note, remCategoryLabel(rec.category), next && next.date]
+      .join(" ").toLowerCase();
+    return hay.includes(query);
+  });
+  rows.sort((a, b) => {
+    if (!!a.rec.done !== !!b.rec.done) return a.rec.done ? 1 : -1;
+    const av = a.next ? a.next.daysUntil : 999999;
+    const bv = b.next ? b.next.daysUntil : 999999;
+    if (av !== bv) return av - bv;
+    return String(a.rec.title || "").localeCompare(String(b.rec.title || ""), "zh");
+  });
+
+  if (els.remRecordCount) {
+    const active = reminderRecords.filter((r) => !r.done).length;
+    els.remRecordCount.textContent = `${active} 项待提醒 / 共 ${reminderRecords.length} 项`;
+  }
+  if (els.remEmptyHint) els.remEmptyHint.classList.toggle("hidden", rows.length !== 0);
+  els.remBody.innerHTML = "";
+  for (const { rec, next } of rows) {
+    const tr = document.createElement("tr");
+    if (rec.done) tr.className = "rem-row-done";
+    const countdown = rec.done
+      ? '<span class="rem-due rem-due-done">已完成</span>'
+      : (next
+        ? `<span class="rem-due ${remCountdownClass(next.daysUntil)}">${escapeHtml(ReminderDates.formatCountdown(next.daysUntil))}</span>`
+        : '<span class="rem-due rem-due-none">日期无效</span>');
+    const nextDate = next
+      ? `${escapeHtml(next.date)}${next.calendar === "lunar" ? `<div class="rem-sub">${escapeHtml(next.label)}</div>` : ""}`
+      : "—";
+    const titleHtml = `${escapeHtml(rec.title || "")}${rec.note ? `<div class="rem-sub">${escapeHtml(rec.note)}</div>` : ""}`;
+    tr.innerHTML = `
+      <td>${countdown}</td>
+      <td>${titleHtml}</td>
+      <td>${nextDate}</td>
+      <td>${escapeHtml(remCategoryLabel(rec.category))}</td>
+      <td>${escapeHtml(remAdvanceText(rec))}</td>
+      <td>${escapeHtml(remNotifyText(rec))}</td>
+      <td>
+        <div class="rem-actions">
+          <button type="button" class="btn btn-mini" data-rem-action="edit" data-rem-id="${escapeHtml(rec.id)}">编辑</button>
+          <button type="button" class="btn btn-mini" data-rem-action="done" data-rem-id="${escapeHtml(rec.id)}">${rec.done ? "恢复" : "完成"}</button>
+          <button type="button" class="btn btn-mini btn-danger" data-rem-action="delete" data-rem-id="${escapeHtml(rec.id)}">删除</button>
+        </div>
+      </td>`;
+    els.remBody.appendChild(tr);
+  }
+}
+
+function remWireEvents() {
+  remFillLunarSelects();
+  els.remTabListBtn.onclick = () => remSwitchTab("list");
+  els.remTabAddBtn.onclick = () => { remResetForm(); remSwitchTab("add"); };
+  els.remForm.addEventListener("submit", remOnSubmit);
+  els.remCancelBtn.onclick = () => { remResetForm(); remSwitchTab("list"); };
+  els.remCalendar.onchange = remSyncForm;
+  els.remRepeat.onchange = remSyncForm;
+  [els.remDate, els.remLunarMonth, els.remLunarDay, els.remLunarLeap, els.remRepeatN]
+    .filter(Boolean)
+    .forEach((el) => el.addEventListener("change", remSyncForm));
+  if (els.remShowDone) els.remShowDone.onchange = () => { remShowDone = !!els.remShowDone.checked; remRender(); };
+  if (els.remSearchInput) els.remSearchInput.addEventListener("input", () => { remSearchText = els.remSearchInput.value || ""; remRender(); });
+  if (els.remBody) {
+    els.remBody.addEventListener("click", (ev) => {
+      const btn = ev.target.closest("[data-rem-action]");
+      if (!btn) return;
+      const id = btn.getAttribute("data-rem-id");
+      const action = btn.getAttribute("data-rem-action");
+      if (action === "edit") remEdit(id);
+      else if (action === "delete") remDelete(id);
+      else if (action === "done") remToggleDone(id);
+    });
+  }
+}
+
 /* --------------------------- Boot ---------------------------------------- */
 const initializedModuleUI = new Set(["spending"]);
 function ensureModuleUI(next) {
@@ -7637,6 +8120,7 @@ function ensureModuleUI(next) {
     case "blog": blogWireEvents(); blogResetForm(); forumWireEvents(); break;
     case "podcast": podcastWireEvents(); podcastResetForm(); podcastSetTab("list"); break;
     case "travel": travelWireEvents(); break;
+    case "reminders": remWireEvents(); remResetForm(); break;
     case "ai": chatWireEvents(); break;
     case "deepseek": deepSeekWireBridge(); break;
   }

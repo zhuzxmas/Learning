@@ -1,0 +1,80 @@
+name: Life Reminder Daily
+
+# Beijing 04:00 == UTC 20:00 the previous day.
+on:
+  schedule:
+    - cron: "0 20 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Print messages without sending or marking them sent"
+        type: boolean
+        default: false
+      today:
+        description: "Override today (YYYY-MM-DD), for testing"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  # Shared with the other OneDrive jobs so the refresh token cannot race.
+  group: onedrive-token
+  cancel-in-progress: false
+
+jobs:
+  reminders:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Locate automation folder
+        id: locate
+        run: |
+          script="$(find . -type f -name reminders_daily.py -path '*automation*' | head -n1)"
+          if [ -z "$script" ]; then
+            echo "Could not find automation/reminders_daily.py in the repo." >&2
+            exit 1
+          fi
+          dir="$(dirname "$script")"
+          echo "dir=$dir" >> "$GITHUB_OUTPUT"
+          echo "Found reminder job at: $script"
+
+      - name: Install dependencies
+        run: pip install -r "${{ steps.locate.outputs.dir }}/requirements.txt"
+
+      - name: Send due reminders
+        env:
+          ONEDRIVE_CLIENT_ID: ${{ secrets.ONEDRIVE_CLIENT_ID }}
+          ONEDRIVE_REFRESH_TOKEN: ${{ secrets.ONEDRIVE_REFRESH_TOKEN }}
+          TOKEN_ENC_KEY: ${{ secrets.TOKEN_ENC_KEY }}
+          QY_WECHAT_API_KEY: ${{ secrets.QY_Wechat_API_Key }}
+          STOCK_MAIL_FROM: ${{ secrets.STOCK_MAIL_FROM }}
+          STOCK_MAIL_SMTP_PASSWORD: ${{ secrets.STOCK_MAIL_SMTP_PASSWORD }}
+          REMINDER_SMTP_HOST: ${{ secrets.REMINDER_SMTP_HOST }}
+          REMINDER_SMTP_PORT: ${{ secrets.REMINDER_SMTP_PORT }}
+        run: |
+          extra=""
+          if [ "${{ inputs.dry_run }}" = "true" ]; then extra="$extra --dry-run"; fi
+          if [ -n "${{ inputs.today }}" ]; then extra="$extra --today ${{ inputs.today }}"; fi
+          python "${{ steps.locate.outputs.dir }}/reminders_daily.py" $extra
+
+      - name: Commit rotated refresh token
+        run: |
+          rt="${{ steps.locate.outputs.dir }}/rt.enc"
+          if ! git diff --quiet -- "$rt"; then
+            git config user.name  "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add "$rt"
+            git commit -m "chore: rotate OneDrive refresh token [skip ci]"
+            git push
+          else
+            echo "rt.enc unchanged; nothing to commit."
+          fi

@@ -85,10 +85,10 @@
       }, 800);
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=90" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
-  <noscript><link rel="stylesheet" href="style.css?v=90" /></noscript>
+  <link rel="stylesheet" href="style.css?v=91" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
+  <noscript><link rel="stylesheet" href="style.css?v=91" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
-  <link rel="preload" href="app.js?v=141" as="script" />
+  <link rel="preload" href="app.js?v=142" as="script" />
 </head>
 <body>
   <header class="topbar">
@@ -157,6 +157,7 @@
 <button type="button" class="mode-more-item" data-mode="medical">看病</button>
             <button type="button" class="mode-more-item" data-mode="stock">股票</button>
             <button type="button" class="mode-more-item" data-mode="travel">旅行地图</button>
+            <button type="button" class="mode-more-item" data-mode="reminders">生活提醒</button>
           </div>
         </div>
       </div>
@@ -1583,6 +1584,138 @@
       </div>
       </div><!-- /#investApp -->
 
+      <div id="remindersApp" class="hidden">
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab-btn active" id="remTabListBtn">提醒列表</button>
+        <button type="button" class="tab-btn" id="remTabAddBtn">新建提醒</button>
+      </div>
+
+      <div class="tab-panel" id="remTabList">
+      <div class="card">
+        <div class="list-controls">
+          <div class="table-head-row">
+            <h2>生活提醒</h2>
+            <span id="remRecordCount" class="muted"></span>
+          </div>
+          <div class="filter-bar">
+            <input type="text" id="remSearchInput" placeholder="搜索标题/备注/分类" />
+            <label class="rem-check"><input type="checkbox" id="remShowDone" /> 显示已完成</label>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table id="remTable">
+            <thead>
+              <tr>
+                <th>倒计时</th>
+                <th>标题</th>
+                <th>下次日期</th>
+                <th>分类</th>
+                <th>提前</th>
+                <th>通知方式</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody id="remBody"></tbody>
+          </table>
+        </div>
+        <p id="remEmptyHint" class="muted center hidden">暂无提醒，点击“新建提醒”添加。</p>
+      </div>
+      </div>
+
+      <div class="tab-panel hidden" id="remTabAdd">
+      <div class="card">
+        <h2 id="remFormTitle">添加提醒</h2>
+        <form id="remForm" class="record-form">
+          <input type="hidden" id="remEditId" />
+          <div class="field field-wide">
+            <label for="remTitle">标题</label>
+            <input type="text" id="remTitle" placeholder="如：妈妈生日 / 车险到期" required />
+          </div>
+          <div class="field">
+            <label for="remCategory">分类</label>
+            <select id="remCategory">
+              <option value="birthday">生日</option>
+              <option value="anniversary">纪念日</option>
+              <option value="document">证件到期</option>
+              <option value="insurance">保险</option>
+              <option value="vehicle">车辆</option>
+              <option value="bill">账单</option>
+              <option value="subscription">订阅续费</option>
+              <option value="medical">医疗</option>
+              <option value="trip">旅行</option>
+              <option value="exam">考试</option>
+              <option value="other" selected>其他</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="remCalendar">日历</label>
+            <select id="remCalendar">
+              <option value="solar">公历</option>
+              <option value="lunar">农历</option>
+            </select>
+          </div>
+          <div class="field" id="remSolarFields">
+            <label for="remDate">日期</label>
+            <input type="date" id="remDate" />
+          </div>
+          <div class="field hidden" id="remLunarFields">
+            <label>农历日期</label>
+            <div class="rem-lunar-row">
+              <select id="remLunarMonth"></select>
+              <select id="remLunarDay"></select>
+              <label class="rem-check"><input type="checkbox" id="remLunarLeap" /> 闰月</label>
+            </div>
+          </div>
+          <div class="field">
+            <label for="remRepeat">重复</label>
+            <select id="remRepeat">
+              <option value="once">一次</option>
+              <option value="yearly">每年</option>
+              <option value="monthly">每月</option>
+              <option value="weekly">每周</option>
+              <option value="everyNDays">每 N 天</option>
+              <option value="everyNMonths">每 N 个月</option>
+            </select>
+          </div>
+          <div class="field hidden" id="remRepeatNWrap">
+            <label for="remRepeatN">间隔</label>
+            <input type="number" id="remRepeatN" min="1" step="1" value="1" />
+          </div>
+          <div class="field field-wide">
+            <label>提前提醒</label>
+            <div class="rem-advance-row">
+              <label class="rem-check"><input type="checkbox" id="remAdvance30" /> 30天</label>
+              <label class="rem-check"><input type="checkbox" id="remAdvance7" checked /> 7天</label>
+              <label class="rem-check"><input type="checkbox" id="remAdvance3" /> 3天</label>
+              <label class="rem-check"><input type="checkbox" id="remAdvance1" checked /> 1天</label>
+              <label class="rem-check"><input type="checkbox" id="remAdvance0" checked /> 当天</label>
+              <input type="text" id="remAdvanceCustom" placeholder="自定义，如 90,14" />
+            </div>
+          </div>
+          <div class="field field-wide">
+            <label for="remEmail">邮件收件人（逗号分隔，可留空）</label>
+            <input type="text" id="remEmail" placeholder="name@example.com, other@example.com" />
+          </div>
+          <div class="field">
+            <label class="rem-check"><input type="checkbox" id="remWecom" checked /> 发送企业微信</label>
+          </div>
+          <div class="field field-wide">
+            <label for="remNote">备注</label>
+            <input type="text" id="remNote" placeholder="可选" />
+          </div>
+          <div class="field hidden" id="remDoneWrap">
+            <label class="rem-check"><input type="checkbox" id="remDone" /> 已完成</label>
+          </div>
+          <p id="remNextPreview" class="rem-next-preview muted"></p>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary" id="remAddBtn">保存提醒</button>
+            <button type="button" class="btn btn-ghost hidden" id="remCancelBtn">取消编辑</button>
+          </div>
+        </form>
+      </div>
+      </div>
+      </div><!-- /#remindersApp -->
+
       <div id="cardsApp" class="hidden">
       <!-- Tabs -->
       <div class="tabs" role="tablist">
@@ -2445,9 +2578,11 @@
   <script defer src="stock-ranking.js?v=2"></script>
   <script defer src="chat-preferences.js?v=1"></script>
   <script defer src="chat-models.js?v=1"></script>
-  <script defer src="borrow-people.js?v=2"></script>
-  <script defer src="valuation.js?v=3"></script>
-  <script defer src="page-refresh.js?v=3"></script>
-  <script defer src="app.js?v=141" onerror="StartupTiming.scriptsFailed()"></script>
+<script defer src="borrow-people.js?v=2"></script>
+<script defer src="valuation.js?v=3"></script>
+<script defer src="solarlunar.min.js"></script>
+<script defer src="reminder-dates.js?v=1"></script>
+<script defer src="page-refresh.js?v=3"></script>
+<script defer src="app.js?v=142" onerror="StartupTiming.scriptsFailed()"></script>
 </body>
 </html>

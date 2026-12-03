@@ -89,6 +89,21 @@ html.wecom-pull-refresh, html.wecom-pull-refresh body { overscroll-behavior-y: n
 .comment-reminder-title { font-weight: 700; font-size: 13px; }
 .comment-reminder-meta { color: #777; font-size: 11px; margin-top: 2px; }
 
+/* --- reminders mode --- */
+.rem-check { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; white-space: nowrap; }
+.rem-lunar-row, .rem-advance-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rem-lunar-row select { min-width: 78px; }
+.rem-advance-row input[type="text"] { min-width: 150px; }
+.rem-next-preview { margin: 10px 0 0; font-size: 13px; }
+.rem-due { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.rem-due-ok { background: #ecfdf3; color: #067647; }
+.rem-due-soon { background: #fff7e6; color: #b54708; }
+.rem-due-overdue { background: #fef3f2; color: #b42318; }
+.rem-due-done, .rem-due-none { background: #f2f4f7; color: #667085; }
+.rem-sub { color: #777; font-size: 11px; margin-top: 2px; }
+.rem-actions { display: flex; gap: 4px; flex-wrap: wrap; }
+.rem-row-done td { opacity: .65; }
+
 main {
   max-width: 1000px;
   margin: 0 auto;

@@ -15,6 +15,8 @@ spending-tracker/
 │  ├─ index.html          # UI: login, add/edit form, records table
 │  ├─ app.js              # MSAL sign-in + Graph I/O + logic (SET CLIENT_ID + FOLDER_SHARE_URL)
 │  ├─ stock-realization.js # stock moving-average realized-profit engine
+│  ├─ reminder-dates.js    # solar/lunar recurrence + countdown helpers
+│  ├─ solarlunar.min.js    # vendored lunar conversion library (ISC)
 │  ├─ valuation.js         # browser AV/EPV calculations and sensitivity analysis
 │  ├─ categories.js       # AUTO-GENERATED category tree (do not hand-edit)
 │  ├─ msal-browser.min.js # bundled MSAL v3 library (loaded locally, not from CDN)
@@ -117,6 +119,23 @@ python spending-tracker/tools/gen_categories.py
    ```
 3. Upload the generated `records.json` to `Apps/SpendingTracker/`. On first load
    the app auto-splits it into `records-current.json` + `records-archive.json`.
+
+## Life reminders (生活提醒)
+
+The **More → 生活提醒** module stores `reminders.json` in the shared extra
+folder (same folder as invest/cards/etc.) and supports:
+
+- countdown display and sorting by next occurrence;
+- once / yearly / monthly / weekly / every N days or months;
+- lunar birthdays and anniversaries, with leap-month fallback;
+- per-item email recipients plus an optional Enterprise WeChat switch;
+- advance reminders such as 30 / 7 / 1 / 0 days before.
+
+There is no in-app bell or browser popup. A daily GitHub Actions job
+(`.github/workflows/Reminder-Daily.yml`) runs at **04:00 Beijing**, reads
+`reminders.json`, computes due items, and sends one WeCom digest plus one email
+digest per recipient. `reminders-sent.json` in the extra folder prevents
+duplicate sends. See `DEPLOY.md` for the required secrets and test steps.
 
 ## Notes / limitations
 - No client secret — safe for a public SPA. Only your Microsoft accounts can sign in.
