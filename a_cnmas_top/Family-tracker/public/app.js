@@ -8047,40 +8047,6 @@ async function remOnSubmit(e) {
   }
 }
 
-async function remDelete(id) {
-  const rec = reminderRecords.find((r) => r.id === id);
-  if (!rec) return;
-  if (!confirm(`删除提醒“${rec.title || ""}”？`)) return;
-  const op = { type: "delete", id };
-  const snap = reminderRecords.slice();
-  reminderRecords = remApplyOp(reminderRecords, op);
-  remRender();
-  try {
-    await remPersist(op);
-  } catch (err) {
-    reminderRecords = snap;
-    remRender();
-    setStatus("删除失败：" + (err.message || err), "error");
-  }
-}
-
-async function remToggleDone(id) {
-  const rec = reminderRecords.find((r) => r.id === id);
-  if (!rec) return;
-  const next = Object.assign({}, rec, { done: !rec.done, modified: new Date().toISOString() });
-  const op = { type: "put", rec: next };
-  const snap = reminderRecords.slice();
-  reminderRecords = remApplyOp(reminderRecords, op);
-  remRender();
-  try {
-    await remPersist(op);
-  } catch (err) {
-    reminderRecords = snap;
-    remRender();
-    setStatus("更新失败：" + (err.message || err), "error");
-  }
-}
-
 function remNotifyText(rec) {
   const parts = [];
   if (rec.emailTo && rec.emailTo.length) parts.push(`邮件 ${rec.emailTo.length}`);
@@ -8125,7 +8091,7 @@ function remRender() {
     const tr = document.createElement("tr");
     if (rec.done) tr.className = "rem-row-done";
     const countdown = rec.done
-      ? '<span class="rem-due rem-due-done">已完成</span>'
+      ? '<span class="rem-due rem-due-done">不再提醒</span>'
       : (next
         ? (next.expired
           ? '<span class="rem-due rem-due-none">已到期</span>'
@@ -8145,8 +8111,6 @@ function remRender() {
       <td>
         <div class="rem-actions">
           <button type="button" class="btn btn-mini" data-rem-action="edit" data-rem-id="${escapeHtml(rec.id)}">编辑</button>
-          <button type="button" class="btn btn-mini" data-rem-action="done" data-rem-id="${escapeHtml(rec.id)}">${rec.done ? "恢复" : "完成"}</button>
-          <button type="button" class="btn btn-mini btn-danger" data-rem-action="delete" data-rem-id="${escapeHtml(rec.id)}">删除</button>
         </div>
       </td>`;
     els.remBody.appendChild(tr);
@@ -8173,8 +8137,6 @@ function remWireEvents() {
       const id = btn.getAttribute("data-rem-id");
       const action = btn.getAttribute("data-rem-action");
       if (action === "edit") remEdit(id);
-      else if (action === "delete") remDelete(id);
-      else if (action === "done") remToggleDone(id);
     });
   }
 }
