@@ -29,6 +29,7 @@ assert.match(app, /setMode\("more"\)/);
 assert.match(app, /els\.moreApp\.classList\.toggle\("hidden", !isMore\)/);
 assert.doesNotMatch(app, /modeMoreMenu/);
 assert.match(css, /\.more-card-grid/);
+assert.match(css, /repeat\(auto-fill, minmax\(180px, 1fr\)\)/);
 assert.match(css, /grid-template-columns: repeat\(2, minmax\(0, 1fr\)\)/);
 
 console.log("grouped More hub tests passed");

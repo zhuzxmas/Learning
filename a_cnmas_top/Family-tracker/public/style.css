@@ -933,14 +933,14 @@ td:nth-child(6) {
   font-weight: 700;
   letter-spacing: .08em;
 }
-.more-card-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+.more-card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 9px; }
 .more-card {
   appearance: none;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  min-height: 82px;
-  padding: 14px 15px;
+  gap: 3px;
+  min-height: 64px;
+  padding: 10px 12px;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: #fff;
@@ -965,7 +965,7 @@ td:nth-child(6) {
   .more-hub-header h2 { font-size: 18px; }
   .more-groups { gap: 18px; }
   .more-card-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .more-card { min-height: 78px; padding: 11px 10px; }
+  .more-card { min-height: 62px; padding: 9px 10px; }
   .more-card-title { font-size: 14px; }
   .more-card-description { font-size: 11px; }
 }
