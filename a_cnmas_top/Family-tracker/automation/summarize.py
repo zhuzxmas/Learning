@@ -39,7 +39,7 @@ import requests
 from cryptography.fernet import Fernet
 from email import policy
 from email.parser import BytesParser
-from email.utils import parseaddr, parsedate_to_datetime
+from email.utils import getaddresses, parseaddr, parsedate_to_datetime
 from zoneinfo import ZoneInfo
 
 # ---- constants (public; mirror the SPA's config) --------------------------
@@ -101,6 +101,12 @@ _SHARE_FETCH_LIMIT_WARNED = {"done": False}
 
 # Emails skipped by the exclusion rules (counts only in public logs).
 EXCLUDED_EMAILS = []
+
+# Addresses that belong to the signed-in Outlook account (filled from Graph /me).
+OWN_ADDRESSES = set()
+# Self-addressed messages folded to the kept (sent) copy: for the run report.
+SELF_MAIL_MERGED = []
+CNMAS_DOMAIN = "cnmas.top"
 
 # Run diagnostics collected across all sources for logs + GitHub Step Summary.
 RUN_STATS = {}
@@ -667,6 +673,121 @@ def _email_address(value):
     return ((value.get("emailAddress") or {}).get("address") or "").strip()
 
 
+def _norm_address(value):
+    return str(value or "").strip().lower()
+
+
+def _norm_message_id(value):
+    return re.sub(r"[<>\s]", "", str(value or "")).lower()
+
+
+def load_own_addresses(token):
+    """Populate OWN_ADDRESSES from Graph /me (primary + aliases)."""
+    OWN_ADDRESSES.clear()
+    try:
+        r = requests.get(
+            "%s/me?$select=mail,userPrincipalName,otherMails,proxyAddresses" % GRAPH,
+            headers={"Authorization": "Bearer " + token},
+        )
+    except requests.RequestException as exc:
+        print("WARN: cannot read /me addresses: %s" % exc)
+        return OWN_ADDRESSES
+    if not r.ok:
+        print("WARN: cannot read /me addresses: %s %s" % (r.status_code, r.text[:200]))
+        return OWN_ADDRESSES
+    try:
+        data = r.json()
+    except ValueError:
+        return OWN_ADDRESSES
+    values = [data.get("mail"), data.get("userPrincipalName")]
+    values += list(data.get("otherMails") or [])
+    values += [str(a).split(":")[-1] for a in (data.get("proxyAddresses") or [])]
+    for value in values:
+        addr = _norm_address(value)
+        if addr:
+            OWN_ADDRESSES.add(addr)
+    return OWN_ADDRESSES
+
+
+def _is_own_address(value):
+    addr = _norm_address(value)
+    if not addr:
+        return False
+    return addr in OWN_ADDRESSES or addr.endswith("@" + CNMAS_DOMAIN)
+
+
+def _is_self_mail_item(item):
+    if not _is_own_address(item.get("sender")):
+        return False
+    return any(_is_own_address(addr) for addr in (item.get("recipients") or []))
+
+
+def _email_tag(direction, source, self_mail=False):
+    tag = "邮件·"
+    if source == "cnmas":
+        tag += "cnmas·"
+    tag += direction or "收件"
+    if self_mail:
+        tag += "·自发自收"
+    return tag
+
+
+def _format_email_item(item, self_mail=False):
+    lines = ["### [%s] %s %s" % (
+        _email_tag(item.get("direction"), item.get("source"), self_mail),
+        item.get("date_bj") or "", item.get("subject") or "(无主题)")]
+    if item.get("people"):
+        lines.append(item["people"])
+    if item.get("body"):
+        lines.append(item["body"])
+    return "\n".join(lines)
+
+
+def _dedupe_self_mail(items):
+    """Fold self-addressed copies (Outlook <-> @cnmas.top), keeping the sent one."""
+    groups = {}
+    order = []
+    for item in items:
+        mid = item.get("message_id") or ""
+        if mid:
+            key = mid
+        else:
+            when = item.get("when")
+            minute = when.replace(second=0, microsecond=0) if when else ""
+            key = ("fallback", (item.get("subject") or "").lower(), minute)
+        if key not in groups:
+            groups[key] = []
+            order.append(key)
+        groups[key].append(item)
+    kept = []
+    removed = 0
+    for key in order:
+        group = groups[key]
+        if len(group) > 1 and all(_is_self_mail_item(it) for it in group):
+            if isinstance(key, tuple):
+                directions = {it.get("direction") for it in group}
+                if not ("发件" in directions and "收件" in directions):
+                    kept.extend(group)
+                    continue
+            sent = [it for it in group if it.get("direction") == "发件"]
+            pool = sent or group
+            pool.sort(key=lambda it: (
+                0 if it.get("source") == "outlook" else 1, it.get("when")))
+            keep = pool[0]
+            keep["self_mail_merged"] = True
+            kept.append(keep)
+            removed += len(group) - 1
+            SELF_MAIL_MERGED.append({
+                "when_bj": keep.get("date_bj") or "",
+                "subject": keep.get("subject") or "(无主题)",
+                "kept_source": keep.get("source") or "",
+                "kept_direction": keep.get("direction") or "",
+            })
+        else:
+            kept.extend(group)
+    return kept, removed
+
+
 def _graph_paged(token, url):
     headers = {"Authorization": "Bearer " + token}
     out = []
@@ -878,13 +999,14 @@ def _record_excluded(direction, when, sender, subject, reason):
     })
 
 
-def collect_graph_email(token, window, exclude_senders=None, exclude_subjects=None):
-    """Collect inbox and sent mail from the personal Outlook mailbox (Graph)."""
+def _collect_graph_items(token, window, exclude_senders=None, exclude_subjects=None):
+    """Return structured inbox/sent items from the personal Outlook mailbox."""
     exclude_senders = EMAIL_EXCLUDED_SENDERS if exclude_senders is None else exclude_senders
     exclude_subjects = EMAIL_EXCLUDED_SUBJECT_KEYWORDS if exclude_subjects is None else exclude_subjects
     start = window["start_utc"].strftime("%Y-%m-%dT%H:%M:%SZ")
-    select = "subject,receivedDateTime,from,toRecipients,ccRecipients,bodyPreview,body"
-    parts = []
+    select = ("subject,receivedDateTime,from,toRecipients,ccRecipients,"
+              "bodyPreview,body,internetMessageId")
+    items = []
     for folder, direction in EMAIL_FOLDERS:
         url = ("%s/me/mailFolders/%s/messages"
                "?$filter=receivedDateTime ge %s"
@@ -909,19 +1031,34 @@ def collect_graph_email(token, window, exclude_senders=None, exclude_subjects=No
                 body = body[:EMAIL_MAX_CHARS] + "…"
             body = _append_deepseek_shares(body, _deepseek_share_urls(raw_body))
             date = created.astimezone(BEIJING).strftime("%Y-%m-%d %H:%M")
+            recipients = [_email_address(r) for r in (mail.get("toRecipients") or [])]
+            recipients += [_email_address(r) for r in (mail.get("ccRecipients") or [])]
+            recipients = [r for r in recipients if r]
             if direction == "发件":
-                recipients = [_email_address(r) for r in (mail.get("toRecipients") or [])]
-                recipients += [_email_address(r) for r in (mail.get("ccRecipients") or [])]
-                people = "收件人：" + "、".join([r for r in recipients if r] or ["(无)"])
+                people = "收件人：" + "、".join(recipients or ["(无)"])
             else:
                 people = "发件人：" + (sender or "(未知)")
-            lines = ["### [邮件·%s] %s %s" % (direction, date, subject), people]
-            if body:
-                lines.append(body)
-            parts.append((created, "\n".join(lines)))
+            items.append({
+                "when": created,
+                "direction": direction,
+                "source": "outlook",
+                "sender": sender,
+                "recipients": recipients,
+                "subject": subject,
+                "message_id": _norm_message_id(mail.get("internetMessageId")),
+                "date_bj": date,
+                "people": people,
+                "body": body,
+            })
             add_stat("graph_included")
-    parts.sort(key=lambda item: item[0])
-    return [item[1] for item in parts]
+    items.sort(key=lambda item: item["when"])
+    return items
+
+
+def collect_graph_email(token, window, exclude_senders=None, exclude_subjects=None):
+    """Collect inbox and sent mail from the personal Outlook mailbox (Graph)."""
+    items = _collect_graph_items(token, window, exclude_senders, exclude_subjects)
+    return [_format_email_item(item) for item in items]
 
 
 # ---- collect cnmas.top mail (Tencent Exmail via IMAP) ---------------------
@@ -1025,21 +1162,31 @@ def _parse_imap_message(raw, direction, window, exclude_senders=None, exclude_su
         body = body[:EMAIL_MAX_CHARS] + "…"
     body = _append_deepseek_shares(body, _deepseek_share_urls(_message_link_source(msg)))
     date = received.astimezone(BEIJING).strftime("%Y-%m-%d %H:%M")
+    header_values = []
+    for header in ("To", "Cc"):
+        header_values.extend(msg.get_all(header, []))
+    recipients = [addr for _name, addr in getaddresses(header_values) if addr]
     if direction == "发件":
-        recipients = str(msg.get("To") or "").strip()
-        cc = str(msg.get("Cc") or "").strip()
-        people = "收件人：" + "、".join(x for x in (recipients, cc) if x) if (recipients or cc) else "收件人：(无)"
+        people = "收件人：" + "、".join(recipients or ["(无)"])
     else:
         people = "发件人：" + (sender or "(未知)")
-    lines = ["### [邮件·cnmas·%s] %s %s" % (direction, date, subject), people]
-    if body:
-        lines.append(body)
     add_stat("imap_included")
-    return (received, "\n".join(lines))
+    return {
+        "when": received,
+        "direction": direction,
+        "source": "cnmas",
+        "sender": sender_addr,
+        "recipients": recipients,
+        "subject": subject,
+        "message_id": _norm_message_id(msg.get("Message-ID")),
+        "date_bj": date,
+        "people": people,
+        "body": body,
+    }
 
 
-def collect_imap_email(window, exclude_senders=None, exclude_subjects=None):
-    """Collect inbox + sent mail from the configured cnmas.top Exmail mailbox."""
+def _collect_imap_items(window, exclude_senders=None, exclude_subjects=None):
+    """Return structured inbox/sent items from the configured cnmas.top mailbox."""
     exclude_senders = EMAIL_EXCLUDED_SENDERS if exclude_senders is None else exclude_senders
     exclude_subjects = EMAIL_EXCLUDED_SUBJECT_KEYWORDS if exclude_subjects is None else exclude_subjects
     user, password = _imap_credentials()
@@ -1059,7 +1206,7 @@ def collect_imap_email(window, exclude_senders=None, exclude_subjects=None):
         print("WARN: cnmas IMAP login failed (%s): %s" % (host, exc))
         add_stat("imap_skipped")
         return []
-    parts = []
+    items = []
     since = window["start_utc"].strftime("%d-%b-%Y")
     try:
         sent_folder = _imap_sent_folder(client)
@@ -1083,7 +1230,7 @@ def collect_imap_email(window, exclude_senders=None, exclude_subjects=None):
                     add_stat("imap_inbox" if direction == "收件" else "imap_sent")
                     parsed = _parse_imap_message(raw, direction, window, exclude_senders, exclude_subjects)
                     if parsed:
-                        parts.append(parsed)
+                        items.append(parsed)
             except Exception as exc:
                 print("WARN: cnmas IMAP folder %s failed: %s" % (folder, exc))
     finally:
@@ -1091,15 +1238,29 @@ def collect_imap_email(window, exclude_senders=None, exclude_subjects=None):
             client.logout()
         except Exception:
             pass
-    parts.sort(key=lambda item: item[0])
-    return [item[1] for item in parts]
+    items.sort(key=lambda item: item["when"])
+    return items
+
+
+def collect_imap_email(window, exclude_senders=None, exclude_subjects=None):
+    """Collect inbox + sent mail from the configured cnmas.top Exmail mailbox."""
+    items = _collect_imap_items(window, exclude_senders, exclude_subjects)
+    return [_format_email_item(item) for item in items]
 
 
 def collect_email(token, window, exclude_senders=None, exclude_subjects=None):
-    """Collect personal Outlook (Graph) and cnmas.top (IMAP) inbox + sent mail."""
-    parts = collect_graph_email(token, window, exclude_senders, exclude_subjects)
-    parts += collect_imap_email(window, exclude_senders, exclude_subjects)
-    return parts
+    """Collect both mailboxes, fold self-addressed duplicates, then format."""
+    SELF_MAIL_MERGED.clear()
+    try:
+        load_own_addresses(token)
+    except Exception as exc:
+        print("WARN: cannot resolve own addresses: %s" % exc)
+    items = _collect_graph_items(token, window, exclude_senders, exclude_subjects)
+    items += _collect_imap_items(window, exclude_senders, exclude_subjects)
+    kept, removed = _dedupe_self_mail(items)
+    add_stat("email_self_deduped", removed)
+    kept.sort(key=lambda item: item["when"])
+    return [_format_email_item(item, bool(item.get("self_mail_merged"))) for item in kept]
 
 
 # ---- collect podcasts -----------------------------------------------------
@@ -1231,12 +1392,22 @@ def build_run_report():
         imap_note += "; skipped"
     row("Email (cnmas)", stat("imap_inbox") + stat("imap_sent"),
         stat("imap_included"), imap_note)
+    row("Self-mail merged", "-", stat("email_self_deduped"), "kept sent copy")
     row("Podcasts", stat("podcast_total"), stat("podcast_matched"))
     row("DeepSeek shares", stat("shares_detected"), stat("shares_fetched"),
         "failed %d, limit-hit %d" % (stat("shares_failed"), stat("shares_limit")))
 
     lines.append("")
     lines.append("- **Excluded emails:** %d" % len(EXCLUDED_EMAILS))
+    if SELF_MAIL_MERGED:
+        lines.append("- **自发自收邮件（已合并，保留发件）：** %d 封" % len(SELF_MAIL_MERGED))
+        lines.append("")
+        lines.append("<details><summary>自发自收邮件标题</summary>")
+        for item in SELF_MAIL_MERGED[:100]:
+            lines.append("- %s · %s（保留发件）" % (
+                item.get("when_bj") or "?", item.get("subject") or "(无主题)"))
+        lines.append("</details>")
+        lines.append("")
     if stat("corpus_chars"):
         lines.append("- **Corpus:** %d chars" % stat("corpus_chars"))
     if RUN_STATS.get("output"):
@@ -1329,6 +1500,7 @@ def load_summary_model(token, blog_base):
 # ---- main -----------------------------------------------------------------
 def run_summary():
     EXCLUDED_EMAILS.clear()
+    SELF_MAIL_MERGED.clear()
     client_id = os.environ.get("ONEDRIVE_CLIENT_ID", "").strip()
     enc_key = os.environ.get("TOKEN_ENC_KEY", "").strip()
     if not client_id or not enc_key:
@@ -1384,6 +1556,8 @@ def run_summary():
              stat("imap_excl_sender") + stat("imap_excl_subject"),
              stat("imap_excl_sender"), stat("imap_excl_subject"),
              " [skipped]" if stat("imap_skipped") else ""))
+    if stat("email_self_deduped"):
+        print("Self-mail merged: %d (kept the sent copy)." % stat("email_self_deduped"))
     print("DeepSeek shares: detected %d, fetched %d, failed %d, limit-hit %d."
           % (stat("shares_detected"), stat("shares_fetched"),
              stat("shares_failed"), stat("shares_limit")))

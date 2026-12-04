@@ -15,6 +15,8 @@ class CollectorTests(unittest.TestCase):
         summarize._SHARE_CACHE.clear()
         summarize._SHARE_FETCH_COUNT["n"] = 0
         summarize.EXCLUDED_EMAILS.clear()
+        summarize.SELF_MAIL_MERGED.clear()
+        summarize.OWN_ADDRESSES.clear()
         summarize.reset_run_stats()
 
     def test_forum_includes_new_topic_and_new_reply_only(self):
@@ -322,6 +324,137 @@ class CollectorTests(unittest.TestCase):
         self.assertNotIn("筹码排行", text)
         self.assertNotIn("12306购票提醒", text)
         self.assertNotIn("窗口前来信", text)
+
+    def _gmail(self, subject, when, sender, to, mid=""):
+        return {
+            "receivedDateTime": when, "subject": subject,
+            "from": {"emailAddress": {"address": sender}},
+            "toRecipients": [{"emailAddress": {"address": t}} for t in to],
+            "ccRecipients": [], "bodyPreview": "预览",
+            "body": {"content": "<p>正文</p>"},
+            "internetMessageId": mid,
+        }
+
+    def _raw_mail(self, subject, date, frm, to, mid="", body="<p>正文</p>"):
+        mid_line = ("Message-ID: %s\r\n" % mid) if mid else ""
+        return (
+            "From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\n%s"
+            "MIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n%s"
+            % (frm, to, subject, date, mid_line, body)
+        ).encode("utf-8")
+
+    def _collect_email_with(self, graph_inbox=None, graph_sent=None,
+                            imap_inbox=None, imap_sent=None, own=None):
+        class Resp:
+            def __init__(self, data):
+                self._data = data
+                self.ok = True
+                self.status_code = 200
+                self.text = ""
+
+            def json(self):
+                return self._data
+
+        def fake_get(url, **_kwargs):
+            if "/me?" in url:
+                return Resp(own or {})
+            if "mailFolders/inbox" in url:
+                return Resp({"value": graph_inbox or []})
+            if "mailFolders/sentitems" in url:
+                return Resp({"value": graph_sent or []})
+            return Resp({"value": []})
+
+        class FakeIMAP:
+            def __init__(self, *_args, **_kwargs):
+                self.box = None
+
+            def login(self, *_args):
+                return ("OK", [b""])
+
+            def list(self):
+                return ("OK", [b'(\\HasNoChildren \\Sent) "/" "Sent Messages"',
+                               b'(\\HasNoChildren) "/" "INBOX"'])
+
+            def select(self, box, readonly=False):
+                self.box = box
+                return ("OK", [b"1"])
+
+            def search(self, *_args):
+                return ("OK", [b"1"]) if self.box == "INBOX" else ("OK", [b"6"])
+
+            def fetch(self, mid, _spec):
+                source = (imap_inbox or {}) if self.box == "INBOX" else (imap_sent or {})
+                return ("OK", [(b"1 (RFC822", source.get(mid, b"")), b")"])
+
+            def logout(self):
+                return ("BYE", [b""])
+
+        env = {
+            "STOCK_MAIL_FROM": "me@cnmas.top",
+            "STOCK_MAIL_SMTP_PASSWORD": "secret",
+            "CNMAS_IMAP_USER": "me@cnmas.top",
+            "CNMAS_IMAP_PASSWORD": "secret",
+        }
+        with patch.dict("os.environ", env), \
+             patch.object(summarize.imaplib, "IMAP4_SSL", FakeIMAP), \
+             patch.object(summarize.requests, "get", side_effect=fake_get):
+            return summarize.collect_email("token", self.window)
+
+    def test_self_mail_outlook_to_cnmas_keeps_sent_copy(self):
+        graph_sent = [self._gmail("自发自收A", "2026-08-19T03:00:00Z",
+                                  "me@example.com", ["me@cnmas.top"], "<m1@x>")]
+        imap_inbox = {b"1": self._raw_mail(
+            "自发自收A", "Wed, 19 Aug 2026 03:00:00 +0000",
+            "me@example.com", "me@cnmas.top", "<m1@x>")}
+        parts = self._collect_email_with(
+            graph_sent=graph_sent, imap_inbox=imap_inbox,
+            own={"mail": "me@example.com"})
+        text = "\n".join(parts)
+        self.assertEqual(len(parts), 1)
+        self.assertIn("[邮件·发件·自发自收]", text)
+        self.assertIn("自发自收A", text)
+        self.assertEqual(len(summarize.SELF_MAIL_MERGED), 1)
+        self.assertEqual(summarize.SELF_MAIL_MERGED[0]["subject"], "自发自收A")
+        report = summarize.build_run_report()
+        self.assertIn("自发自收邮件", report)
+        self.assertIn("自发自收A", report)
+
+    def test_self_mail_cnmas_to_outlook_keeps_cnmas_sent_copy(self):
+        graph_inbox = [self._gmail("自发自收B", "2026-08-19T04:00:00Z",
+                                   "me@cnmas.top", ["me@example.com"], "<m2@x>")]
+        imap_sent = {b"6": self._raw_mail(
+            "自发自收B", "Wed, 19 Aug 2026 04:00:00 +0000",
+            "me@cnmas.top", "me@example.com", "<m2@x>")}
+        parts = self._collect_email_with(
+            graph_inbox=graph_inbox, imap_sent=imap_sent,
+            own={"mail": "me@example.com"})
+        text = "\n".join(parts)
+        self.assertEqual(len(parts), 1)
+        self.assertIn("[邮件·cnmas·发件·自发自收]", text)
+
+    def test_external_duplicate_is_not_folded(self):
+        graph_inbox = [self._gmail("外部来信", "2026-08-19T05:00:00Z",
+                                   "friend@example.com", ["me@example.com"], "<m3@x>")]
+        imap_inbox = {b"1": self._raw_mail(
+            "外部来信", "Wed, 19 Aug 2026 05:00:00 +0000",
+            "friend@example.com", "me@example.com", "<m3@x>")}
+        parts = self._collect_email_with(
+            graph_inbox=graph_inbox, imap_inbox=imap_inbox,
+            own={"mail": "me@example.com"})
+        self.assertEqual(len(parts), 2)
+        self.assertEqual(summarize.SELF_MAIL_MERGED, [])
+
+    def test_self_mail_without_message_id_uses_subject_and_minute(self):
+        graph_sent = [self._gmail("无ID自发", "2026-08-19T06:00:00Z",
+                                  "me@example.com", ["me@cnmas.top"], "")]
+        imap_inbox = {b"1": self._raw_mail(
+            "无ID自发", "Wed, 19 Aug 2026 06:00:00 +0000",
+            "me@example.com", "me@cnmas.top", "")}
+        parts = self._collect_email_with(
+            graph_sent=graph_sent, imap_inbox=imap_inbox,
+            own={"mail": "me@example.com"})
+        self.assertEqual(len(parts), 1)
+        self.assertIn("自发自收", parts[0])
 
 
     def test_get_text_strips_utf8_bom(self):

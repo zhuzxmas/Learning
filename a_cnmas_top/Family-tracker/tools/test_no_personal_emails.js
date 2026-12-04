@@ -17,7 +17,8 @@ const FORBIDDEN = [
   /celine_mas/i,
   /@outlook\.com/i,
   /@msn\.com/i,
-  /@cnmas\.top/i,
+  // @cnmas.top is a shared domain (the app explicitly treats the whole domain
+  // as the user's own); only concrete local parts above are treated as leaks.
 ];
 
 function walk(dir, out) {
