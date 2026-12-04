@@ -1,9 +1,9 @@
 name: Life Reminder Daily
 
-# Beijing 04:00 == UTC 20:00 the previous day.
+# Beijing 02:00 == UTC 18:00 the previous day.
 on:
   schedule:
-    - cron: "0 20 * * *"
+    - cron: "0 18 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
