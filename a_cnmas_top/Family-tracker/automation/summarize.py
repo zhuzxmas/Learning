@@ -744,7 +744,7 @@ def _format_email_item(item, self_mail=False):
 
 
 def _dedupe_self_mail(items):
-    """Fold self-addressed copies (Outlook <-> @cnmas.top), keeping the sent one."""
+    """Fold self-addressed copies (Outlook <-> cnmas.top), keeping the sent one."""
     groups = {}
     order = []
     for item in items:

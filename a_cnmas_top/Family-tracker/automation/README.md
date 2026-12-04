@@ -73,7 +73,7 @@ python bootstrap.py <你的 client_id>
 
    > cnmas.top 是腾讯企业邮箱（`imap.exmail.qq.com:993`），不走 Microsoft Graph；
    > 该企业邮箱的别名共用同一个邮箱，登录一次即可读取别名邮件。
-   > Outlook 与 `@cnmas.top` 之间的自发自收邮件会按 `Message-ID` 折叠：
+   > Outlook 与 cnmas.top 域之间的自发自收邮件会按 `Message-ID` 折叠：
    > 只保留「发件」副本，并在运行报告里列出被合并邮件的标题。
    > 需在腾讯企业邮箱设置中开启 IMAP/客户端服务。可用 `CNMAS_IMAP_HOST` /
    > `CNMAS_IMAP_PORT` / `CNMAS_IMAP_USER` / `CNMAS_IMAP_PASSWORD` 覆盖默认值。

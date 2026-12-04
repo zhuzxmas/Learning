@@ -390,22 +390,23 @@ class CollectorTests(unittest.TestCase):
                 return ("BYE", [b""])
 
         env = {
-            "STOCK_MAIL_FROM": "me@cnmas.top",
+            "STOCK_MAIL_FROM": "me@cnmas.test",
             "STOCK_MAIL_SMTP_PASSWORD": "secret",
-            "CNMAS_IMAP_USER": "me@cnmas.top",
+            "CNMAS_IMAP_USER": "me@cnmas.test",
             "CNMAS_IMAP_PASSWORD": "secret",
         }
         with patch.dict("os.environ", env), \
+             patch.object(summarize, "CNMAS_DOMAIN", "cnmas.test"), \
              patch.object(summarize.imaplib, "IMAP4_SSL", FakeIMAP), \
              patch.object(summarize.requests, "get", side_effect=fake_get):
             return summarize.collect_email("token", self.window)
 
     def test_self_mail_outlook_to_cnmas_keeps_sent_copy(self):
         graph_sent = [self._gmail("自发自收A", "2026-08-19T03:00:00Z",
-                                  "me@example.com", ["me@cnmas.top"], "<m1@x>")]
+                                  "me@example.com", ["me@cnmas.test"], "<m1@x>")]
         imap_inbox = {b"1": self._raw_mail(
             "自发自收A", "Wed, 19 Aug 2026 03:00:00 +0000",
-            "me@example.com", "me@cnmas.top", "<m1@x>")}
+            "me@example.com", "me@cnmas.test", "<m1@x>")}
         parts = self._collect_email_with(
             graph_sent=graph_sent, imap_inbox=imap_inbox,
             own={"mail": "me@example.com"})
@@ -421,10 +422,10 @@ class CollectorTests(unittest.TestCase):
 
     def test_self_mail_cnmas_to_outlook_keeps_cnmas_sent_copy(self):
         graph_inbox = [self._gmail("自发自收B", "2026-08-19T04:00:00Z",
-                                   "me@cnmas.top", ["me@example.com"], "<m2@x>")]
+                                   "me@cnmas.test", ["me@example.com"], "<m2@x>")]
         imap_sent = {b"6": self._raw_mail(
             "自发自收B", "Wed, 19 Aug 2026 04:00:00 +0000",
-            "me@cnmas.top", "me@example.com", "<m2@x>")}
+            "me@cnmas.test", "me@example.com", "<m2@x>")}
         parts = self._collect_email_with(
             graph_inbox=graph_inbox, imap_sent=imap_sent,
             own={"mail": "me@example.com"})
@@ -446,10 +447,10 @@ class CollectorTests(unittest.TestCase):
 
     def test_self_mail_without_message_id_uses_subject_and_minute(self):
         graph_sent = [self._gmail("无ID自发", "2026-08-19T06:00:00Z",
-                                  "me@example.com", ["me@cnmas.top"], "")]
+                                  "me@example.com", ["me@cnmas.test"], "")]
         imap_inbox = {b"1": self._raw_mail(
             "无ID自发", "Wed, 19 Aug 2026 06:00:00 +0000",
-            "me@example.com", "me@cnmas.top", "")}
+            "me@example.com", "me@cnmas.test", "")}
         parts = self._collect_email_with(
             graph_sent=graph_sent, imap_inbox=imap_inbox,
             own={"mail": "me@example.com"})

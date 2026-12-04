@@ -18,7 +18,7 @@ assert.match(html, /id="remExpireEnable"/);
 assert.match(html, /id="remEmail" list="remEmailOptions"/);
 assert.match(html, /id="remEmailOptions"/);
 assert.match(html, /id="remEmailSuggest"/);
-assert.doesNotMatch(html, /value="zhuzx@cnmas\.top"/);
+assert.doesNotMatch(html, /id="remEmail"[^>]*\bvalue=/);
 assert.match(app, /remPreferredEmails\[remUserKey\(\)\]/);
 assert.match(app, /function remAddEmailChip/);
 assert.match(app, /accountEmailsLoaded = true/);
