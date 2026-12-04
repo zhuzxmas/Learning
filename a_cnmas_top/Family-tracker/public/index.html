@@ -85,10 +85,10 @@
       }, 800);
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=103" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
-  <noscript><link rel="stylesheet" href="style.css?v=103" /></noscript>
+  <link rel="stylesheet" href="style.css?v=104" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
+  <noscript><link rel="stylesheet" href="style.css?v=104" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
-  <link rel="preload" href="app.js?v=148" as="script" />
+  <link rel="preload" href="app.js?v=149" as="script" />
 </head>
 <body>
   <header class="topbar">
@@ -1765,7 +1765,9 @@
           </div>
           <div class="field field-wide">
             <label for="remEmail">邮件收件人（逗号分隔，可留空）</label>
-            <input type="text" id="remEmail" value="zhuzx@cnmas.top" placeholder="name@example.com, other@example.com" />
+            <input type="text" id="remEmail" list="remEmailOptions" placeholder="name@example.com, other@example.com" />
+            <datalist id="remEmailOptions"></datalist>
+            <label class="rem-check rem-email-remember"><input type="checkbox" id="remEmailRemember" checked />记住为默认收件人（跨设备）</label>
           </div>
           <div class="field rem-wecom-field">
             <label class="rem-check"><input type="checkbox" id="remWecom" checked />发送企业微信</label>
@@ -2325,7 +2327,7 @@
                 <li>AI 对话：仅包含期间新增的消息，并保留对话标题。</li>
                 <li>日历：已经发生的日程、时间、地点和简要说明。</li>
                 <li>Outlook 邮件：期间收件箱与已发送，包含主题、收发件人、时间和正文摘要。</li>
-                <li>企业邮箱 cnmas.top：zhuzx@cnmas.top 及其别名 z@cnmas.top 的收件箱与已发送。</li>
+                <li>企业邮箱 cnmas.top 的收件箱与已发送（含别名邮件）。</li>
                 <li>播客：期间听完的单集，包含节目、单集名、时长、简介和我写的评价；评价同步到博客后，其评论计入博客评论。</li>
                 <li>DeepSeek 分享：邮件中的 chat.deepseek.com 分享链接会自动抓取分享内容并纳入总结。</li>
               </ul>
@@ -2654,6 +2656,6 @@
 <script defer src="solarlunar.min.js"></script>
 <script defer src="reminder-dates.js?v=1"></script>
 <script defer src="page-refresh.js?v=3"></script>
-<script defer src="app.js?v=148" onerror="StartupTiming.scriptsFailed()"></script>
+<script defer src="app.js?v=149" onerror="StartupTiming.scriptsFailed()"></script>
 </body>
 </html>

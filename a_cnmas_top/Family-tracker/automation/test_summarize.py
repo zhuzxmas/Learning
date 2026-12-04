@@ -193,7 +193,7 @@ class CollectorTests(unittest.TestCase):
             mail("窗口前来信", "2026-08-01T01:00:00Z", "old@example.com"),
         ]}
         sent = {"value": [
-            mail("窗口内回信", "2026-08-19T03:00:00Z", "me@outlook.com", to=["friend@example.com"]),
+            mail("窗口内回信", "2026-08-19T03:00:00Z", "me@example.com", to=["friend@example.com"]),
         ]}
 
         class Resp:
@@ -260,19 +260,19 @@ class CollectorTests(unittest.TestCase):
 
         inbox = {
             b"1": raw("窗口内来信", "Wed, 19 Aug 2026 01:00:00 +0000",
-                      "friend@example.com", "z@cnmas.top", "<p>来信正文</p>"),
+                      "friend@example.com", "alias@example.com", "<p>来信正文</p>"),
             b"2": raw("通知来信", "Wed, 19 Aug 2026 02:00:00 +0000",
-                      "PowerAutomateNoReply@microsoft.com", "zhuzx@cnmas.top", "<p>x</p>"),
+                      "PowerAutomateNoReply@microsoft.com", "me@example.com", "<p>x</p>"),
             b"3": raw("窗口前来信", "Sat, 01 Aug 2026 01:00:00 +0000",
-                      "old@example.com", "zhuzx@cnmas.top", "<p>x</p>"),
+                      "old@example.com", "me@example.com", "<p>x</p>"),
             b"5": raw("股票筹码排行周报", "Wed, 19 Aug 2026 04:00:00 +0000",
-                      "robot@example.com", "zhuzx@cnmas.top", "<p>x</p>"),
+                      "robot@example.com", "me@example.com", "<p>x</p>"),
             b"6": raw("12306购票提醒", "Wed, 19 Aug 2026 05:00:00 +0000",
-                      "12306@rails.com.cn", "zhuzx@cnmas.top", "<p>x</p>"),
+                      "12306@rails.com.cn", "me@example.com", "<p>x</p>"),
         }
         sent = {
             b"4": raw("窗口内回信", "Wed, 19 Aug 2026 03:00:00 +0000",
-                      "zhuzx@cnmas.top", "friend@example.com", "<p>回信正文</p>"),
+                      "me@example.com", "friend@example.com", "<p>回信正文</p>"),
         }
 
         class FakeIMAP:
@@ -301,7 +301,7 @@ class CollectorTests(unittest.TestCase):
                 return ("BYE", [b""])
 
         env = {
-            "STOCK_MAIL_FROM": "zhuzx@cnmas.top",
+            "STOCK_MAIL_FROM": "me@example.com",
             "STOCK_MAIL_SMTP_PASSWORD": "secret",
             "CNMAS_IMAP_USER": "",
             "CNMAS_IMAP_PASSWORD": "",
@@ -413,15 +413,15 @@ class CollectorTests(unittest.TestCase):
 
     def test_mask_email_respects_log_email_meta(self):
         with patch.object(summarize, "LOG_EMAIL_META", False):
-            self.assertEqual(summarize._mask_email("zhuzx2006@outlook.com"), "z***@outlook.com")
+            self.assertEqual(summarize._mask_email("user@example.com"), "u***@example.com")
         with patch.object(summarize, "LOG_EMAIL_META", True):
-            self.assertEqual(summarize._mask_email("zhuzx2006@outlook.com"), "zhuzx2006@outlook.com")
+            self.assertEqual(summarize._mask_email("user@example.com"), "user@example.com")
 
     def test_build_run_report_and_step_summary(self):
         summarize.RUN_STATS.update({
             "window": "2026-11-14 06:00 .. 2026-11-28 06:00",
             "model": "deepseek-v4-flash",
-            "mailbox": "z***@outlook.com",
+            "mailbox": "u***@example.com",
             "blog_scanned": 10, "blog_matched": 2,
             "graph_inbox": 8, "graph_sentitems": 2, "graph_included": 6,
             "graph_excl_sender": 4, "graph_excl_subject": 2,

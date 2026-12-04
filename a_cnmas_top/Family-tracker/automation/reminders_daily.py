@@ -36,7 +36,6 @@ SENT_FILE = "reminders-sent.json"
 OTHER_TRACKER_FOLDER_SHARE_URL = (
     "https://1drv.ms/f/c/7f804b34b24d36bb/"
     "IgCbS1q24rUkSajMLkNxkDtLAcWbFicegxxe-3yOfzGATqc"
-    "?email=celine_mas%40outlook.com&e=76QT2n"
 )
 DEFAULT_ADVANCE_DAYS = [7, 1, 0]
 MONTH_NAMES = ["正", "二", "三", "四", "五", "六", "七", "八", "九", "十", "冬", "腊"]

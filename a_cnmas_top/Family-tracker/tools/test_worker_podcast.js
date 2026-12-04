@@ -47,6 +47,7 @@ function env(overrides) {
   return {
     GH_DISPATCH_TOKEN: "github-token",
     PODCAST_INGEST_SECRET: SECRET,
+    ALLOWED_EMAILS: "owner@example.com",
     ...(overrides || {}),
   };
 }
@@ -110,7 +111,7 @@ async function post(body, options) {
   context.fetch = async (url) => {
     requests.push({ url });
     if (String(url).includes("graph.microsoft.com")) {
-      return new Response(JSON.stringify({ mail: "zhuzx2006@outlook.com" }), {
+      return new Response(JSON.stringify({ mail: "owner@example.com" }), {
         status: 200, headers: { "Content-Type": "application/json" },
       });
     }

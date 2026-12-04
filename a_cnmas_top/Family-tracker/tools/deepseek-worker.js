@@ -46,14 +46,6 @@
  *   AND the returned email is on the allow-list, the request is authorized.
  * ===========================================================================*/
 
-// Only these Microsoft accounts may use the chat. Lower-case, exact match.
-const ALLOWED_EMAILS = [
-  "zhuzx2006@outlook.com",
-  "sandycrystal@msn.com",
-  "celinemas@outlook.com",
-  "celine_mas@outlook.com",
-];
-
 // The static site's origin (used for CORS). Add more origins if needed.
 const ALLOWED_ORIGINS = [
   "https://a.cnmas.top",
@@ -91,7 +83,6 @@ const GH_SCHEDULE_DISPATCH_EVENT = "finance-batch-scheduled-event";
 const GH_DETAIL_MAIL_EVENT = "stock-detail-mail-event";
 const GH_WALLPAPER_DISPATCH_EVENT = "ms-power-automate-event";
 const GH_PODCAST_EVENT = "podcast-completed-event";
-const STOCK_ADMIN_EMAIL = "zhuzx2006@outlook.com";
 
 const PODCAST_PATH = "/podcast";
 const DEEPSEEK_CHAT_PATH = "/deepseek-chat";
@@ -650,7 +641,7 @@ async function authorizePodcast(request, env) {
   }
   const auth = request.headers.get("Authorization") || "";
   const token = auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : "";
-  const email = await authorize(token);
+  const email = await authorize(token, env);
   if (!email) {
     return { ok: false, status: 403, message: "未授权：此账号无权记录 Podcast。" };
   }
@@ -659,8 +650,9 @@ async function authorizePodcast(request, env) {
 
 // Validate the caller by using their token against Microsoft Graph.
 // Returns the lower-cased email if allowed, otherwise null.
-async function authorize(token) {
+async function authorize(token, env) {
   if (!token) return null;
+  const allowedEmails = csvList(env && env.ALLOWED_EMAILS).map((e) => e.toLowerCase());
   let res;
   try {
     res = await fetch(GRAPH_ME, { headers: { Authorization: "Bearer " + token } });
@@ -675,7 +667,7 @@ async function authorize(token) {
   if (me.userPrincipalName) candidates.push(me.userPrincipalName);
   if (Array.isArray(me.otherMails)) candidates.push(...me.otherMails);
   const lc = candidates.map((e) => String(e).toLowerCase());
-  return lc.find((e) => ALLOWED_EMAILS.includes(e)) || null;
+  return lc.find((e) => allowedEmails.includes(e)) || null;
 }
 
 // Resolve which upstream (URL + API key) to use and rewrite the request body
@@ -870,7 +862,7 @@ export default {
     // Extract the bearer token and authorize the caller.
     const auth = request.headers.get("Authorization") || "";
     const token = auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : "";
-    const email = await authorize(token);
+    const email = await authorize(token, env);
     if (!email) {
       workerLog("warn", "authorization", { status: "denied", route: new URL(request.url).pathname });
       return jsonError(403, "未授权：此账号无权使用 AI 对话。", origin);
@@ -963,7 +955,8 @@ export default {
     }
 
     if (new URL(request.url).pathname === "/send-stock-detail-email") {
-      if (email !== STOCK_ADMIN_EMAIL) {
+      const stockAdminEmail = String(env.STOCK_ADMIN_EMAIL || "").trim().toLowerCase();
+      if (!stockAdminEmail || email !== stockAdminEmail) {
         workerLog("warn", "authorization", { status: "denied", route: "/send-stock-detail-email" });
         return jsonError(403, "仅管理员可发送股票详情邮件。", origin);
       }

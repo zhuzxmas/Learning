@@ -50,8 +50,8 @@ SCOPES = "offline_access Files.ReadWrite.All User.Read Calendars.Read Mail.Read"
 
 # The two OneDrive shared folders (same links the SPA uses).
 BLOG_FOLDER_SHARE_URL = "https://1drv.ms/f/c/7f804b34b24d36bb/IgD_C9X6ML7pSIzB8ZAu2f_4AcwVLgqme1RgJDphTWTghrM"
-CHAT_FOLDER_SHARE_URL = "https://1drv.ms/f/c/7f804b34b24d36bb/IgB5autcGzJOSKCznhJ1X0n3AVgMO_Xx2FjWRhpgk4vP1ag?email=celine_mas%40outlook.com&e=Lsf6a0"
-OTHER_TRACKER_FOLDER_SHARE_URL = "https://1drv.ms/f/c/7f804b34b24d36bb/IgCbS1q24rUkSajMLkNxkDtLAcWbFicegxxe-3yOfzGATqc?email=celine_mas%40outlook.com&e=76QT2n"
+CHAT_FOLDER_SHARE_URL = "https://1drv.ms/f/c/7f804b34b24d36bb/IgB5autcGzJOSKCznhJ1X0n3AVgMO_Xx2FjWRhpgk4vP1ag"
+OTHER_TRACKER_FOLDER_SHARE_URL = "https://1drv.ms/f/c/7f804b34b24d36bb/IgCbS1q24rUkSajMLkNxkDtLAcWbFicegxxe-3yOfzGATqc"
 
 # Podcast folder: set PODCAST_FOLDER_SHARE_URL to a share link, otherwise the
 # summarizer falls back to the personal OneDrive path used by podcast_completed.py.
@@ -1039,7 +1039,7 @@ def _parse_imap_message(raw, direction, window, exclude_senders=None, exclude_su
 
 
 def collect_imap_email(window, exclude_senders=None, exclude_subjects=None):
-    """Collect inbox + sent mail from the zhuzx@cnmas.top Exmail mailbox."""
+    """Collect inbox + sent mail from the configured cnmas.top Exmail mailbox."""
     exclude_senders = EMAIL_EXCLUDED_SENDERS if exclude_senders is None else exclude_senders
     exclude_subjects = EMAIL_EXCLUDED_SUBJECT_KEYWORDS if exclude_subjects is None else exclude_subjects
     user, password = _imap_credentials()

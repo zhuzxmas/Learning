@@ -92,6 +92,7 @@ html.wecom-pull-refresh, html.wecom-pull-refresh body { overscroll-behavior-y: n
 /* --- reminders mode --- */
 .rem-check { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; white-space: nowrap; }
 .rem-wecom-field .rem-check, .rem-expire-field .rem-check { gap: 2px; }
+.rem-email-remember { margin-top: 6px; color: var(--gray); }
 #remForm .rem-check input[type="checkbox"] {
   width: auto;
   min-width: 0;

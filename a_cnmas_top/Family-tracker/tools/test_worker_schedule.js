@@ -91,7 +91,7 @@ async function runWeekend(isoTime) {
   context.fetch = async (url, options) => {
     requests.push({ url, options });
     if (String(url).includes("graph.microsoft.com")) {
-      return new Response(JSON.stringify({ mail: "zhuzx2006@outlook.com" }), {
+      return new Response(JSON.stringify({ mail: "owner@example.com" }), {
         status: 200, headers: { "Content-Type": "application/json" },
       });
     }
@@ -101,7 +101,7 @@ async function runWeekend(isoTime) {
     method: "POST",
     headers: { Authorization: "Bearer graph-token", "Content-Type": "application/json" },
     body: JSON.stringify({ stock: "H02249", force_reports: true, force_dividends: false }),
-  }), { GH_DISPATCH_TOKEN: "github-token" }, { waitUntil() {} });
+  }), { GH_DISPATCH_TOKEN: "github-token", ALLOWED_EMAILS: "owner@example.com,other@example.com", STOCK_ADMIN_EMAIL: "owner@example.com" }, { waitUntil() {} });
   assert.equal(stockResponse.status, 200);
   const stockLog = logs.find((entry) => entry.value.event === "github_dispatch").value;
   assert.equal(stockLog.status, "accepted");
@@ -121,7 +121,7 @@ async function runWeekend(isoTime) {
       method: "POST",
       headers: { Authorization: "Bearer graph-token", "Content-Type": "application/json" },
       body: JSON.stringify({ stock: "H01211", recipient: "attacker@example.com" }),
-    }), { GH_DISPATCH_TOKEN: "github-token" }, { waitUntil() {} });
+    }), { GH_DISPATCH_TOKEN: "github-token", ALLOWED_EMAILS: "owner@example.com,other@example.com", STOCK_ADMIN_EMAIL: "owner@example.com" }, { waitUntil() {} });
   assert.equal(detailResponse.status, 200);
   const detailDispatch = requests.find((request) => String(request.url).includes("api.github.com"));
   const detailBody = JSON.parse(detailDispatch.options.body);
@@ -138,7 +138,7 @@ async function runWeekend(isoTime) {
   context.fetch = async (url, options) => {
     requests.push({ url, options });
     if (String(url).includes("graph.microsoft.com")) {
-      return new Response(JSON.stringify({ mail: "celinemas@outlook.com" }), {
+      return new Response(JSON.stringify({ mail: "other@example.com" }), {
         status: 200, headers: { "Content-Type": "application/json" },
       });
     }
@@ -149,7 +149,7 @@ async function runWeekend(isoTime) {
       method: "POST",
       headers: { Authorization: "Bearer graph-token", "Content-Type": "application/json" },
       body: JSON.stringify({ stock: "600104.SH" }),
-    }), { GH_DISPATCH_TOKEN: "github-token" }, { waitUntil() {} });
+    }), { GH_DISPATCH_TOKEN: "github-token", ALLOWED_EMAILS: "owner@example.com,other@example.com", STOCK_ADMIN_EMAIL: "owner@example.com" }, { waitUntil() {} });
   assert.equal(denied.status, 403);
   assert.equal(requests.some((request) => String(request.url).includes("api.github.com")), false);
 
@@ -157,7 +157,7 @@ async function runWeekend(isoTime) {
   context.fetch = async (url, options) => {
     requests.push({ url, options });
     if (String(url).includes("graph.microsoft.com")) {
-      return new Response(JSON.stringify({ mail: "zhuzx2006@outlook.com" }), {
+      return new Response(JSON.stringify({ mail: "owner@example.com" }), {
         status: 200, headers: { "Content-Type": "application/json" },
       });
     }
@@ -168,7 +168,7 @@ async function runWeekend(isoTime) {
       method: "POST",
       headers: { Authorization: "Bearer graph-token", "Content-Type": "application/json" },
       body: JSON.stringify({ stock: "../secret" }),
-    }), { GH_DISPATCH_TOKEN: "github-token" }, { waitUntil() {} });
+    }), { GH_DISPATCH_TOKEN: "github-token", ALLOWED_EMAILS: "owner@example.com,other@example.com", STOCK_ADMIN_EMAIL: "owner@example.com" }, { waitUntil() {} });
   assert.equal(invalid.status, 400);
   assert.equal(requests.some((request) => String(request.url).includes("api.github.com")), false);
 
@@ -177,7 +177,7 @@ async function runWeekend(isoTime) {
       method: "POST",
       headers: { Authorization: "Bearer graph-token", "Content-Type": "application/json" },
       body: JSON.stringify({ stock: "H012345" }),
-    }), { GH_DISPATCH_TOKEN: "github-token" }, { waitUntil() {} });
+    }), { GH_DISPATCH_TOKEN: "github-token", ALLOWED_EMAILS: "owner@example.com,other@example.com", STOCK_ADMIN_EMAIL: "owner@example.com" }, { waitUntil() {} });
   assert.equal(invalidLongHk.status, 400);
 
   requests.length = 0;

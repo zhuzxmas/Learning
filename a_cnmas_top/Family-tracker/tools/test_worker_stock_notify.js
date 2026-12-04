@@ -22,7 +22,7 @@ const context = {
     const href = String(url);
     requests.push({ url: href, options });
     if (href.includes("graph.microsoft.com")) {
-      return new Response(JSON.stringify({ mail: "zhuzx2006@outlook.com" }), {
+      return new Response(JSON.stringify({ mail: "owner@example.com" }), {
         status: 200, headers: { "Content-Type": "application/json" },
       });
     }
@@ -38,7 +38,10 @@ vm.createContext(context);
 vm.runInContext(source, context);
 
 function env(extra = {}) {
-  return Object.assign({ QY_WECHAT_API_KEY: "test-key" }, extra);
+  return Object.assign({
+    QY_WECHAT_API_KEY: "test-key",
+    ALLOWED_EMAILS: "owner@example.com",
+  }, extra);
 }
 
 function post(payload, token = "test-token") {

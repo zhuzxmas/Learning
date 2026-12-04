@@ -138,6 +138,8 @@ add encrypted secrets:
 | `WECOM_BOT_AES_KEY` | Same EncodingAESKey as WeCom; exactly 43 characters (use WeCom's “随机获取”) |
 | `WECOM_ALLOWED_USERIDS` | Optional comma-separated WeCom userids allowed to run commands |
 | `WECOM_ALLOWED_CHATIDS` | Optional comma-separated group chatids allowed to run commands |
+| `ALLOWED_EMAILS` | Required comma-separated Microsoft account addresses allowed to use AI chat / Podcast ingest (no longer hardcoded) |
+| `STOCK_ADMIN_EMAIL` | Required address allowed to call `/send-stock-detail-email` (no longer hardcoded) |
 
 At least one of `WECOM_ALLOWED_USERIDS` or `WECOM_ALLOWED_CHATIDS` must be set.
 Setting only `WECOM_ALLOWED_CHATIDS` allows any member of those groups. Setting

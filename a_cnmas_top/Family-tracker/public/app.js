@@ -10,12 +10,12 @@ const CLIENT_ID = "d85a5f93-4dd1-4bec-84ac-f3a9e2953e43";
 
 // SHARED-FOLDER MODE (append-oriented storage):
 // Paste the OneDrive "edit" share link of the FOLDER /Apps/SpendingTracker here
-// so BOTH accounts (owner + celinemas) read/write the same family data. The data
+// so BOTH accounts (owner + family member) read/write the same family data. The data
 // is split across two files inside that folder:
 //   records-current.json  = the current month (small; written on every add)
 //   records-archive.json  = everything older  (large; rarely written)
 // Leave "" to use the signed-in user's own OneDrive (owner mode, for seeding).
-const FOLDER_SHARE_URL = "https://1drv.ms/f/c/7f804b34b24d36bb/IgCGdH0TNLOIQInfHmoTAnSYAanpUnbuXtyJrp43lNZa8Dw?email=celine_mas%40outlook.com&e=wKoVZ8";
+const FOLDER_SHARE_URL = "https://1drv.ms/f/c/7f804b34b24d36bb/IgCGdH0TNLOIQInfHmoTAnSYAanpUnbuXtyJrp43lNZa8Dw";
 
 // Owner-mode fallback folder path (used only when FOLDER_SHARE_URL is empty):
 const FOLDER_PATH = "/Apps/SpendingTracker";
@@ -87,7 +87,7 @@ const GRAPH = "https://graph.microsoft.com/v1.0";
 
 /* --------------------------- INCOME CONFIG ------------------------------- */
 // Separate OneDrive folder for the income tracker (both accounts have access).
-const INCOME_FOLDER_SHARE_URL = "https://1drv.ms/f/c/7f804b34b24d36bb/IgDkv42DfbuDTJfM1C3hWX1FAXlv1jCiXLSpnrL-BqpZhQU?email=celine_mas%40outlook.com&e=F7TDX1";
+const INCOME_FOLDER_SHARE_URL = "https://1drv.ms/f/c/7f804b34b24d36bb/IgDkv42DfbuDTJfM1C3hWX1FAXlv1jCiXLSpnrL-BqpZhQU";
 const INCOME_RECORDS_FILE = "income-records.json";
 const INCOME_META_FILE = "income-meta.json"; // {cats:{custom,hidden}, payees:{custom,hidden}}
 
@@ -115,13 +115,13 @@ const STOCK_CSV_FILE = "stock-records.csv"; // human-readable mirror of stock-re
 /* --------------------------- MEDICAL CONFIG ------------------------------ */
 // Medical records live in their own dedicated shared folder (both accounts
 // must have access). File sits at the folder root.
-const MEDICAL_FOLDER_SHARE_URL = "https://1drv.ms/f/c/7f804b34b24d36bb/IgBiVoPS0SYBSbfbXr-vtMdnAUqsXIOMJFgfPigTUBFY4Ok?email=celine_mas%40outlook.com&e=KniYbc";
+const MEDICAL_FOLDER_SHARE_URL = "https://1drv.ms/f/c/7f804b34b24d36bb/IgBiVoPS0SYBSbfbXr-vtMdnAUqsXIOMJFgfPigTUBFY4Ok";
 const MEDICAL_RECORDS_FILE = "medical-records.json";
 
 /* --------------------------- EXTRA MODULES CONFIG ------------------------ */
 // A single shared folder holds the data files for all the extra modules
 // (Celine 收入, 借还款, 理财, 储值卡, 车辆保养, 健康). One JSON per module.
-const EXTRA_FOLDER_SHARE_URL = "https://1drv.ms/f/c/7f804b34b24d36bb/IgCbS1q24rUkSajMLkNxkDtLAcWbFicegxxe-3yOfzGATqc?email=celine_mas%40outlook.com&e=76QT2n";
+const EXTRA_FOLDER_SHARE_URL = "https://1drv.ms/f/c/7f804b34b24d36bb/IgCbS1q24rUkSajMLkNxkDtLAcWbFicegxxe-3yOfzGATqc";
 const CELINE_INCOME_FILE = "celine-income.json";
 const BORROW_REPAY_FILE = "borrow-repay.json";
 const INVEST_FILE = "invest.json";
@@ -130,6 +130,7 @@ const VEHICLE_FILE = "vehicle-maintenance.json";
 const HEALTH_WEIGHT_FILE = "health-weight.json";
 const HEALTH_BP_FILE = "health-bp.json";
 const REMINDERS_FILE = "reminders.json";
+const REMINDER_SETTINGS_FILE = "reminder-settings.json";
 
 const MORE_GROUPS = [
   {
@@ -200,7 +201,7 @@ const CHAT_API_URL = "https://api.cnmas.top";
 // Structure inside it:  chat-index.json  +  chats/<id>.json
 // PASTE the 1drv.ms share link of that folder here (create a folder named e.g.
 // "Chats" in OneDrive, share it, and drop the link below):
-const CHAT_FOLDER_SHARE_URL = "https://1drv.ms/f/c/7f804b34b24d36bb/IgB5autcGzJOSKCznhJ1X0n3AVgMO_Xx2FjWRhpgk4vP1ag?email=celine_mas%40outlook.com&e=Lsf6a0";
+const CHAT_FOLDER_SHARE_URL = "https://1drv.ms/f/c/7f804b34b24d36bb/IgB5autcGzJOSKCznhJ1X0n3AVgMO_Xx2FjWRhpgk4vP1ag";
 const CHAT_INDEX_FILE = "chat-index.json";
 // User-defined custom model names are synced across devices in this file
 // (stored in the same Chats folder). Shape: { "custom": ["Qwen-xxx", ...] }.
@@ -744,6 +745,8 @@ const els = {
   remExpireDate: $("remExpireDate"),
   remExpireEnable: $("remExpireEnable"),
   remEmail: $("remEmail"),
+  remEmailRemember: $("remEmailRemember"),
+  remEmailOptions: $("remEmailOptions"),
   remWecom: $("remWecom"),
   remNote: $("remNote"),
   remDone: $("remDone"),
@@ -1233,6 +1236,7 @@ function logout() {
 }
 
 async function onSignedIn() {
+  await resolveUserRole();
   els.userName.textContent = account.name || account.username || "";
   hide(els.startupView);
   hide(els.loginView);
@@ -2295,13 +2299,51 @@ function userEmail() {
   return e.toLowerCase();
 }
 
+// Role resolution without storing plaintext addresses. Each value is the
+// SHA-256 (hex) of a lower-cased account address. Keep this list in sync when
+// account aliases change.
+const ROLE_EMAIL_HASHES = {
+  owner: [
+    "6bd18a1825288a14d4b239a32135d919bb1158cf58460f2daf51fe20a1d1b791",
+    "b11d70d146cb32cdc2d83d053b5befeebce568086a9f354d203e48198f30a40a",
+    "0f0d761cc77fbf0e3806878f76957257bfecd85be9e88cd29ec0c03d6dda46f4",
+  ],
+  celine: [
+    "839440957fc89df2cfb73d9d320da416a60bdc447cff0b06e055f0896062554d",
+    "036b5dd2ec1e598c993df9a7929271875f844296ed18da9b3c434061ceb42800",
+  ],
+};
+let userRole = null;
+
+async function hashEmail(email) {
+  const bytes = new TextEncoder().encode(String(email || "").trim().toLowerCase());
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+async function resolveUserRole() {
+  userRole = null;
+  const email = userEmail();
+  if (!email) return;
+  try {
+    const hash = await hashEmail(email);
+    if (ROLE_EMAIL_HASHES.owner.includes(hash)) userRole = "owner";
+    else if (ROLE_EMAIL_HASHES.celine.includes(hash)) userRole = "celine";
+  } catch (e) {
+    console.warn("resolveUserRole:", e);
+  }
+}
+
 /* Smart default for the 备注 field on NEW records — ported from the Power Apps
  * Default formula. Recomputed whenever the categories change (add mode only). */
 function computeNoteDefault(i, ii, iii) {
   const now = new Date();
   const mins = now.getHours() * 60 + now.getMinutes(); // minutes since midnight
   const t = (h, m) => h * 60 + m;
-  const email = userEmail();
+  const isOwner = userRole === "owner";
+  const isCeline = userRole === "celine";
 
   if (mins >= t(7, 40) && mins <= t(9, 30) &&
       i === "南昌外派" && ii === "餐饮" && iii === "在外面吃")
@@ -2317,11 +2359,9 @@ function computeNoteDefault(i, ii, iii) {
     return "马鞍山绿地3期3307物业费 20 年 月 - 20 年 月";
   if (i === "日常生活" && ii === "居家住房" && iii === "房租")
     return "江宁淳化万科金域东方房租";
-  if (i === "南昌外派" && ii === "行车交通" && iii === "打车租车" &&
-      (email === "zhuzx2006@outlook.com"))
+  if (i === "南昌外派" && ii === "行车交通" && iii === "打车租车" && isOwner)
     return "小朱打车";
-  if (i === "日常生活" && ii === "行车交通" && iii === "打车租车" &&
-      (email === "celinemas@outlook.com" || email === "celine_mas@outlook.com"))
+  if (i === "日常生活" && ii === "行车交通" && iii === "打车租车" && isCeline)
     return "小饶打车上班 下班";
   if (i === "南昌外派" && ii === "外派租房" && iii === "水电气")
     return "江西国际汽车广场B栋房水费 电费 ";
@@ -3695,7 +3735,7 @@ function incSwitchTab(name) {
  // read the batch fundamentals. Leave "" to fall back to the signed-in user's
  // own OneDrive (owner mode). Write actions (edit list / delete / trigger) stay
  // owner-only and are hidden for non-owners regardless of this URL.
- const SBT_FOLDER_SHARE_URL = "https://1drv.ms/f/c/7f804b34b24d36bb/IgDnmqAG8melSIHDcgh7oDNMAfcU0DzrmSjQJ61eX5dFJp8?email=celine_mas%40outlook.com&e=2eMl0h";
+ const SBT_FOLDER_SHARE_URL = "https://1drv.ms/f/c/7f804b34b24d36bb/IgDnmqAG8melSIHDcgh7oDNMAfcU0DzrmSjQJ61eX5dFJp8";
  const SBT_TRIGGER_URL = CHAT_API_URL + "/trigger-stock";  // Worker endpoint -> GitHub dispatch
  const SBT_DETAIL_MAIL_URL = CHAT_API_URL + "/send-stock-detail-email";
  let sbtLoaded = false;         // one-time load guard
@@ -3723,9 +3763,9 @@ function incSwitchTab(name) {
  let sbtOpportunitySaving = false;
  
  // True only for the folder owner — gates all write actions (add/delete/trigger).
- function sbtCanEdit() {
-   return userEmail() === "zhuzx2006@outlook.com";
- }
+  function sbtCanEdit() {
+    return userRole === "owner";
+  }
  
  // Resolve the folder base once. In shared mode we address children with the
  // drive-item form `${base}:/child`; in owner mode with `${base}/child` (base
@@ -7766,6 +7806,84 @@ let remEtag = null;
 let remindersLoaded = false;
 let remShowDone = false;
 let remSearchText = "";
+let remPreferredEmails = {};
+let remSettingsEtag = null;
+let remSettingsLoaded = false;
+let accountEmails = [];
+let accountEmailsLoaded = false;
+
+function remUserKey() {
+  return (account && (account.homeAccountId || account.localAccountId)) || userEmail();
+}
+
+function remFillEmailOptions() {
+  if (!els.remEmailOptions) return;
+  els.remEmailOptions.innerHTML = "";
+  accountEmails.forEach((email) => {
+    const option = document.createElement("option");
+    option.value = email;
+    els.remEmailOptions.appendChild(option);
+  });
+}
+
+async function loadAccountEmails() {
+  if (accountEmailsLoaded) return accountEmails;
+  accountEmailsLoaded = true;
+  try {
+    const token = await getToken();
+    const res = await fetch(
+      `${GRAPH}/me?$select=mail,userPrincipalName,otherMails`,
+      { headers: { Authorization: "Bearer " + token } }
+    );
+    if (res.ok) {
+      const me = await res.json();
+      const all = [me.mail, me.userPrincipalName].concat(me.otherMails || []);
+      accountEmails = Array.from(new Set(
+        all.filter(Boolean).map((value) => String(value).trim().toLowerCase())
+      ));
+    }
+  } catch (e) {
+    console.warn("loadAccountEmails:", e);
+  }
+  remFillEmailOptions();
+  return accountEmails;
+}
+
+async function remLoadSettings(token) {
+  if (remSettingsLoaded) return;
+  const res = await xtReadJson(token, REMINDER_SETTINGS_FILE);
+  const prefs = res.data && res.data.preferredEmails;
+  remPreferredEmails = prefs && typeof prefs === "object" ? prefs : {};
+  remSettingsEtag = res.etag;
+  remSettingsLoaded = true;
+}
+
+async function remSavePreferredEmail(email) {
+  const key = remUserKey();
+  const value = String(email || "").trim();
+  if (!key || !value || remPreferredEmails[key] === value) return;
+  const previous = remPreferredEmails[key];
+  try {
+    const token = await getToken();
+    await remLoadSettings(token);
+    remPreferredEmails[key] = value;
+    remSettingsEtag = await xtWriteJson(
+      token,
+      REMINDER_SETTINGS_FILE,
+      () => ({ preferredEmails: remPreferredEmails }),
+      remSettingsEtag,
+      (fresh) => {
+        const prefs = fresh && fresh.preferredEmails;
+        remPreferredEmails = prefs && typeof prefs === "object" ? prefs : {};
+        remPreferredEmails[key] = value;
+      }
+    );
+  } catch (e) {
+    console.warn("remSavePreferredEmail:", e);
+    if (previous === undefined) delete remPreferredEmails[key];
+    else remPreferredEmails[key] = previous;
+  }
+}
 
 function remCategoryLabel(value) {
   return REM_CATEGORIES[value] || REM_CATEGORIES.other;
@@ -7791,8 +7909,13 @@ async function remLoad() {
   const r = await xtReadJson(token, REMINDERS_FILE);
   reminderRecords = (r.data && Array.isArray(r.data.records)) ? r.data.records : [];
   remEtag = r.etag;
+  await remLoadSettings(token);
   remindersLoaded = true;
+  if (els.remEmail && els.remEditId && !els.remEditId.value && !els.remEmail.value) {
+    els.remEmail.value = remPreferredEmails[remUserKey()] || "";
+  }
   remRender();
+  loadAccountEmails().catch(() => {});
   setStatus("已载入 " + reminderRecords.length + " 条提醒。", "ok", 2000);
 }
 
@@ -7957,7 +8080,8 @@ function remResetForm() {
   els.remRepeat.value = "once";
   els.remRepeatN.value = "1";
   els.remCategory.value = "other";
-  els.remEmail.value = "zhuzx@cnmas.top";
+  els.remEmail.value = remPreferredEmails[remUserKey()] || "";
+  if (els.remEmailRemember) els.remEmailRemember.checked = true;
   els.remWecom.checked = true;
   els.remDone.checked = false;
   els.remExpireEnable.checked = false;
@@ -8058,6 +8182,9 @@ async function remOnSubmit(e) {
   remRender();
   try {
     await remPersist(op);
+    if (els.remEmailRemember && els.remEmailRemember.checked && emailTo.length) {
+      remSavePreferredEmail(emailTo[0]).catch(() => {});
+    }
     remResetForm();
     remSwitchTab("list");
   } catch (err) {

@@ -72,7 +72,7 @@ python bootstrap.py <你的 client_id>
    | `STOCK_MAIL_SMTP_PASSWORD` | 该企业邮箱的客户端专用密码（同时用于 IMAP 收信）|
 
    > cnmas.top 是腾讯企业邮箱（`imap.exmail.qq.com:993`），不走 Microsoft Graph；
-   > `zhuzx@cnmas.top` 与别名 `z@cnmas.top` 共用一个邮箱，登录一次即可读取两者。
+   > 该企业邮箱的别名共用同一个邮箱，登录一次即可读取别名邮件。
    > 需在腾讯企业邮箱设置中开启 IMAP/客户端服务。可用 `CNMAS_IMAP_HOST` /
    > `CNMAS_IMAP_PORT` / `CNMAS_IMAP_USER` / `CNMAS_IMAP_PASSWORD` 覆盖默认值。
 
