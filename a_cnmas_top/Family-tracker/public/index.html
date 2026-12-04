@@ -85,10 +85,10 @@
       }, 800);
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=104" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
-  <noscript><link rel="stylesheet" href="style.css?v=104" /></noscript>
+  <link rel="stylesheet" href="style.css?v=105" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
+  <noscript><link rel="stylesheet" href="style.css?v=105" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
-  <link rel="preload" href="app.js?v=149" as="script" />
+  <link rel="preload" href="app.js?v=150" as="script" />
 </head>
 <body>
   <header class="topbar">
@@ -1767,6 +1767,7 @@
             <label for="remEmail">邮件收件人（逗号分隔，可留空）</label>
             <input type="text" id="remEmail" list="remEmailOptions" placeholder="name@example.com, other@example.com" />
             <datalist id="remEmailOptions"></datalist>
+            <div id="remEmailSuggest" class="rem-email-suggest hidden" aria-label="账号邮箱建议"></div>
             <label class="rem-check rem-email-remember"><input type="checkbox" id="remEmailRemember" checked />记住为默认收件人（跨设备）</label>
           </div>
           <div class="field rem-wecom-field">
@@ -2656,6 +2657,6 @@
 <script defer src="solarlunar.min.js"></script>
 <script defer src="reminder-dates.js?v=1"></script>
 <script defer src="page-refresh.js?v=3"></script>
-<script defer src="app.js?v=149" onerror="StartupTiming.scriptsFailed()"></script>
+<script defer src="app.js?v=150" onerror="StartupTiming.scriptsFailed()"></script>
 </body>
 </html>

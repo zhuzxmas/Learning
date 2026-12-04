@@ -747,6 +747,7 @@ const els = {
   remEmail: $("remEmail"),
   remEmailRemember: $("remEmailRemember"),
   remEmailOptions: $("remEmailOptions"),
+  remEmailSuggest: $("remEmailSuggest"),
   remWecom: $("remWecom"),
   remNote: $("remNote"),
   remDone: $("remDone"),
@@ -7811,24 +7812,53 @@ let remSettingsEtag = null;
 let remSettingsLoaded = false;
 let accountEmails = [];
 let accountEmailsLoaded = false;
+let accountEmailsLoading = false;
 
 function remUserKey() {
   return (account && (account.homeAccountId || account.localAccountId)) || userEmail();
 }
 
+function remAddEmailChip(email) {
+  if (!els.remEmail) return;
+  const current = remParseEmails(els.remEmail.value);
+  const target = String(email || "").trim();
+  if (!target) return;
+  if (!current.some((item) => item.toLowerCase() === target.toLowerCase())) {
+    current.push(target);
+    els.remEmail.value = current.join(", ");
+  }
+  els.remEmail.focus();
+}
+
 function remFillEmailOptions() {
-  if (!els.remEmailOptions) return;
-  els.remEmailOptions.innerHTML = "";
+  if (els.remEmailOptions) {
+    els.remEmailOptions.innerHTML = "";
+    accountEmails.forEach((email) => {
+      const option = document.createElement("option");
+      option.value = email;
+      els.remEmailOptions.appendChild(option);
+    });
+  }
+  if (!els.remEmailSuggest) return;
+  els.remEmailSuggest.innerHTML = "";
+  if (!accountEmails.length) {
+    els.remEmailSuggest.classList.add("hidden");
+    return;
+  }
+  els.remEmailSuggest.classList.remove("hidden");
   accountEmails.forEach((email) => {
-    const option = document.createElement("option");
-    option.value = email;
-    els.remEmailOptions.appendChild(option);
+    const chip = document.createElement("button");
+    chip.type = "button";
+    chip.className = "rem-email-chip";
+    chip.textContent = email;
+    chip.addEventListener("click", () => remAddEmailChip(email));
+    els.remEmailSuggest.appendChild(chip);
   });
 }
 
 async function loadAccountEmails() {
-  if (accountEmailsLoaded) return accountEmails;
-  accountEmailsLoaded = true;
+  if (accountEmailsLoaded || accountEmailsLoading) return accountEmails;
+  accountEmailsLoading = true;
   try {
     const token = await getToken();
     const res = await fetch(
@@ -7841,9 +7871,14 @@ async function loadAccountEmails() {
       accountEmails = Array.from(new Set(
         all.filter(Boolean).map((value) => String(value).trim().toLowerCase())
       ));
+      accountEmailsLoaded = true;
+    } else {
+      console.warn("loadAccountEmails: status " + res.status);
     }
   } catch (e) {
     console.warn("loadAccountEmails:", e);
+  } finally {
+    accountEmailsLoading = false;
   }
   remFillEmailOptions();
   return accountEmails;
@@ -8277,6 +8312,11 @@ function remWireEvents() {
     .forEach((el) => el.addEventListener("change", remSyncForm));
   if (els.remShowDone) els.remShowDone.onchange = () => { remShowDone = !!els.remShowDone.checked; remRender(); };
   if (els.remSearchInput) els.remSearchInput.addEventListener("input", () => { remSearchText = els.remSearchInput.value || ""; remRender(); });
+  if (els.remEmail) {
+    const ensureEmails = () => { if (!accountEmailsLoaded) loadAccountEmails().catch(() => {}); };
+    els.remEmail.addEventListener("focus", ensureEmails);
+    els.remEmail.addEventListener("touchend", ensureEmails, { passive: true });
+  }
   if (els.remBody) {
     els.remBody.addEventListener("click", (ev) => {
       const btn = ev.target.closest("[data-rem-action]");

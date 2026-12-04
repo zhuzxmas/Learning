@@ -93,6 +93,20 @@ html.wecom-pull-refresh, html.wecom-pull-refresh body { overscroll-behavior-y: n
 .rem-check { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; white-space: nowrap; }
 .rem-wecom-field .rem-check, .rem-expire-field .rem-check { gap: 2px; }
 .rem-email-remember { margin-top: 6px; color: var(--gray); }
+.rem-email-suggest { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.rem-email-suggest.hidden { display: none; }
+.rem-email-chip {
+  min-height: 32px;
+  padding: 6px 12px;
+  border: 1px solid #cfd8c8;
+  border-radius: 16px;
+  background: #f3f7f0;
+  color: #1b3a12;
+  font-size: 13px;
+  cursor: pointer;
+}
+.rem-email-chip:active { background: #e2eede; }
+.rem-email-hint { margin-top: 4px; color: var(--gray); font-size: 12px; }
 #remForm .rem-check input[type="checkbox"] {
   width: auto;
   min-width: 0;
