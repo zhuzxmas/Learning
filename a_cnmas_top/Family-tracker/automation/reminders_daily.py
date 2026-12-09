@@ -272,7 +272,7 @@ def category_label(value):
         "trip": "旅行",
         "exam": "考试",
         "other": "其他",
-    }.get(value, "其他")
+    }.get(value, value or "其他")
 
 
 def due_entries(records, today, sent):

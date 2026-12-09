@@ -131,6 +131,7 @@ const HEALTH_WEIGHT_FILE = "health-weight.json";
 const HEALTH_BP_FILE = "health-bp.json";
 const REMINDERS_FILE = "reminders.json";
 const REMINDER_SETTINGS_FILE = "reminder-settings.json";
+const REMINDER_CATEGORIES_FILE = "reminder-categories.json";
 
 const MORE_GROUPS = [
   {
@@ -718,8 +719,10 @@ const els = {
   remindersApp: $("remindersApp"),
   remTabListBtn: $("remTabListBtn"),
   remTabAddBtn: $("remTabAddBtn"),
+  remTabSettingsBtn: $("remTabSettingsBtn"),
   remTabList: $("remTabList"),
   remTabAdd: $("remTabAdd"),
+  remTabSettings: $("remTabSettings"),
   remForm: $("remForm"),
   remEditId: $("remEditId"),
   remFormTitle: $("remFormTitle"),
@@ -728,6 +731,9 @@ const els = {
   remDeleteBtn: $("remDeleteBtn"),
   remTitle: $("remTitle"),
   remCategory: $("remCategory"),
+  remAddCategoryBtn: $("remAddCategoryBtn"),
+  remHideCategoryBtn: $("remHideCategoryBtn"),
+  remCategoryHiddenList: $("remCategoryHiddenList"),
   remCalendar: $("remCalendar"),
   remDate: $("remDate"),
   remSolarFields: $("remSolarFields"),
@@ -7802,6 +7808,8 @@ const REM_CATEGORIES = {
   exam: "考试",
   other: "其他",
 };
+const REM_DEFAULT_CATEGORIES = Object.values(REM_CATEGORIES);
+const REM_PROTECTED_CATEGORY = "其他";
 
 let reminderRecords = [];
 let remEtag = null;
@@ -7814,6 +7822,10 @@ let remSettingsLoaded = false;
 let accountEmails = [];
 let accountEmailsLoaded = false;
 let accountEmailsLoading = false;
+let remCategoryList = REM_DEFAULT_CATEGORIES.slice();
+let remHiddenCategories = [];
+let remCatEtag = null;
+let remCatLoaded = false;
 
 function remUserKey() {
   return (account && (account.homeAccountId || account.localAccountId)) || userEmail();
@@ -7922,7 +7934,143 @@ async function remSavePreferredEmail(email) {
 }
 
 function remCategoryLabel(value) {
-  return REM_CATEGORIES[value] || REM_CATEGORIES.other;
+  const raw = String(value == null ? "" : value);
+  return REM_CATEGORIES[raw] || raw || REM_CATEGORIES.other;
+}
+
+// Rebuild the category <select> from remCategoryList minus hidden entries.
+// extraLabels lets editing keep a record's current label even if it was later
+// hidden (soft-deleted), so editing never silently changes it.
+function remFillCategorySelect(extraLabels = []) {
+  if (!els.remCategory) return;
+  const hidden = new Set(remHiddenCategories);
+  const labels = remCategoryList.filter((label) => !hidden.has(label));
+  for (const extra of extraLabels) {
+    const label = String(extra || "");
+    if (label && !labels.includes(label)) labels.push(label);
+  }
+  if (!labels.includes(REM_PROTECTED_CATEGORY)) labels.push(REM_PROTECTED_CATEGORY);
+  const prev = els.remCategory.value;
+  els.remCategory.innerHTML = "";
+  for (const label of labels) {
+    const opt = document.createElement("option");
+    opt.value = label;
+    opt.textContent = label;
+    els.remCategory.appendChild(opt);
+  }
+  els.remCategory.value = labels.includes(prev) ? prev : (labels.includes(REM_PROTECTED_CATEGORY) ? REM_PROTECTED_CATEGORY : labels[0]);
+}
+
+async function remLoadCategories(token) {
+  if (remCatLoaded) return;
+  try {
+    const res = await xtReadJson(token, REMINDER_CATEGORIES_FILE);
+    const data = res.data && typeof res.data === "object" ? res.data : null;
+    if (data && Array.isArray(data.categories)) {
+      remCategoryList = data.categories.filter((x) => typeof x === "string" && x.trim()).map((x) => x.trim());
+      remHiddenCategories = Array.isArray(data.hidden) ? data.hidden.filter((x) => typeof x === "string") : [];
+      remCatEtag = res.etag;
+    }
+  } catch (e) {
+    console.warn("remLoadCategories:", e);
+  }
+  remCatLoaded = true;
+  remFillCategorySelect();
+  remRenderHiddenCategories();
+}
+
+async function remSaveCategories(token) {
+  remCatEtag = await xtWriteJson(
+    token,
+    REMINDER_CATEGORIES_FILE,
+    () => ({ categories: remCategoryList, hidden: remHiddenCategories }),
+    remCatEtag,
+    (fresh) => {
+      const data = fresh && typeof fresh === "object" ? fresh : {};
+      if (Array.isArray(data.categories)) remCategoryList = data.categories.slice();
+      if (Array.isArray(data.hidden)) remHiddenCategories = data.hidden.slice();
+    },
+    () => { remFillCategorySelect(); remRenderHiddenCategories(); }
+  );
+}
+
+async function remAddCategory() {
+  const name = String(prompt("新增分类名称：") || "").trim();
+  if (!name) return;
+  if (remCategoryList.includes(name)) { setStatus("分类已存在：" + name, "warn"); return; }
+  remCategoryList.push(name);
+  try {
+    const token = await getToken();
+    setStatus("正在保存分类…");
+    await remSaveCategories(token);
+    remFillCategorySelect();
+    els.remCategory.value = name;
+    remRenderHiddenCategories();
+    setStatus("已新增分类：" + name, "ok");
+  } catch (e) {
+    remCategoryList = remCategoryList.filter((x) => x !== name);
+    setStatus("分类保存失败：" + (e.message || e), "error");
+  }
+}
+
+async function remHideCategory() {
+  const label = els.remCategory.value;
+  if (!label) { setStatus("请先选择要隐藏的分类。", "warn"); return; }
+  if (label === REM_PROTECTED_CATEGORY) { setStatus("「" + REM_PROTECTED_CATEGORY + "」不能隐藏。", "warn"); return; }
+  if (!confirm(`隐藏分类「${label}」？\n它将从下拉菜单中移除（已有记录仍会显示），可在「设置 → 管理隐藏分类」中恢复。`)) return;
+  if (!remHiddenCategories.includes(label)) remHiddenCategories.push(label);
+  try {
+    const token = await getToken();
+    setStatus("正在保存分类…");
+    await remSaveCategories(token);
+    remFillCategorySelect();
+    remRenderHiddenCategories();
+    setStatus("已隐藏分类：" + label, "ok");
+  } catch (e) {
+    remHiddenCategories = remHiddenCategories.filter((x) => x !== label);
+    setStatus("分类保存失败：" + (e.message || e), "error");
+  }
+}
+
+async function remRestoreCategory(label) {
+  remHiddenCategories = remHiddenCategories.filter((x) => x !== label);
+  try {
+    const token = await getToken();
+    setStatus("正在保存分类…");
+    await remSaveCategories(token);
+    remFillCategorySelect();
+    remRenderHiddenCategories();
+    setStatus("已恢复分类：" + label, "ok");
+  } catch (e) {
+    remHiddenCategories.push(label);
+    setStatus("分类保存失败：" + (e.message || e), "error");
+  }
+}
+
+function remRenderHiddenCategories() {
+  if (!els.remCategoryHiddenList) return;
+  els.remCategoryHiddenList.innerHTML = "";
+  if (!remHiddenCategories.length) {
+    els.remCategoryHiddenList.innerHTML = '<p class="muted">暂无隐藏的分类。</p>';
+    return;
+  }
+  for (const label of remHiddenCategories.slice()) {
+    const row = document.createElement("div");
+    row.className = "hidden-row";
+    const span = document.createElement("span");
+    span.textContent = label;
+    const actions = document.createElement("div");
+    actions.className = "hidden-row-actions";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn-mini";
+    btn.textContent = "恢复";
+    btn.onclick = () => remRestoreCategory(label);
+    actions.appendChild(btn);
+    row.appendChild(span);
+    row.appendChild(actions);
+    els.remCategoryHiddenList.appendChild(row);
+  }
 }
 
 function remApplyOp(list, op) {
@@ -7946,6 +8094,7 @@ async function remLoad() {
   reminderRecords = (r.data && Array.isArray(r.data.records)) ? r.data.records : [];
   remEtag = r.etag;
   await remLoadSettings(token);
+  await remLoadCategories(token);
   remindersLoaded = true;
   if (els.remEmail && els.remEditId && !els.remEditId.value && !els.remEmail.value) {
     els.remEmail.value = remPreferredEmails[remUserKey()] || "";
@@ -7970,11 +8119,17 @@ async function remPersist(op) {
 }
 
 function remSwitchTab(name) {
-  const isAdd = name === "add";
-  els.remTabList.classList.toggle("hidden", isAdd);
-  els.remTabAdd.classList.toggle("hidden", !isAdd);
-  els.remTabListBtn.classList.toggle("active", !isAdd);
-  els.remTabAddBtn.classList.toggle("active", isAdd);
+  const tabs = {
+    list: { panel: els.remTabList, btn: els.remTabListBtn },
+    add: { panel: els.remTabAdd, btn: els.remTabAddBtn },
+    settings: { panel: els.remTabSettings, btn: els.remTabSettingsBtn },
+  };
+  for (const k in tabs) {
+    const active = k === name;
+    if (tabs[k].panel) tabs[k].panel.classList.toggle("hidden", !active);
+    if (tabs[k].btn) tabs[k].btn.classList.toggle("active", active);
+  }
+  if (name === "settings") remRenderHiddenCategories();
 }
 
 function remTodayLunar() {
@@ -8115,7 +8270,8 @@ function remResetForm() {
   els.remCalendar.value = "solar";
   els.remRepeat.value = "once";
   els.remRepeatN.value = "1";
-  els.remCategory.value = "other";
+  remFillCategorySelect();
+  els.remCategory.value = REM_PROTECTED_CATEGORY;
   els.remEmail.value = remPreferredEmails[remUserKey()] || "";
   if (els.remEmailRemember) els.remEmailRemember.checked = true;
   els.remWecom.checked = true;
@@ -8136,7 +8292,9 @@ function remEdit(id) {
   remFillLunarSelects();
   els.remEditId.value = rec.id;
   els.remTitle.value = rec.title || "";
-  els.remCategory.value = rec.category || "other";
+  const catLabel = remCategoryLabel(rec.category);
+  remFillCategorySelect([catLabel]);
+  els.remCategory.value = catLabel;
   els.remCalendar.value = rec.calendar === "lunar" ? "lunar" : "solar";
   els.remDate.value = rec.date || ReminderDates.todayYmd();
   if (rec.calendar === "lunar") {
@@ -8187,7 +8345,7 @@ async function remOnSubmit(e) {
     setStatus("请选择到期日，或取消“设置到期日”。", "warn"); return;
   }
   const isNewReminder = !els.remEditId.value;
-  if (isNewReminder && els.remCategory.value === "other") {
+  if (isNewReminder && els.remCategory.value === REM_PROTECTED_CATEGORY) {
     const goChange = confirm("当前分类为「其他」，是否要修改分类？\n\n点击「确定」返回修改分类；点击「取消」仍以「其他」保存。");
     if (goChange) { els.remCategory.focus(); return; }
   }
@@ -8196,7 +8354,7 @@ async function remOnSubmit(e) {
   const rec = {
     id: els.remEditId.value || uuid(),
     title,
-    category: els.remCategory.value || "other",
+    category: els.remCategory.value || REM_PROTECTED_CATEGORY,
     calendar,
     date: calendar === "solar" ? els.remDate.value : "",
     lunarMonth: calendar === "lunar" ? Math.min(12, Math.max(1, Number(els.remLunarMonth.value))) : null,
@@ -8311,8 +8469,11 @@ function remWireEvents() {
   remFillLunarSelects();
   els.remTabListBtn.onclick = () => remSwitchTab("list");
   els.remTabAddBtn.onclick = () => { remResetForm(); remSwitchTab("add"); };
+  els.remTabSettingsBtn.onclick = () => remSwitchTab("settings");
   els.remForm.addEventListener("submit", remOnSubmit);
   els.remCancelBtn.onclick = () => { remResetForm(); remSwitchTab("list"); };
+  els.remAddCategoryBtn.onclick = remAddCategory;
+  els.remHideCategoryBtn.onclick = remHideCategory;
   els.remDeleteBtn.onclick = async () => {
     const id = els.remEditId.value;
     if (!id) return;

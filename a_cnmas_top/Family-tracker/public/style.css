@@ -550,6 +550,7 @@ td:nth-child(6) {
   #remForm .rem-calendar-field,
   #remForm .rem-date-field,
   #remForm .rem-repeat-field { grid-column: span 1; min-width: 0; overflow: hidden; }
+  #remForm .rem-category-field { grid-column: 1 / -1; overflow: visible; }
   #remForm .rem-expire-field { grid-column: span 2; }
   #remForm .rem-category-field label,
   #remForm .rem-calendar-field label,

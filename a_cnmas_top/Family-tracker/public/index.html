@@ -1656,6 +1656,7 @@
       <div class="tabs" role="tablist">
         <button type="button" class="tab-btn active" id="remTabListBtn">提醒列表</button>
         <button type="button" class="tab-btn" id="remTabAddBtn">新建提醒</button>
+        <button type="button" class="tab-btn" id="remTabSettingsBtn">设置</button>
       </div>
 
       <div class="tab-panel" id="remTabList">
@@ -1720,19 +1721,11 @@
           </div>
           <div class="field rem-category-field">
             <label for="remCategory">分类</label>
-            <select id="remCategory">
-              <option value="birthday">生日</option>
-              <option value="anniversary">纪念日</option>
-              <option value="document">证件到期</option>
-              <option value="insurance">保险</option>
-              <option value="vehicle">车辆</option>
-              <option value="bill">账单</option>
-              <option value="subscription">订阅续费</option>
-              <option value="medical">医疗</option>
-              <option value="trip">旅行</option>
-              <option value="exam">考试</option>
-              <option value="other" selected>其他</option>
-            </select>
+            <div class="select-row">
+              <select id="remCategory"></select>
+              <button type="button" class="btn-add-cat" id="remAddCategoryBtn" title="新增分类">＋</button>
+              <button type="button" class="btn-hide-cat" id="remHideCategoryBtn" title="隐藏该分类">－</button>
+            </div>
           </div>
           <div class="field rem-repeat-field">
             <label for="remRepeat">重复</label>
@@ -1787,6 +1780,15 @@
             <button type="button" class="btn btn-danger hidden" id="remDeleteBtn">删除</button>
           </div>
         </form>
+      </div>
+      </div>
+
+      <div class="tab-panel hidden" id="remTabSettings">
+      <div class="card">
+        <div class="cat-manager">
+          <h3>管理隐藏分类</h3>
+          <div id="remCategoryHiddenList"></div>
+        </div>
       </div>
       </div>
       </div><!-- /#remindersApp -->

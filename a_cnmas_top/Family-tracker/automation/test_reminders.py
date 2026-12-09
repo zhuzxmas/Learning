@@ -130,6 +130,12 @@ class ReminderDeliveryTests(unittest.TestCase):
         self.assertNotIn("old", sent["sent"])
         self.assertIn("new", sent["sent"])
 
+    def test_category_label_legacy_and_custom(self):
+        self.assertEqual(r.category_label("birthday"), "生日")
+        self.assertEqual(r.category_label("宠物"), "宠物")
+        self.assertEqual(r.category_label(""), "其他")
+        self.assertEqual(r.category_label(None), "其他")
+
 
 if __name__ == "__main__":
     unittest.main()
