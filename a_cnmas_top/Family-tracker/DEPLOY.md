@@ -212,11 +212,12 @@ OneDrive jobs.
 
 ### Prompt trigger via Cloudflare Worker cron
 
-GitHub's own `schedule` queue can start runs late. To make the run start on
-time, the `api.cnmas.top` Worker (`tools/deepseek-worker.js`) fires a
-`repository_dispatch` (`type: reminder-daily`) from a Cloudflare Cron Trigger.
-The workflow listens for it and still keeps the GitHub `schedule` as a fallback;
-`reminders-sent.json` plus the shared concurrency group prevent duplicate sends.
+GitHub's own `schedule` queue can start runs late, so this workflow no longer
+uses a GitHub `schedule` trigger. Instead the `api.cnmas.top` Worker
+(`tools/deepseek-worker.js`) fires a `repository_dispatch`
+(`type: reminder-daily`) from a Cloudflare Cron Trigger. `reminders-sent.json`
+keeps delivery idempotent, and the shared `onedrive-token` concurrency group
+prevents overlapping runs.
 
 Setup (one time, in the Cloudflare dashboard):
 
