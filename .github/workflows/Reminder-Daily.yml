@@ -1,6 +1,6 @@
 name: Life Reminder Daily
 
-# Beijing 04:00 == UTC 20:00 the previous day.
+# Beijing 02:00 == UTC 18:00 the previous day.
 on:
   # Primary trigger: the Cloudflare Worker (api.cnmas.top) cron fires this
   # repository_dispatch every day, so the run starts promptly instead of
@@ -10,7 +10,7 @@ on:
   # Fallback schedule if the Worker did not dispatch. reminders-sent.json and
   # the shared onedrive-token concurrency group prevent duplicate delivery.
   schedule:
-    - cron: "0 20 * * *"
+    - cron: "0 18 * * *"
   workflow_dispatch:
     inputs:
       dry_run:
