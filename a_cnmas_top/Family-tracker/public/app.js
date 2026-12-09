@@ -725,6 +725,7 @@ const els = {
   remFormTitle: $("remFormTitle"),
   remAddBtn: $("remAddBtn"),
   remCancelBtn: $("remCancelBtn"),
+  remDeleteBtn: $("remDeleteBtn"),
   remTitle: $("remTitle"),
   remCategory: $("remCategory"),
   remCalendar: $("remCalendar"),
@@ -8124,6 +8125,7 @@ function remResetForm() {
   els.remFormTitle.textContent = "添加提醒";
   els.remAddBtn.textContent = "保存提醒";
   hide(els.remCancelBtn);
+  hide(els.remDeleteBtn);
   remSetAdvanceDays([7, 1, 0]);
   remSyncForm();
 }
@@ -8154,6 +8156,7 @@ function remEdit(id) {
   els.remFormTitle.textContent = "编辑提醒";
   els.remAddBtn.textContent = "保存修改";
   show(els.remCancelBtn);
+  show(els.remDeleteBtn);
   remSyncForm();
   remSwitchTab("add");
   els.remTitle.focus();
@@ -8310,6 +8313,25 @@ function remWireEvents() {
   els.remTabAddBtn.onclick = () => { remResetForm(); remSwitchTab("add"); };
   els.remForm.addEventListener("submit", remOnSubmit);
   els.remCancelBtn.onclick = () => { remResetForm(); remSwitchTab("list"); };
+  els.remDeleteBtn.onclick = async () => {
+    const id = els.remEditId.value;
+    if (!id) return;
+    const rec = reminderRecords.find((r) => r.id === id);
+    if (!confirm("确定删除这条提醒？\n" + ((rec && rec.title) || ""))) return;
+    const op = { type: "delete", id };
+    const snap = reminderRecords.slice();
+    reminderRecords = remApplyOp(reminderRecords, op);
+    remRender();
+    try {
+      await remPersist(op);
+      remResetForm();
+      remSwitchTab("list");
+    } catch (err) {
+      reminderRecords = snap;
+      remRender();
+      setStatus("删除失败：" + (err.message || err), "error");
+    }
+  };
   els.remCalendar.onchange = remSyncForm;
   els.remRepeat.onchange = remSyncForm;
   [els.remDate, els.remLunarMonth, els.remLunarDay, els.remLunarLeap, els.remRepeatN, els.remExpireDate, els.remExpireEnable]
