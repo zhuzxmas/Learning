@@ -83,6 +83,12 @@ const GH_SCHEDULE_DISPATCH_EVENT = "finance-batch-scheduled-event";
 const GH_DETAIL_MAIL_EVENT = "stock-detail-mail-event";
 const GH_WALLPAPER_DISPATCH_EVENT = "ms-power-automate-event";
 const GH_PODCAST_EVENT = "podcast-completed-event";
+// Life reminders: the Cloudflare cron below fires this every day so the GitHub
+// workflow starts immediately instead of waiting in GitHub's schedule queue.
+const GH_REMINDER_DISPATCH_EVENT = "reminder-daily";
+// Beijing 04:00 == UTC 20:00 the previous day. Must match the Cron Trigger
+// added to this Worker in the dashboard.
+const GH_REMINDER_CRON = "0 20 * * *";
 
 const PODCAST_PATH = "/podcast";
 const DEEPSEEK_CHAT_PATH = "/deepseek-chat";
@@ -496,6 +502,10 @@ function beijingSchedule(scheduledTime) {
   };
 }
 
+function beijingDate(scheduledTime) {
+  return new Date(Number(scheduledTime) + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
 function notifyText(value, max = 80) {
   return String(value == null ? "" : value).replace(/[\r\n]+/g, " ").trim().slice(0, max);
 }
@@ -785,6 +795,14 @@ async function handleDeepSeekAnthropic(request, env, ctx, origin) {
 
 export default {
   async scheduled(controller, env, ctx) {
+    if (controller.cron === GH_REMINDER_CRON) {
+      const beijing_date = beijingDate(controller.scheduledTime);
+      workerLog("info", "scheduled_reminder", { status: "started", beijing_date });
+      ctx.waitUntil(dispatchGitHub(env, GH_REMINDER_DISPATCH_EVENT, {
+        scheduled: true, beijing_date,
+      }));
+      return;
+    }
     const payload = beijingSchedule(controller.scheduledTime);
     if (!payload) {
       workerLog("info", "scheduled_finance", { status: "skipped_weekend" });

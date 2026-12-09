@@ -12,6 +12,8 @@ for (const id of remIds) assert.ok(html.includes(`id="${id}"`), `missing #${id}`
 assert.match(app, /mode: "reminders", label: "生活提醒"/);
 assert.match(html, /class="field rem-calendar-field"/);
 assert.match(html, /class="field rem-category-field"/);
+assert.match(app, /isNewReminder && els\.remCategory\.value === "other"/);
+assert.match(app, /当前分类为「其他」，是否要修改分类/);
 assert.match(html, /class="field rem-wecom-field"/);
 assert.match(html, /id="remExpireDate"/);
 assert.match(html, /id="remExpireEnable"/);

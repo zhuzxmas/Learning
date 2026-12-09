@@ -210,6 +210,24 @@ Workflow: `.github/workflows/Reminder-Daily.yml` (`0 20 * * *` UTC = **04:00
 Beijing**). It shares the `onedrive-token` concurrency group with the other
 OneDrive jobs.
 
+### Prompt trigger via Cloudflare Worker cron
+
+GitHub's own `schedule` queue can start runs late. To make the run start on
+time, the `api.cnmas.top` Worker (`tools/deepseek-worker.js`) fires a
+`repository_dispatch` (`type: reminder-daily`) from a Cloudflare Cron Trigger.
+The workflow listens for it and still keeps the GitHub `schedule` as a fallback;
+`reminders-sent.json` plus the shared concurrency group prevent duplicate sends.
+
+Setup (one time, in the Cloudflare dashboard):
+
+1. `api.cnmas.top` Worker -> **Settings -> Triggers -> Cron Triggers** -> **Add**.
+2. Cron expression `0 20 * * *` (UTC = 04:00 Beijing). It must differ from the
+   finance schedule so `controller.cron` routes correctly.
+3. Redeploy the latest `tools/deepseek-worker.js` so the reminder branch runs.
+4. Ensure the Worker secret `GH_DISPATCH_TOKEN` (fine-grained PAT with
+   Contents:write on `zhuzxmas/Learning`) is present; the same token already
+   authorizes `repository_dispatch`.
+
 Required GitHub secrets (most already exist for the digest / stock mail):
 
 | Secret | Use |

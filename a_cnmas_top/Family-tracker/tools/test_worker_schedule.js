@@ -62,6 +62,20 @@ async function runWeekend(isoTime) {
   assert.equal(requests.length, 0);
 }
 
+async function runReminder(isoTime) {
+  requests.length = 0;
+  logs.length = 0;
+  let promise;
+  context.worker.scheduled(
+    { scheduledTime: Date.parse(isoTime), cron: "0 20 * * *" },
+    { GH_DISPATCH_TOKEN: "test-token" },
+    { waitUntil(value) { promise = value; } },
+  );
+  await promise;
+  assert.equal(requests.length, 1);
+  return { body: JSON.parse(requests[0].options.body), logs: logs.slice() };
+}
+
 (async () => {
   const monday = await run("2026-09-07T08:00:00Z");
   assert.equal(monday.body.event_type, "finance-batch-scheduled-event");
@@ -85,6 +99,16 @@ async function runWeekend(isoTime) {
   }
   await runWeekend("2026-09-12T08:00:00Z");
   await runWeekend("2026-09-13T08:00:00Z");
+
+  // Reminder cron fires every day (including weekends) as a repository_dispatch.
+  const reminder = await runReminder("2026-12-03T20:00:00Z");
+  assert.equal(reminder.body.event_type, "reminder-daily");
+  assert.deepEqual(reminder.body.client_payload,
+    { scheduled: true, beijing_date: "2026-12-04" });
+  const reminderWeekend = await runReminder("2026-12-05T20:00:00Z");
+  assert.equal(reminderWeekend.body.event_type, "reminder-daily");
+  assert.deepEqual(reminderWeekend.body.client_payload,
+    { scheduled: true, beijing_date: "2026-12-06" });
 
   requests.length = 0;
   logs.length = 0;

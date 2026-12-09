@@ -8183,6 +8183,11 @@ async function remOnSubmit(e) {
   if (expireOn && !expireDate) {
     setStatus("请选择到期日，或取消“设置到期日”。", "warn"); return;
   }
+  const isNewReminder = !els.remEditId.value;
+  if (isNewReminder && els.remCategory.value === "other") {
+    const goChange = confirm("当前分类为「其他」，是否要修改分类？\n\n点击「确定」返回修改分类；点击「取消」仍以「其他」保存。");
+    if (goChange) { els.remCategory.focus(); return; }
+  }
   const repeatN = Math.max(1, Math.floor(Number(els.remRepeatN.value) || 1));
   const existing = reminderRecords.find((r) => r.id === els.remEditId.value);
   const rec = {
