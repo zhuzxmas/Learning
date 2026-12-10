@@ -154,3 +154,36 @@ python automation/reminders_daily.py --test-email you@example.com
 工作流：`.github/workflows/Reminder-Daily.yml`，与 `summarize` 共用
 `onedrive-token` 并发组和 `rt.enc`。依赖 `lunardate`（见 `requirements.txt`）。
 
+---
+
+## 年度总结（annual_summary.py）
+
+每年北京时间 1 月 10 日 20:00，Cloudflare Worker 通过同一个
+`0 8,12,20 * * *` Cron Trigger 发出 `annual-summary-event`。工作流
+`.github/workflows/Annual-Summary.yml` 汇总上一自然年，并发布一篇可编辑的
+`YYYY 年度总结` 博客；如果文章已存在则默认跳过，避免覆盖手工修改。
+
+报告读取支出、收入、股票、理财、Celine 存钱罐、旅行、播客、看病、体重和
+血压记录，以及目标年度的双周总结。每个量化项目均与上年对比，支出包含一级、
+二级分类，其他模块按各自自然维度（收入类型/收款人、股票代码、理财产品、就诊人、
+地点、播客节目、健康记录人）分析。双周总结只用于生活叙述，不做同比。
+
+孩子不按姓名硬编码：完整体重/身高历史中只要曾有一次身高低于 90 cm，就自动纳入
+孩子成长分析。报告会生成 PNG 图表并写入博客 `images/`，正文使用以下安全折叠语法，
+页面默认收起：
+
+```markdown
+:::fold 支出与收入
+这里可以包含说明、表格和图片。
+:::
+```
+
+手动运行：
+
+```bash
+python automation/annual_summary.py --year 2026 --dry-run
+python automation/annual_summary.py --year 2026 --force
+```
+
+年度工作流安装 `requirements-annual.txt`（额外包含 matplotlib）。授权、refresh token
+轮换、DeepSeek 模型选择和 `onedrive-token` 并发组均复用现有总结任务。

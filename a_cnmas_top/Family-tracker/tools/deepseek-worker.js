@@ -86,13 +86,13 @@ const GH_PODCAST_EVENT = "podcast-completed-event";
 // Life reminders: the Cloudflare cron below fires this every day so the GitHub
 // workflow starts immediately instead of waiting in GitHub's schedule queue.
 const GH_REMINDER_DISPATCH_EVENT = "reminder-daily";
-// Both the finance and reminder jobs share a single Cron Trigger, e.g.
-// `0 8,20 * * *` (UTC). Because one trigger fires both slots, `controller.cron`
-// is identical for each, so the scheduled handler routes by the Beijing hour of
-// `controller.scheduledTime` instead. Reminder runs at Beijing 04:00
-// (== UTC 20:00 the previous day); every other firing is the finance slot,
-// which self-skips weekends.
+const GH_ANNUAL_DISPATCH_EVENT = "annual-summary-event";
+// One `0 8,12,20 * * *` (UTC) trigger serves all scheduled jobs. Because every
+// firing reports the same `controller.cron`, route by Beijing date/hour instead:
+// 04:00 reminder, 16:00 finance, and Jan 10 20:00 annual summary.
 const REMINDER_BEIJING_HOUR = 4;
+const FINANCE_BEIJING_HOUR = 16;
+const ANNUAL_BEIJING_HOUR = 20;
 
 // Beijing hour (0-23) of a Cron Trigger's scheduled time.
 function beijingHour(scheduledTime) {
@@ -433,6 +433,13 @@ function dispatchLogFields(eventType, payload) {
       dispatch_type: eventType === GH_DETAIL_MAIL_EVENT ? "stock_detail_mail" : "stock",
       force_reports: payload.force_reports === true,
       force_dividends: payload.force_dividends === true,
+    };
+  }
+  if (eventType === GH_ANNUAL_DISPATCH_EVENT) {
+    return {
+      dispatch_type: "annual",
+      year: payload.year,
+      beijing_date: payload.beijing_date,
     };
   }
   return {
@@ -804,12 +811,29 @@ async function handleDeepSeekAnthropic(request, env, ctx, origin) {
 
 export default {
   async scheduled(controller, env, ctx) {
-    if (beijingHour(controller.scheduledTime) === REMINDER_BEIJING_HOUR) {
-      const beijing_date = beijingDate(controller.scheduledTime);
+    const hour = beijingHour(controller.scheduledTime);
+    const beijing_date = beijingDate(controller.scheduledTime);
+    if (hour === REMINDER_BEIJING_HOUR) {
       workerLog("info", "scheduled_reminder", { status: "started", beijing_date });
       ctx.waitUntil(dispatchGitHub(env, GH_REMINDER_DISPATCH_EVENT, {
         scheduled: true, beijing_date,
       }));
+      return;
+    }
+    if (hour === ANNUAL_BEIJING_HOUR) {
+      if (beijing_date.slice(5) !== "01-10") {
+        workerLog("info", "scheduled_annual", { status: "skipped_date", beijing_date });
+        return;
+      }
+      const year = Number(beijing_date.slice(0, 4)) - 1;
+      workerLog("info", "scheduled_annual", { status: "started", year, beijing_date });
+      ctx.waitUntil(dispatchGitHub(env, GH_ANNUAL_DISPATCH_EVENT, {
+        scheduled: true, year, beijing_date,
+      }));
+      return;
+    }
+    if (hour !== FINANCE_BEIJING_HOUR) {
+      workerLog("info", "scheduled", { status: "skipped_hour", beijing_date, hour });
       return;
     }
     const payload = beijingSchedule(controller.scheduledTime);

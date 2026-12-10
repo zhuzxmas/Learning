@@ -1,0 +1,232 @@
+"""Chart rendering for the annual summary report.
+
+Returns PNG bytes so the caller can upload them to the blog ``images/`` folder
+and reference them with Markdown image syntax. Uses the Agg backend (no display)
+and the Microsoft YaHei font committed at the repo root for Chinese labels.
+"""
+
+import io
+import os
+import datetime as dt
+
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib import font_manager  # noqa: E402
+
+# Consistent palette (this year = green accent blue-ish; last year = gray).
+THIS_COLOR = "#2f6f4e"
+PREV_COLOR = "#b8c2cc"
+ACCENT = "#1d4ed8"
+GAIN = "#26890D"
+LOSS = "#D64550"
+GRID = "#e5e7eb"
+
+_FONT_CACHE = {"path": None, "loaded": False}
+
+
+def _find_font():
+    """Locate the repo's msyh.ttc by walking up from this file."""
+    if _FONT_CACHE["loaded"]:
+        return _FONT_CACHE["path"]
+    _FONT_CACHE["loaded"] = True
+    here = os.path.dirname(os.path.abspath(__file__))
+    cur = here
+    for _ in range(8):
+        for name in ("msyh.ttc", "msyh.ttf"):
+            candidate = os.path.join(cur, name)
+            if os.path.exists(candidate):
+                _FONT_CACHE["path"] = candidate
+                try:
+                    font_manager.fontManager.addfont(candidate)
+                except Exception:
+                    pass
+                return candidate
+        parent = os.path.dirname(cur)
+        if parent == cur:
+            break
+        cur = parent
+    return None
+
+
+def _apply_font():
+    path = _find_font()
+    if not path:
+        return
+    try:
+        prop = font_manager.FontProperties(fname=path)
+        plt.rcParams["font.family"] = prop.get_name()
+    except Exception:
+        pass
+    plt.rcParams["axes.unicode_minus"] = False
+
+
+def _finish(fig):
+    buf = io.BytesIO()
+    fig.tight_layout()
+    fig.savefig(buf, format="png", dpi=130, bbox_inches="tight")
+    plt.close(fig)
+    return buf.getvalue()
+
+
+def _empty(message="暂无数据"):
+    fig, ax = plt.subplots(figsize=(8, 3.2))
+    ax.axis("off")
+    ax.text(0.5, 0.5, message, ha="center", va="center", fontsize=14, color="#888")
+    return _finish(fig)
+
+
+def _style(ax):
+    ax.grid(axis="y", color=GRID, linewidth=0.8)
+    ax.set_axisbelow(True)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+
+
+def _two_series_bars(values_this, values_prev, labels, title, ylabel, rotation=0):
+    _apply_font()
+    if not labels:
+        return _empty()
+    fig, ax = plt.subplots(figsize=(10, 4.2))
+    n = len(labels)
+    x = range(n)
+    width = 0.4
+    ax.bar([i - width / 2 for i in x], values_this, width, label="本年", color=THIS_COLOR)
+    ax.bar([i + width / 2 for i in x], values_prev, width, label="上年", color=PREV_COLOR)
+    ax.set_xticks(list(x))
+    ax.set_xticklabels(labels, rotation=rotation, ha="right" if rotation else "center")
+    ax.set_title(title, fontsize=13, pad=10)
+    ax.set_ylabel(ylabel)
+    _style(ax)
+    ax.legend(frameon=False)
+    return _finish(fig)
+
+
+def _horizontal_bars(labels_this, values_this, values_prev, title, xlabel, top=10):
+    _apply_font()
+    if not labels_this:
+        return _empty()
+    pairs = list(zip(labels_this, values_this, values_prev))[:top]
+    # keep ascending so the largest ends up at the top of a horizontal chart
+    pairs = list(reversed(pairs))
+    labels = [p[0] for p in pairs]
+    cur = [p[1] for p in pairs]
+    prev = [p[2] for p in pairs]
+    fig, ax = plt.subplots(figsize=(10, max(3.2, 0.42 * len(labels) + 1.6)))
+    y = range(len(labels))
+    h = 0.4
+    ax.barh([i + h / 2 for i in y], cur, h, label="本年", color=THIS_COLOR)
+    ax.barh([i - h / 2 for i in y], prev, h, label="上年", color=PREV_COLOR)
+    ax.set_yticks(list(y))
+    ax.set_yticklabels(labels)
+    ax.set_title(title, fontsize=13, pad=10)
+    ax.set_xlabel(xlabel)
+    ax.grid(axis="x", color=GRID, linewidth=0.8)
+    ax.set_axisbelow(True)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    ax.legend(frameon=False, loc="lower right")
+    return _finish(fig)
+
+
+def expense_monthly(months_this, months_prev, title="支出月度趋势（本年 vs 上年）"):
+    labels = [str(m) + "月" for m in range(1, 13)]
+    return _two_series_bars(list(months_this), list(months_prev), labels, title, "金额（元）")
+
+
+def expense_category(labels, values_this, values_prev, title, xlabel="金额（元）", top=10):
+    return _horizontal_bars(labels, values_this, values_prev, title, xlabel, top=top)
+
+
+def income_expense_net(months, income, expense, net, title="收入 / 支出 / 结余（月度）"):
+    _apply_font()
+    if not any(income) and not any(expense):
+        return _empty()
+    fig, ax = plt.subplots(figsize=(10, 4.2))
+    x = range(len(months))
+    width = 0.38
+    ax.bar([i - width / 2 for i in x], income, width, label="收入", color=THIS_COLOR)
+    ax.bar([i + width / 2 for i in x], expense, width, label="支出", color="#d99a3e")
+    ax.plot(list(x), net, color=ACCENT, marker="o", linewidth=2, label="结余")
+    ax.axhline(0, color="#999", linewidth=0.8)
+    ax.set_xticks(list(x))
+    ax.set_xticklabels([str(m) + "月" for m in months])
+    ax.set_title(title, fontsize=13, pad=10)
+    ax.set_ylabel("金额（元）")
+    _style(ax)
+    ax.legend(frameon=False, ncol=3)
+    return _finish(fig)
+
+
+def investment_monthly(months, pnl, cumulative, title="股票已实现盈亏（月度，累计）"):
+    _apply_font()
+    if not any(pnl):
+        return _empty()
+    fig, ax = plt.subplots(figsize=(10, 4.2))
+    colors = [GAIN if v >= 0 else LOSS for v in pnl]
+    ax.bar(months, pnl, color=colors, label="当月盈亏")
+    ax.plot(months, cumulative, color=ACCENT, marker="o", linewidth=2, label="累计盈亏")
+    ax.axhline(0, color="#999", linewidth=0.8)
+    ax.set_xticks(list(range(1, 13)))
+    ax.set_xticklabels([str(m) + "月" for m in range(1, 13)])
+    ax.set_title(title, fontsize=13, pad=10)
+    ax.set_ylabel("金额（元）")
+    _style(ax)
+    ax.legend(frameon=False)
+    return _finish(fig)
+
+
+def balance_trend(dates, balances, title="Celine 存钱罐余额走势"):
+    _apply_font()
+    if not dates:
+        return _empty()
+    fig, ax = plt.subplots(figsize=(10, 3.8))
+    ax.plot(range(len(balances)), balances, color=THIS_COLOR, marker="o", linewidth=2)
+    step = max(1, len(dates) // 10)
+    ticks = list(range(0, len(dates), step))
+    ax.set_xticks(ticks)
+    ax.set_xticklabels([dates[i] for i in ticks], rotation=30, ha="right")
+    ax.set_title(title, fontsize=13, pad=10)
+    ax.set_ylabel("余额（元）")
+    _style(ax)
+    return _finish(fig)
+
+
+def growth_lines(series, value_label, title):
+    """series: {person: [(YYYY-MM-DD, value), ...]}."""
+    _apply_font()
+    if not any(series.values()):
+        return _empty()
+    fig, ax = plt.subplots(figsize=(10, 4.0))
+    for person, points in series.items():
+        if not points:
+            continue
+        xs = [dt.datetime.strptime(p[0], "%Y-%m-%d") for p in points]
+        ys = [p[1] for p in points]
+        ax.plot(xs, ys, marker="o", linewidth=2, label=person)
+    fig.autofmt_xdate(rotation=30, ha="right")
+    ax.set_title(title, fontsize=13, pad=10)
+    ax.set_ylabel(value_label)
+    _style(ax)
+    ax.legend(frameon=False)
+    return _finish(fig)
+
+
+def simple_monthly(months_this, months_prev, title, ylabel, unit=""):
+    labels = [str(m) + "月" for m in range(1, 13)]
+    return _two_series_bars(list(months_this), list(months_prev), labels, title, ylabel)
+
+
+def single_monthly(values, title, ylabel, unit=""):
+    _apply_font()
+    if not any(values):
+        return _empty()
+    fig, ax = plt.subplots(figsize=(10, 3.8))
+    ax.bar(range(1, 13), list(values), color=THIS_COLOR)
+    ax.set_xticks(list(range(1, 13)))
+    ax.set_xticklabels([str(m) + "月" for m in range(1, 13)])
+    ax.set_title(title, fontsize=13, pad=10)
+    ax.set_ylabel(ylabel)
+    _style(ax)
+    return _finish(fig)

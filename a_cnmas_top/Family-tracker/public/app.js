@@ -13104,7 +13104,7 @@ function blogInline(s) {
   s = s.replace(/&lt;u&gt;/g, "<u>").replace(/&lt;\/u&gt;/g, "</u>");
   return s;
 }
-function blogRenderMarkdown(md) {
+function blogRenderMarkdownSegment(md) {
   const lines = blogEsc(md).split(/\r?\n/);
   const out = [];
   let i = 0;
@@ -13152,6 +13152,38 @@ function blogRenderMarkdown(md) {
     out.push("<p>" + blogInline(buf.join("<br>")) + "</p>");
   }
   return out.join("\n");
+}
+
+// Annual reports use :::fold Title ... ::: blocks. Parse this controlled
+// syntax before the normal Markdown renderer so raw HTML remains escaped while
+// tables, lists and images inside a fold still render normally.
+function blogRenderMarkdown(md) {
+  const lines = String(md || "").split(/\r?\n/);
+  const out = [];
+  let plain = [];
+  const flushPlain = () => {
+    if (!plain.length) return;
+    out.push(blogRenderMarkdownSegment(plain.join("\n")));
+    plain = [];
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const match = lines[i].match(/^:::fold\s+(.+?)\s*$/);
+    if (!match) { plain.push(lines[i]); continue; }
+    const body = [];
+    let end = i + 1;
+    while (end < lines.length && !/^:::\s*$/.test(lines[end])) {
+      body.push(lines[end]);
+      end++;
+    }
+    if (end >= lines.length) { plain.push(lines[i], ...body); break; }
+    flushPlain();
+    const title = blogInline(blogEsc(match[1].trim()));
+    out.push('<details class="blog-fold"><summary>' + title + '</summary><div class="blog-fold-body">' +
+      blogRenderMarkdown(body.join("\n")) + '</div></details>');
+    i = end;
+  }
+  flushPlain();
+  return out.filter(Boolean).join("\n");
 }
 
 // ---- tabs ----------------------------------------------------------------

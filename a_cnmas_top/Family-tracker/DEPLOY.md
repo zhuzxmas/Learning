@@ -222,19 +222,43 @@ prevents overlapping runs.
 Setup (one time, in the Cloudflare dashboard):
 
 1. `api.cnmas.top` Worker -> **Settings -> Triggers -> Cron Triggers** -> **Add**.
-2. Use a **single** Cron expression `0 8,20 * * *` (UTC). It fires at UTC 08:00
-   (Beijing 16:00, the finance slot) and UTC 20:00 (Beijing 04:00, the reminder
-   slot). Both firings report the same `controller.cron` value, so the Worker
-   routes by the Beijing hour of `controller.scheduledTime`: hour `4` runs the
-   reminder (`reminder-daily`); every other firing runs the finance job, which
-   self-skips Saturday/Sunday. Using one trigger keeps the account's Cron Trigger
-   slots free (Free plan: 5 per account). If you prefer, you may instead keep two
-   separate triggers (`0 8 * * MON-FRI` finance + `0 20 * * *` reminder); the
-   hour-based routing works the same way.
+2. Use a **single** Cron expression `0 8,12,20 * * *` (UTC). It fires at UTC
+   08:00 (Beijing 16:00, finance), UTC 12:00 (Beijing 20:00, annual check), and
+   UTC 20:00 (Beijing 04:00, reminder). The Worker routes by Beijing date/hour:
+   hour `4` runs `reminder-daily`; hour `16` runs finance and self-skips
+   Saturday/Sunday; hour `20` dispatches `annual-summary-event` only on January
+   10 and is a no-op on every other date. One trigger therefore serves all three
+   jobs while preserving the Free plan's five account-wide Cron Trigger slots.
 3. Redeploy the latest `tools/deepseek-worker.js` so the hour-based routing runs.
 4. Ensure the Worker secret `GH_DISPATCH_TOKEN` (fine-grained PAT with
    Contents:write on `zhuzxmas/Learning`) is present; the same token already
    authorizes `repository_dispatch`.
+
+## Annual family summary
+
+At Beijing 20:00 every January 10, the Worker dispatches the previous calendar
+year to `.github/workflows/Annual-Summary.yml`. The workflow runs
+`automation/annual_summary.py`, generates year-over-year statistics, narrative
+descriptions, and PNG charts, then publishes one editable blog post titled
+`YYYY 年度总结` with tag `年度总结`.
+
+The post contains six collapsed `:::fold` sections: 支出与收入, 投资（股票/理财）,
+Celine 存钱罐, 生活记录（双周总结 + 旅行）, 播客, and 看病与健康（含孩子成长）.
+Children are detected from the complete health history: any person who has ever
+had a recorded height below 90 cm is included as a child. Bi-weekly summaries
+feed only the target year's life narrative and are not compared year over year.
+
+Use the workflow's manual inputs to validate or regenerate:
+
+- `year`: calendar year to summarize (blank = previous year).
+- `dry_run`: read and render without uploading the post or charts.
+- `force`: replace the deterministic post if it already exists. Without this,
+  an existing post is skipped so manual edits are preserved.
+
+The workflow reuses `ONEDRIVE_CLIENT_ID`, `ONEDRIVE_REFRESH_TOKEN`,
+`TOKEN_ENC_KEY`, `DEEPSEEK_API_KEY`, `PODCAST_FOLDER_SHARE_URL`, and
+`QY_Wechat_API_Key`. It shares the `onedrive-token` concurrency group and
+commits a rotated `automation/rt.enc` in the same way as the other automations.
 
 Required GitHub secrets (most already exist for the digest / stock mail):
 
@@ -260,5 +284,3 @@ python automation/reminders_daily.py --test-email you@example.com
 
 The first real run creates `reminders-sent.json` in the extra folder; it is
 the idempotency log and should not be edited manually.
-
-

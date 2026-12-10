@@ -41,7 +41,7 @@ async function run(isoTime) {
   logs.length = 0;
   let promise;
   context.worker.scheduled(
-    { scheduledTime: Date.parse(isoTime), cron: "0 8,20 * * *" },
+    { scheduledTime: Date.parse(isoTime), cron: "0 8,12,20 * * *" },
     { GH_DISPATCH_TOKEN: "test-token" },
     { waitUntil(value) { promise = value; } },
   );
@@ -54,7 +54,7 @@ async function runWeekend(isoTime) {
   requests.length = 0;
   let called = false;
   context.worker.scheduled(
-    { scheduledTime: Date.parse(isoTime), cron: "0 8,20 * * *" },
+    { scheduledTime: Date.parse(isoTime), cron: "0 8,12,20 * * *" },
     { GH_DISPATCH_TOKEN: "test-token" },
     { waitUntil() { called = true; } },
   );
@@ -66,16 +66,46 @@ async function runReminder(isoTime) {
   requests.length = 0;
   logs.length = 0;
   let promise;
-  // Reminder and finance share one Cron Trigger (`0 8,20 * * *`), so both
+  // All scheduled jobs share one Cron Trigger (`0 8,12,20 * * *`), so every
   // invocations report the same `cron` value; routing is by scheduled time.
   context.worker.scheduled(
-    { scheduledTime: Date.parse(isoTime), cron: "0 8,20 * * *" },
+    { scheduledTime: Date.parse(isoTime), cron: "0 8,12,20 * * *" },
     { GH_DISPATCH_TOKEN: "test-token" },
     { waitUntil(value) { promise = value; } },
   );
   await promise;
   assert.equal(requests.length, 1);
   return { body: JSON.parse(requests[0].options.body), logs: logs.slice() };
+}
+
+async function runAnnual(isoTime) {
+  requests.length = 0;
+  logs.length = 0;
+  let promise;
+  context.worker.scheduled(
+    { scheduledTime: Date.parse(isoTime), cron: "0 8,12,20 * * *" },
+    { GH_DISPATCH_TOKEN: "test-token" },
+    { waitUntil(value) { promise = value; } },
+  );
+  await promise;
+  assert.equal(requests.length, 1);
+  return { body: JSON.parse(requests[0].options.body), logs: logs.slice() };
+}
+
+function runAnnualNoop(isoTime) {
+  requests.length = 0;
+  logs.length = 0;
+  let called = false;
+  context.worker.scheduled(
+    { scheduledTime: Date.parse(isoTime), cron: "0 8,12,20 * * *" },
+    { GH_DISPATCH_TOKEN: "test-token" },
+    { waitUntil() { called = true; } },
+  );
+  assert.equal(called, false);
+  assert.equal(requests.length, 0);
+  assert.deepEqual(plain(logs[0].value), {
+    event: "scheduled_annual", status: "skipped_date", beijing_date: isoTime.slice(0, 10),
+  });
 }
 
 (async () => {
@@ -111,6 +141,16 @@ async function runReminder(isoTime) {
   assert.equal(reminderWeekend.body.event_type, "reminder-daily");
   assert.deepEqual(reminderWeekend.body.client_payload,
     { scheduled: true, beijing_date: "2026-12-06" });
+
+  // UTC noon is Beijing 20:00. It dispatches only on January 10.
+  const annual = await runAnnual("2027-01-10T12:00:00Z");
+  assert.equal(annual.body.event_type, "annual-summary-event");
+  assert.deepEqual(annual.body.client_payload,
+    { scheduled: true, year: 2026, beijing_date: "2027-01-10" });
+  assert.deepEqual(plain(annual.logs[0].value),
+    { event: "scheduled_annual", status: "started", year: 2026, beijing_date: "2027-01-10" });
+  assert.equal(annual.logs[1].value.dispatch_type, "annual");
+  runAnnualNoop("2027-01-09T12:00:00Z");
 
   requests.length = 0;
   logs.length = 0;
