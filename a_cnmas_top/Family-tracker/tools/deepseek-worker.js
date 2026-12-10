@@ -86,9 +86,18 @@ const GH_PODCAST_EVENT = "podcast-completed-event";
 // Life reminders: the Cloudflare cron below fires this every day so the GitHub
 // workflow starts immediately instead of waiting in GitHub's schedule queue.
 const GH_REMINDER_DISPATCH_EVENT = "reminder-daily";
-// Beijing 04:00 == UTC 20:00 the previous day. Must match the Cron Trigger
-// added to this Worker in the dashboard.
-const GH_REMINDER_CRON = "0 20 * * *";
+// Both the finance and reminder jobs share a single Cron Trigger, e.g.
+// `0 8,20 * * *` (UTC). Because one trigger fires both slots, `controller.cron`
+// is identical for each, so the scheduled handler routes by the Beijing hour of
+// `controller.scheduledTime` instead. Reminder runs at Beijing 04:00
+// (== UTC 20:00 the previous day); every other firing is the finance slot,
+// which self-skips weekends.
+const REMINDER_BEIJING_HOUR = 4;
+
+// Beijing hour (0-23) of a Cron Trigger's scheduled time.
+function beijingHour(scheduledTime) {
+  return new Date(Number(scheduledTime) + 8 * 60 * 60 * 1000).getUTCHours();
+}
 
 const PODCAST_PATH = "/podcast";
 const DEEPSEEK_CHAT_PATH = "/deepseek-chat";
@@ -795,7 +804,7 @@ async function handleDeepSeekAnthropic(request, env, ctx, origin) {
 
 export default {
   async scheduled(controller, env, ctx) {
-    if (controller.cron === GH_REMINDER_CRON) {
+    if (beijingHour(controller.scheduledTime) === REMINDER_BEIJING_HOUR) {
       const beijing_date = beijingDate(controller.scheduledTime);
       workerLog("info", "scheduled_reminder", { status: "started", beijing_date });
       ctx.waitUntil(dispatchGitHub(env, GH_REMINDER_DISPATCH_EVENT, {

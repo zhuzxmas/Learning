@@ -41,7 +41,7 @@ async function run(isoTime) {
   logs.length = 0;
   let promise;
   context.worker.scheduled(
-    { scheduledTime: Date.parse(isoTime) },
+    { scheduledTime: Date.parse(isoTime), cron: "0 8,20 * * *" },
     { GH_DISPATCH_TOKEN: "test-token" },
     { waitUntil(value) { promise = value; } },
   );
@@ -54,7 +54,7 @@ async function runWeekend(isoTime) {
   requests.length = 0;
   let called = false;
   context.worker.scheduled(
-    { scheduledTime: Date.parse(isoTime) },
+    { scheduledTime: Date.parse(isoTime), cron: "0 8,20 * * *" },
     { GH_DISPATCH_TOKEN: "test-token" },
     { waitUntil() { called = true; } },
   );
@@ -66,8 +66,10 @@ async function runReminder(isoTime) {
   requests.length = 0;
   logs.length = 0;
   let promise;
+  // Reminder and finance share one Cron Trigger (`0 8,20 * * *`), so both
+  // invocations report the same `cron` value; routing is by scheduled time.
   context.worker.scheduled(
-    { scheduledTime: Date.parse(isoTime), cron: "0 20 * * *" },
+    { scheduledTime: Date.parse(isoTime), cron: "0 8,20 * * *" },
     { GH_DISPATCH_TOKEN: "test-token" },
     { waitUntil(value) { promise = value; } },
   );

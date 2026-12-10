@@ -222,9 +222,16 @@ prevents overlapping runs.
 Setup (one time, in the Cloudflare dashboard):
 
 1. `api.cnmas.top` Worker -> **Settings -> Triggers -> Cron Triggers** -> **Add**.
-2. Cron expression `0 20 * * *` (UTC = 04:00 Beijing). It must differ from the
-   finance schedule so `controller.cron` routes correctly.
-3. Redeploy the latest `tools/deepseek-worker.js` so the reminder branch runs.
+2. Use a **single** Cron expression `0 8,20 * * *` (UTC). It fires at UTC 08:00
+   (Beijing 16:00, the finance slot) and UTC 20:00 (Beijing 04:00, the reminder
+   slot). Both firings report the same `controller.cron` value, so the Worker
+   routes by the Beijing hour of `controller.scheduledTime`: hour `4` runs the
+   reminder (`reminder-daily`); every other firing runs the finance job, which
+   self-skips Saturday/Sunday. Using one trigger keeps the account's Cron Trigger
+   slots free (Free plan: 5 per account). If you prefer, you may instead keep two
+   separate triggers (`0 8 * * MON-FRI` finance + `0 20 * * *` reminder); the
+   hour-based routing works the same way.
+3. Redeploy the latest `tools/deepseek-worker.js` so the hour-based routing runs.
 4. Ensure the Worker secret `GH_DISPATCH_TOKEN` (fine-grained PAT with
    Contents:write on `zhuzxmas/Learning`) is present; the same token already
    authorizes `repository_dispatch`.
