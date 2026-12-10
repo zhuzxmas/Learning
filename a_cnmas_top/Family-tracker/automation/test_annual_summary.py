@@ -2,6 +2,7 @@
 """Network-free tests for annual_summary.py."""
 
 import unittest
+from unittest import mock
 
 import annual_summary
 import charts
@@ -58,14 +59,16 @@ class AnnualSummaryTests(unittest.TestCase):
             ]},
             "income": {"records": [
                 {"id": "salary", "date": "2024-01-01", "title": "工资", "payee": "A", "netAmount": 100},
-                {"id": "generated:stock-realized:x", "date": "2024-01-02", "title": "股票投资收入", "netAmount": 30},
+                {"id": "generated:stock-realized:x", "date": "2024-01-02", "title": "股票投资收入", "payee": "投资账户", "netAmount": 30},
             ]},
         }
         stats = annual_summary.compute_stats(2024, data)
         self.assertEqual(stats["expense"]["l1"]["生活"], 30)
         self.assertEqual(stats["expense"]["l2"]["生活 / 吃饭"], 10)
-        self.assertEqual(stats["income"]["total"], 100)
-        self.assertEqual(stats["income"]["generated_stock"], 30)
+        self.assertEqual(stats["income"]["total"], 130)
+        self.assertEqual(stats["income"]["gross"], 130)
+        self.assertEqual(stats["income"]["by_title"]["股票投资收入"], 30)
+        self.assertNotIn("generated_stock", stats["income"])
 
     def test_comparison_and_markdown_folds(self):
         self.assertEqual(annual_summary.comparison(5, 0)["change"], "新增")
@@ -107,6 +110,16 @@ class AnnualSummaryTests(unittest.TestCase):
         self.assertEqual(stats["health"]["weight_change"]["Child"], 2)
         self.assertEqual(stats["health"]["bp_systolic"]["Adult"], 125)
 
+    def test_income_gross_falls_back_to_net_plus_deductions(self):
+        data = {"income": {"records": [{
+            "id": "income", "date": "2024-01-01", "netAmount": 80,
+            "socialSecurity": 5, "housingFund": 10, "incomeTax": 5,
+            "title": "工资", "payee": "A",
+        }]}}
+        income = annual_summary.compute_stats(2024, data)["income"]
+        self.assertEqual(income["total"], 80)
+        self.assertEqual(income["gross"], 100)
+
     def test_beijing_podcast_boundary_and_travel_people(self):
         data = {
             "podcast": {"records": [{
@@ -124,8 +137,115 @@ class AnnualSummaryTests(unittest.TestCase):
         self.assertEqual(stats_2025["podcast"]["count"], 1)
         self.assertEqual(stats_2025["travel"]["by_person"], {"Nathan Zhu": 2.0})
 
+    def test_podcast_word_frequencies_use_episode_text_not_show(self):
+        data = {"podcast": {"records": [{
+            "completedAt": "2024-05-01T10:00:00Z", "showTitle": "不应统计",
+            "title": "AI AI 与家庭", "description": "家庭 分享 2024 https://x.test",
+            "review": "Practical practical 内容",
+        }]}}
+        freq = annual_summary.compute_stats(2024, data)["podcast"]["word_freq"]
+        self.assertEqual(freq["ai"], 2)
+        self.assertEqual(freq["practical"], 2)
+        self.assertNotIn("分享", freq)
+        self.assertNotIn("不应统计", freq)
+        self.assertEqual(list(freq.items()), sorted(freq.items(), key=lambda item: (-item[1], item[0])))
+
+    def test_life_generation_uses_quarters_then_target_only_editor(self):
+        current = annual_summary.compute_stats(2024, {
+            "summaries": [{"date": "2024-02-01", "text": "2月1日全家去了公园。"}],
+            "travel": [{"date": "2024-03-01", "title": "苏州"}],
+        })
+        previous = annual_summary.compute_stats(2023, {
+            "summaries": [{"date": "2023-02-01", "text": "PREVIOUS_SECRET"}],
+        })
+        calls = []
+        def fake_deepseek(key, model, system, user, max_tokens=None):
+            calls.append((system, user))
+            if "最终编辑" in system:
+                return "\n\n".join(heading + "\n事实。" for heading in annual_summary.LIFE_HEADINGS)
+            return "草稿"
+        with mock.patch.object(annual_summary, "_deepseek", side_effect=fake_deepseek):
+            prose = annual_summary.generate_prose(2024, current, previous, "key", "model")
+        self.assertIn("### 年度开篇", prose["生活记录（双周总结 + 旅行）"])
+        life_system, life_user = next(call for call in calls if "最终编辑" in call[0])
+        self.assertIn("最终编辑", life_system)
+        self.assertIn("第一季度", life_user)
+        self.assertIn("苏州", life_user)
+        self.assertIn("2024-03-01", life_user)
+        self.assertNotIn("PREVIOUS_SECRET", life_user)
+        self.assertIn("日期、人物、地点", calls[0][0])
+
+    def test_life_generation_does_not_drop_late_evidence(self):
+        late_marker = "年末不可遗漏标记"
+        large_text = "春季记录。\n\n" + ("中段事实。" * 5000) + "\n\n" + late_marker
+        current = annual_summary.compute_stats(2024, {
+            "summaries": [{"date": "2024-03-01", "text": large_text}],
+        })
+        previous = annual_summary.compute_stats(2023, {})
+        calls = []
+        def fake_deepseek(key, model, system, user, max_tokens=None):
+            calls.append(user)
+            if "最终编辑" in system:
+                return "\n\n".join(heading + "\n" + ("事实记录。" * 180)
+                                     for heading in annual_summary.LIFE_HEADINGS)
+            return "含事实的章节草稿"
+        with mock.patch.object(annual_summary, "_deepseek", side_effect=fake_deepseek):
+            annual_summary.generate_prose(2024, current, previous, "key", "model")
+        self.assertTrue(any(late_marker in user for user in calls))
+
+    def test_stock_events_table_and_chunked_chart(self):
+        rows = [
+            {"id": "buy", "code": "AAA", "account": "A", "date": "2023-01-01", "shares": -10, "total": -1000},
+            {"id": "sell", "code": "AAA", "account": "A", "date": "2024-02-01", "shares": 10, "total": 1200},
+        ]
+        current = annual_summary.compute_stats(2024, {"stock": rows})
+        previous = annual_summary.compute_stats(2023, {"stock": rows})
+        self.assertEqual(current["stock"]["events"][0]["kind"], "legacy")
+        markdown = annual_summary.render_markdown(
+            2024, current, previous, annual_summary._fallback_prose(2024, current, previous), {})
+        self.assertIn("| 2024-02-01 | AAA | A | 旧版清仓 | 200 | 1,000 | 1,200 | 0 |", markdown)
+        chart_data = annual_summary.generate_charts(2024, current, previous)
+        image = chart_data[annual_summary.FOLDS[1]][0][1]
+        self.assertTrue(image.startswith(b"\x89PNG\r\n\x1a\n"))
+
+    def test_legacy_dividend_is_a_separate_event_without_double_counting(self):
+        rows = [
+            {"id": "buy", "code": "AAA", "account": "A", "date": "2024-01-01",
+             "shares": -10, "total": -1000},
+            {"id": "dividend", "code": "AAA", "account": "A", "date": "2024-06-01",
+             "shares": 0, "total": 50},
+            {"id": "sell", "code": "AAA", "account": "A", "date": "2024-12-01",
+             "shares": 10, "total": 1200},
+        ]
+        stock = annual_summary.compute_stats(2024, {"stock": rows})["stock"]
+        self.assertEqual([(row["kind"], row["pnl"]) for row in stock["events"]],
+                         [("dividend", 50), ("legacy", 200)])
+        self.assertEqual(stock["pnl"], 250)
+        self.assertEqual(stock["dividends"], 50)
+
+    def test_podcast_top_words_only_uses_current_year_keys(self):
+        rows = annual_summary._word_yoy_rows(
+            {"本年词": 2}, {"上年词": 9, "本年词": 1})
+        self.assertEqual(rows, [("本年词", 2, 1, "次")])
+
+    def test_deepseek_rejects_truncated_completion(self):
+        response = mock.Mock()
+        response.raise_for_status.return_value = None
+        response.json.return_value = {"choices": [{
+            "finish_reason": "length", "message": {"content": "partial"},
+        }]}
+        with mock.patch.object(annual_summary.requests, "post", return_value=response):
+            with self.assertRaisesRegex(RuntimeError, "truncated"):
+                annual_summary._deepseek("key", "model", "system", "user", max_tokens=10)
+
     def test_chart_is_png(self):
         image = charts.simple_monthly([1] + [0] * 11, [0] * 12, "Test", "Count")
+        self.assertTrue(image.startswith(b"\x89PNG\r\n\x1a\n"))
+
+    def test_word_cloud_is_png_when_dependency_available(self):
+        image = charts.word_cloud({"家庭": 3, "成长": 2})
+        if image is None:
+            self.skipTest("wordcloud dependency or font unavailable")
         self.assertTrue(image.startswith(b"\x89PNG\r\n\x1a\n"))
 
 

@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>年度总结预览示例</title>
+  <style>
+    :root {
+      --ink: #18251e;
+      --muted: #647168;
+      --paper: #fffef9;
+      --canvas: #edf2eb;
+      --green: #2f6f4e;
+      --green-soft: #e7f1e9;
+      --blue: #3366a3;
+      --orange: #d18431;
+      --red: #b94a48;
+      --line: #dbe3da;
+      --shadow: 0 18px 55px rgba(27, 55, 37, .12);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background:
+        radial-gradient(circle at 8% 2%, rgba(119, 161, 120, .18), transparent 30rem),
+        linear-gradient(180deg, #f3f6f0, var(--canvas));
+      font: 15px/1.65 "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+    }
+    .topbar {
+      position: sticky; top: 0; z-index: 20;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      padding: 10px max(16px, calc((100vw - 1060px) / 2));
+      color: #fff; background: rgba(31, 78, 53, .95); backdrop-filter: blur(12px);
+      box-shadow: 0 4px 20px rgba(23, 55, 36, .18);
+    }
+    .topbar strong { letter-spacing: .03em; }
+    .top-actions { display: flex; gap: 8px; }
+    button {
+      border: 1px solid rgba(255,255,255,.35); border-radius: 999px;
+      padding: 7px 12px; color: #fff; background: rgba(255,255,255,.12);
+      cursor: pointer; font: inherit;
+    }
+    button:hover { background: rgba(255,255,255,.22); }
+    main {
+      width: min(1060px, calc(100% - 28px)); margin: 28px auto 60px;
+      padding: clamp(20px, 4vw, 52px); background: var(--paper);
+      border: 1px solid rgba(82, 108, 86, .18); border-radius: 20px; box-shadow: var(--shadow);
+    }
+    .preview-banner {
+      display: flex; align-items: flex-start; gap: 12px; margin-bottom: 30px;
+      padding: 13px 15px; border: 1px solid #e9c97e; border-radius: 10px;
+      color: #6d4b08; background: #fff8df;
+    }
+    .badge {
+      flex: 0 0 auto; padding: 2px 9px; border-radius: 999px;
+      color: #fff; background: #b97810; font-size: 12px; font-weight: 700;
+    }
+    .eyebrow { color: var(--green); font-size: 12px; font-weight: 800; letter-spacing: .18em; }
+    h1 { margin: 6px 0 8px; font: 800 clamp(32px, 6vw, 58px)/1.08 Georgia, "Songti SC", serif; }
+    .lede { max-width: 760px; margin: 0 0 26px; color: #46534b; font-size: 17px; }
+    h2 { margin: 32px 0 14px; font-size: 22px; }
+    h3 { margin: 26px 0 10px; font-size: 17px; color: #284936; }
+    .metrics {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 11px;
+      margin: 18px 0 28px;
+    }
+    .metric { padding: 15px; border: 1px solid var(--line); border-radius: 12px; background: #fafcf8; }
+    .metric-label { color: var(--muted); font-size: 12px; }
+    .metric-value { margin-top: 3px; font-size: 21px; font-weight: 800; font-variant-numeric: tabular-nums; }
+    .metric-delta { margin-top: 3px; color: var(--green); font-size: 12px; }
+    .negative { color: var(--red); }
+    .fold {
+      margin: 15px 0; border: 1px solid var(--line); border-radius: 13px;
+      background: #fcfdfb; overflow: clip;
+    }
+    .fold > summary {
+      display: flex; align-items: center; gap: 10px; padding: 15px 18px;
+      color: #234f39; background: #eff6f0; cursor: pointer; font-size: 17px; font-weight: 800;
+      list-style: none; user-select: none;
+    }
+    .fold > summary::-webkit-details-marker { display: none; }
+    .fold > summary::before { content: "+"; width: 23px; height: 23px; border-radius: 50%; text-align: center; line-height: 21px; border: 1px solid #91aa96; }
+    .fold[open] > summary::before { content: "−"; }
+    .fold[open] > summary { border-bottom: 1px solid var(--line); }
+    .fold-body { padding: 8px 18px 22px; }
+    .description { padding: 11px 13px; border-left: 4px solid #75a07e; background: #f5f9f4; color: #46534b; }
+    .table-wrap { max-width: 100%; overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+    th, td { padding: 9px 10px; border-bottom: 1px solid #e8ede7; text-align: right; white-space: nowrap; }
+    th:first-child, td:first-child { text-align: left; }
+    th { color: #405248; background: #f5f7f3; font-weight: 700; }
+    tr:last-child td { border-bottom: 0; }
+    .up { color: var(--red); } .down { color: var(--green); }
+    .chart {
+      margin: 18px 0 7px; padding: 14px 12px 8px; border: 1px solid var(--line);
+      border-radius: 12px; background: #fff;
+    }
+    .chart-title { margin: 0 0 8px; color: #35463c; font-size: 13px; font-weight: 800; }
+    .chart svg { display: block; width: 100%; height: auto; }
+    .legend { display: flex; gap: 14px; margin-top: 5px; color: var(--muted); font-size: 11px; }
+    .dot { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 2px; }
+    .word-cloud { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; min-height: 230px; padding: 22px; background: radial-gradient(circle, #f8fbf6, #fff); }
+    .word-cloud span { color: hsl(var(--h), 42%, 38%); font-size: calc(13px + var(--w) * 3px); font-weight: 700; line-height: 1; transform: rotate(var(--r)); }
+    .life-article { color: #34443a; }
+    .life-article h3 { margin-top: 22px; }
+    .life-article p { margin: 8px 0; text-align: justify; }
+    .closing { margin-top: 34px; padding: 20px 22px; border-radius: 14px; color: #f5fff7; background: #285d41; }
+    .closing h2 { margin: 0 0 7px; color: #fff; }
+    .footnote { margin-top: 25px; color: var(--muted); font-size: 12px; text-align: center; }
+    @media (max-width: 760px) {
+      .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      main { width: min(100% - 16px, 1060px); margin-top: 12px; border-radius: 14px; }
+      .topbar { padding: 9px 10px; }
+      .topbar strong { font-size: 13px; }
+      button { padding: 6px 9px; font-size: 12px; }
+      .fold-body { padding-inline: 10px; }
+    }
+    @media print {
+      body { background: #fff; } .topbar, .preview-banner { display: none; }
+      main { width: 100%; margin: 0; padding: 0; border: 0; box-shadow: none; }
+      details { break-inside: avoid; } details > * { display: block !important; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <strong>年度总结 · 代码结构预览</strong>
+    <div class="top-actions">
+      <button type="button" onclick="setFolds(true)">全部展开</button>
+      <button type="button" onclick="setFolds(false)">全部收起</button>
+    </div>
+  </header>
+  <main>
+    <div class="preview-banner">
+      <span class="badge">预览示例</span>
+      <div><strong>所有数字、文字和图表均为虚构示例。</strong><br>此文件基于已实现的年度报告代码结构，不读取 OneDrive、不调用 DeepSeek，也不会发布博客。</div>
+    </div>
+
+    <div class="eyebrow">FAMILY TRACKER · ANNUAL REVIEW</div>
+    <h1>2026 年度总结</h1>
+    <p class="lede">这一年，家庭记录保持了稳定的连续性：含投资收益的税前与税后总收入稳步增长，支出结构从一次性大额项目回归日常，生活足迹、播客和健康数据也共同构成了可回看的家庭时间线。</p>
+
+    <h2>年度关键指标</h2>
+    <section class="metrics" aria-label="年度关键指标">
+      <div class="metric"><div class="metric-label">税前总收入（含投资收益）</div><div class="metric-value">¥ 568,400</div><div class="metric-delta">同比 +7.0%</div></div>
+      <div class="metric"><div class="metric-label">税后总收入（含投资收益）</div><div class="metric-value">¥ 486,200</div><div class="metric-delta">同比 +6.8%</div></div>
+      <div class="metric"><div class="metric-label">家庭支出</div><div class="metric-value">¥ 238,640</div><div class="metric-delta down">同比 −4.2%</div></div>
+      <div class="metric"><div class="metric-label">收支结余</div><div class="metric-value">¥ 247,560</div><div class="metric-delta">同比 +20.3%</div></div>
+      <div class="metric"><div class="metric-label">股票已实现盈亏</div><div class="metric-value">¥ 28,460</div><div class="metric-delta">同比 +12.1%</div></div>
+      <div class="metric"><div class="metric-label">旅行记录</div><div class="metric-value">9 次</div><div class="metric-delta">同比 +2 次</div></div>
+      <div class="metric"><div class="metric-label">播客</div><div class="metric-value">63 集</div><div class="metric-delta">累计 51.4 小时</div></div>
+      <div class="metric"><div class="metric-label">看病记录</div><div class="metric-value">11 次</div><div class="metric-delta down">同比 −3 次</div></div>
+    </section>
+
+    <details class="fold">
+      <summary>支出与收入</summary>
+      <div class="fold-body">
+        <p class="description">家庭总收入直接汇总收入记录中的全部项目，已经包含股票投资收入与理财收益；投资折叠区只做进一步分析，不再重复加总。税前总收入按工资税前结构汇总，缺少税前结构的投资及其他收入按其实际收入计入；税后总收入用于计算结余和结余率。</p>
+        <h3>收支同比</h3>
+        <div class="table-wrap"><table><thead><tr><th>指标</th><th>本年</th><th>上年</th><th>变化</th><th>变化率</th></tr></thead><tbody>
+          <tr><td>家庭税前总收入（含投资收益）</td><td>568,400元</td><td>531,200元</td><td class="up">+37,200元</td><td class="up">+7.0%</td></tr>
+          <tr><td>家庭税后总收入（含投资收益）</td><td>486,200元</td><td>455,100元</td><td class="up">+31,100元</td><td class="up">+6.8%</td></tr>
+          <tr><td>家庭支出</td><td>238,640元</td><td>249,080元</td><td class="down">−10,440元</td><td class="down">−4.2%</td></tr>
+          <tr><td>收支结余</td><td>247,560元</td><td>206,020元</td><td class="up">+41,540元</td><td class="up">+20.2%</td></tr>
+          <tr><td>结余率</td><td>50.9%</td><td>45.3%</td><td class="up">+5.6%</td><td class="up">+12.4%</td></tr>
+        </tbody></table></div>
+        <div class="chart"><p class="chart-title">收入 / 支出 / 结余（月度）</p>
+          <svg viewBox="0 0 760 260" role="img" aria-label="月度收支示例柱线图">
+            <g stroke="#e5e9e3" stroke-width="1"><path d="M50 40H740M50 90H740M50 140H740M50 190H740M50 240H740"/></g>
+            <g fill="#2f6f4e"> <rect x="65" y="94" width="17" height="146"/><rect x="121" y="90" width="17" height="150"/><rect x="177" y="86" width="17" height="154"/><rect x="233" y="75" width="17" height="165"/><rect x="289" y="83" width="17" height="157"/><rect x="345" y="68" width="17" height="172"/><rect x="401" y="72" width="17" height="168"/><rect x="457" y="76" width="17" height="164"/><rect x="513" y="69" width="17" height="171"/><rect x="569" y="78" width="17" height="162"/><rect x="625" y="64" width="17" height="176"/><rect x="681" y="46" width="17" height="194"/></g>
+            <g fill="#d18431"><rect x="84" y="165" width="17" height="75"/><rect x="140" y="170" width="17" height="70"/><rect x="196" y="154" width="17" height="86"/><rect x="252" y="162" width="17" height="78"/><rect x="308" y="160" width="17" height="80"/><rect x="364" y="149" width="17" height="91"/><rect x="420" y="158" width="17" height="82"/><rect x="476" y="145" width="17" height="95"/><rect x="532" y="168" width="17" height="72"/><rect x="588" y="159" width="17" height="81"/><rect x="644" y="148" width="17" height="92"/><rect x="700" y="137" width="17" height="103"/></g>
+            <polyline fill="none" stroke="#3366a3" stroke-width="3" points="92,128 148,130 204,119 260,115 316,120 372,105 428,111 484,109 540,108 596,112 652,96 708,79"/>
+            <g fill="#647168" font-size="11" text-anchor="middle"><text x="92" y="256">1</text><text x="148" y="256">2</text><text x="204" y="256">3</text><text x="260" y="256">4</text><text x="316" y="256">5</text><text x="372" y="256">6</text><text x="428" y="256">7</text><text x="484" y="256">8</text><text x="540" y="256">9</text><text x="596" y="256">10</text><text x="652" y="256">11</text><text x="708" y="256">12</text></g>
+          </svg><div class="legend"><span><i class="dot" style="background:#2f6f4e"></i>收入</span><span><i class="dot" style="background:#d18431"></i>支出</span><span><i class="dot" style="background:#3366a3"></i>结余</span></div>
+        </div>
+        <h3>一级支出分类</h3>
+        <div class="table-wrap"><table><thead><tr><th>分类</th><th>本年</th><th>上年</th><th>变化</th><th>变化率</th></tr></thead><tbody>
+          <tr><td>日常生活</td><td>96,420元</td><td>91,800元</td><td class="up">+4,620元</td><td class="up">+5.0%</td></tr>
+          <tr><td>旅游度假</td><td>48,760元</td><td>36,200元</td><td class="up">+12,560元</td><td class="up">+34.7%</td></tr>
+          <tr><td>家庭固定支出</td><td>39,100元</td><td>40,300元</td><td class="down">−1,200元</td><td class="down">−3.0%</td></tr>
+          <tr><td>教育与成长</td><td>27,800元</td><td>24,600元</td><td class="up">+3,200元</td><td class="up">+13.0%</td></tr>
+        </tbody></table></div>
+        <h3>二级支出分类（节选）</h3>
+        <div class="table-wrap"><table><thead><tr><th>一级 / 二级</th><th>本年</th><th>上年</th><th>变化</th><th>变化率</th></tr></thead><tbody>
+          <tr><td>日常生活 / 餐饮</td><td>42,360元</td><td>39,100元</td><td class="up">+3,260元</td><td class="up">+8.3%</td></tr>
+          <tr><td>日常生活 / 行车交通</td><td>19,800元</td><td>24,600元</td><td class="down">−4,800元</td><td class="down">−19.5%</td></tr>
+          <tr><td>旅游度假 / 国内旅行</td><td>31,200元</td><td>18,500元</td><td class="up">+12,700元</td><td class="up">+68.6%</td></tr>
+        </tbody></table></div>
+      </div>
+    </details>
+
+    <details class="fold">
+      <summary>投资（股票 / 理财）</summary>
+      <div class="fold-body">
+        <p class="description">投资部分沿用网页“统计分析”的完整历史移动平均成本口径，并兼容旧版清仓周期。股票和理财收益已经包含在家庭收入中，本节只分析每笔收益、分红、持仓及产品表现，不再次加入收入。</p>
+        <div class="table-wrap"><table><thead><tr><th>指标</th><th>本年</th><th>上年</th><th>变化</th><th>变化率</th></tr></thead><tbody>
+          <tr><td>股票已实现盈亏</td><td>28,460元</td><td>25,380元</td><td class="up">+3,080元</td><td class="up">+12.1%</td></tr>
+          <tr><td>股票分红</td><td>8,240元</td><td>6,930元</td><td class="up">+1,310元</td><td class="up">+18.9%</td></tr>
+          <tr><td>股票交易笔数</td><td>34笔</td><td>41笔</td><td class="down">−7笔</td><td class="down">−17.1%</td></tr>
+          <tr><td>理财到期收益</td><td>6,780元</td><td>5,990元</td><td class="up">+790元</td><td class="up">+13.2%</td></tr>
+        </tbody></table></div>
+        <div class="chart"><p class="chart-title">股票逐笔已实现盈亏（按日期与交易顺序）</p>
+          <svg viewBox="0 0 760 245" role="img" aria-label="股票逐笔盈亏示例图"><g stroke="#e5e9e3"><path d="M45 55H735M45 115H735M45 175H735M45 225H735"/></g><line x1="45" y1="175" x2="735" y2="175" stroke="#98a49d"/>
+            <g fill="#2f6f4e"><rect x="65" y="132" width="45" height="43"/><rect x="185" y="101" width="45" height="74"/><rect x="305" y="145" width="45" height="30"/><rect x="425" y="77" width="45" height="98"/><rect x="665" y="119" width="45" height="56"/></g><g fill="#b94a48"><rect x="125" y="175" width="45" height="24"/><rect x="245" y="175" width="45" height="39"/><rect x="365" y="175" width="45" height="15"/><rect x="485" y="175" width="45" height="30"/><rect x="605" y="175" width="45" height="18"/></g><g fill="#647168" font-size="9" text-anchor="end"><text transform="translate(105 238) rotate(-35)">02-01 示例A 卖出</text><text transform="translate(225 238) rotate(-35)">04-12 示例B 股息</text><text transform="translate(345 238) rotate(-35)">07-08 示例C 清仓</text><text transform="translate(465 238) rotate(-35)">09-21 示例D 卖出</text><text transform="translate(705 238) rotate(-35)">12-16 示例E 卖出</text></g></svg>
+          <div class="legend"><span><i class="dot" style="background:#2f6f4e"></i>逐笔盈利</span><span><i class="dot" style="background:#b94a48"></i>逐笔亏损</span></div>
+        </div>
+        <h3>本年逐笔已实现事件（节选）</h3><div class="table-wrap"><table><thead><tr><th>日期</th><th>代码</th><th>账户</th><th>类型</th><th>盈亏</th><th>成本</th><th>收入</th><th>剩余股数</th></tr></thead><tbody><tr><td>2026-02-01</td><td>示例A</td><td>主账户</td><td>卖出</td><td class="up">+4,260</td><td>18,500</td><td>22,760</td><td>300</td></tr><tr><td>2026-04-12</td><td>示例B</td><td>教育账户</td><td>股息</td><td class="up">+1,180</td><td>0</td><td>1,180</td><td>800</td></tr><tr><td>2026-06-20</td><td>示例C</td><td>主账户</td><td>旧版清仓</td><td class="down">−2,160</td><td>31,800</td><td>29,640</td><td>0</td></tr></tbody></table></div>
+        <h3>股票代码（节选）</h3>
+        <div class="table-wrap"><table><thead><tr><th>代码</th><th>本年盈亏</th><th>上年盈亏</th><th>变化</th><th>变化率</th></tr></thead><tbody><tr><td>示例A</td><td>15,400元</td><td>9,600元</td><td class="up">+5,800元</td><td class="up">+60.4%</td></tr><tr><td>示例B</td><td>8,260元</td><td>11,300元</td><td class="down">−3,040元</td><td class="down">−26.9%</td></tr></tbody></table></div>
+      </div>
+    </details>
+
+    <details class="fold">
+      <summary>Celine 存钱罐</summary>
+      <div class="fold-body">
+        <p class="description">本年存入次数和净变化均高于上年，期间有两次计划性取出；年末余额仍保持增长。余额使用截至年末的完整历史记录计算，不只累加当年流水。</p>
+        <div class="table-wrap"><table><thead><tr><th>指标</th><th>本年</th><th>上年</th><th>变化</th><th>变化率</th></tr></thead><tbody><tr><td>存入</td><td>18,600元</td><td>14,200元</td><td class="up">+4,400元</td><td class="up">+31.0%</td></tr><tr><td>取出</td><td>3,500元</td><td>2,800元</td><td class="up">+700元</td><td class="up">+25.0%</td></tr><tr><td>年度净变化</td><td>15,100元</td><td>11,400元</td><td class="up">+3,700元</td><td class="up">+32.5%</td></tr><tr><td>年末余额</td><td>46,300元</td><td>31,200元</td><td class="up">+15,100元</td><td class="up">+48.4%</td></tr></tbody></table></div>
+        <div class="chart"><p class="chart-title">存钱罐余额走势</p><svg viewBox="0 0 760 220"><g stroke="#e5e9e3"><path d="M45 40H735M45 90H735M45 140H735M45 190H735"/></g><path d="M55 176 C115 168,130 160,180 151 S270 136,330 126 S430 103,490 93 S590 72,705 40" fill="none" stroke="#2f6f4e" stroke-width="4"/><path d="M55 176 C115 168,130 160,180 151 S270 136,330 126 S430 103,490 93 S590 72,705 40 L705 190 L55 190Z" fill="#dfeee2" opacity=".8"/><circle cx="705" cy="40" r="5" fill="#2f6f4e"/></svg></div>
+      </div>
+    </details>
+
+    <details class="fold">
+      <summary>生活记录（双周总结 + 旅行）</summary>
+      <div class="fold-body">
+        <p class="description">真实报告会先从全年双周总结分块提取事实，再生成四个详细季度章节，最后只做排序、衔接、去重与润色。证据丰富时文章目标约 5,000–8,000 个中文字，特别丰富时可到 10,000；证据少时允许更短，禁止凑字或编造。</p>
+        <article class="life-article">
+          <h3>年度开篇</h3>
+          <p>这一年的生活不是由一个结论组成，而是由许多分散在双周记录里的具体片段逐渐累积起来。真实文章会从材料中保留明确日期、人物、地点、事件、决定、已经表达的感受，以及计划与完成状态；这里仅用短篇虚构文字展示最终长文章的排版与节奏。</p>
+          <h3>第一季度</h3>
+          <p>年初的记录主要围绕家庭节奏重新建立。几次周末活动让日常从假期状态过渡到稳定安排，工作与照护任务也在记录中逐步形成更清晰的边界。真实报告会继续展开双周总结中明确写下的具体事件，而不会根据结果倒推动机。</p>
+          <h3>第二季度</h3>
+          <p>天气转暖后，户外活动和短途出行增加。文章会按时间串联记录中出现的地点、同行人和事件，并明确区分“准备做”“正在做”与“已经完成”，不会把计划直接写成成果。</p>
+          <h3>第三季度</h3>
+          <p>第三季度的示例章节展示更密集的旅行与家庭经历。真实生成过程会保留材料中的细节和原本表达的心情，但不会根据旅行地点想象行程、体验或感受，也不会将不同双周总结里的事件误合并。</p>
+          <h3>第四季度</h3>
+          <p>年末记录通常会自然包含收尾、复盘和下一年安排。最终编辑只会去除季度草稿之间的重复，并增加不包含新事实的过渡句；如果材料没有明确说明某件事的原因或结果，文章会省略而不是补写。</p>
+          <h3>贯穿全年的主题与变化</h3>
+          <p>只有当同一主题在多个季度都有证据时，真实文章才会将其归纳为全年变化。若记录不足以支持某种趋势，报告不会为了结构完整而强行得出结论。</p>
+          <h3>旅行与共同经历</h3>
+          <p>旅行章节会结合旅行地图中的日期、地点、同行人和备注，与季度生活记录相互印证。地图只提供已记录事实，不会被用来自动生成不存在的活动细节。</p>
+          <h3>年末回望</h3>
+          <p>最终文章以现有证据收束全年，不追求固定字数。完整性和可追溯性优先于篇幅；内容丰富时适当展开，内容有限时则保持克制。</p>
+        </article>
+        <div class="table-wrap"><table><thead><tr><th>指标</th><th>本年</th><th>上年</th><th>变化</th><th>变化率</th></tr></thead><tbody><tr><td>旅行记录</td><td>9次</td><td>7次</td><td class="up">+2次</td><td class="up">+28.6%</td></tr><tr><td>到访地点</td><td>8个</td><td>6个</td><td class="up">+2个</td><td class="up">+33.3%</td></tr><tr><td>同行人</td><td>4人</td><td>3人</td><td class="up">+1人</td><td class="up">+33.3%</td></tr></tbody></table></div>
+        <div class="chart"><p class="chart-title">旅行记录（月度，本年 vs 上年）</p><svg viewBox="0 0 760 220"><g stroke="#e5e9e3"><path d="M45 45H735M45 95H735M45 145H735M45 195H735"/></g><g fill="#2f6f4e"><rect x="65" y="145" width="24" height="50"/><rect x="233" y="95" width="24" height="100"/><rect x="345" y="145" width="24" height="50"/><rect x="457" y="45" width="24" height="150"/><rect x="625" y="95" width="24" height="100"/></g><g fill="#b8c2cc"><rect x="91" y="145" width="24" height="50"/><rect x="259" y="145" width="24" height="50"/><rect x="371" y="145" width="24" height="50"/><rect x="483" y="95" width="24" height="100"/><rect x="651" y="145" width="24" height="50"/></g></svg><div class="legend"><span><i class="dot" style="background:#2f6f4e"></i>本年</span><span><i class="dot" style="background:#b8c2cc"></i>上年</span></div></div>
+        <h3>地点（节选）</h3><div class="table-wrap"><table><thead><tr><th>地点</th><th>本年</th><th>上年</th><th>变化</th><th>变化率</th></tr></thead><tbody><tr><td>城市A</td><td>3次</td><td>1次</td><td class="up">+2次</td><td class="up">+200%</td></tr><tr><td>景区B</td><td>2次</td><td>2次</td><td>0</td><td>持平</td></tr></tbody></table></div>
+      </div>
+    </details>
+
+    <details class="fold">
+      <summary>播客</summary>
+      <div class="fold-body">
+        <p class="description">全年听完 63 集、合计约 51 小时，收听节奏在通勤恢复后更稳定。科技与访谈类仍占主导，已完成评价的节目比例提高；未记录时长的单集不做推测。</p>
+        <div class="table-wrap"><table><thead><tr><th>指标</th><th>本年</th><th>上年</th><th>变化</th><th>变化率</th></tr></thead><tbody><tr><td>听完集数</td><td>63集</td><td>48集</td><td class="up">+15集</td><td class="up">+31.3%</td></tr><tr><td>总时长</td><td>51.4小时</td><td>43.2小时</td><td class="up">+8.2小时</td><td class="up">+19.0%</td></tr><tr><td>评价数</td><td>22篇</td><td>14篇</td><td class="up">+8篇</td><td class="up">+57.1%</td></tr></tbody></table></div>
+        <div class="chart"><p class="chart-title">听完播客（月度，本年 vs 上年）</p><svg viewBox="0 0 760 220"><g stroke="#e5e9e3"><path d="M45 45H735M45 95H735M45 145H735M45 195H735"/></g><g fill="#2f6f4e"><rect x="60" y="115" width="21" height="80"/><rect x="116" y="135" width="21" height="60"/><rect x="172" y="95" width="21" height="100"/><rect x="228" y="75" width="21" height="120"/><rect x="284" y="115" width="21" height="80"/><rect x="340" y="55" width="21" height="140"/><rect x="396" y="95" width="21" height="100"/><rect x="452" y="115" width="21" height="80"/><rect x="508" y="75" width="21" height="120"/><rect x="564" y="95" width="21" height="100"/><rect x="620" y="55" width="21" height="140"/><rect x="676" y="35" width="21" height="160"/></g><g fill="#b8c2cc"><rect x="82" y="135" width="17" height="60"/><rect x="138" y="155" width="17" height="40"/><rect x="194" y="115" width="17" height="80"/><rect x="250" y="115" width="17" height="80"/><rect x="306" y="135" width="17" height="60"/><rect x="362" y="95" width="17" height="100"/><rect x="418" y="115" width="17" height="80"/><rect x="474" y="135" width="17" height="60"/><rect x="530" y="115" width="17" height="80"/><rect x="586" y="115" width="17" height="80"/><rect x="642" y="95" width="17" height="100"/><rect x="698" y="75" width="17" height="120"/></g></svg></div>
+        <div class="chart"><p class="chart-title">播客高频词云（标题 + 简介 + 个人评价）</p><div class="word-cloud" aria-label="播客高频词云示例">
+          <span style="--w:7;--h:145;--r:-2deg">家庭</span><span style="--w:6;--h:210;--r:1deg">成长</span><span style="--w:5;--h:32;--r:-1deg">科技</span><span style="--w:5;--h:170;--r:3deg">投资</span><span style="--w:4;--h:260;--r:-3deg">教育</span><span style="--w:4;--h:90;--r:2deg">健康</span><span style="--w:3;--h:300;--r:0deg">旅行</span><span style="--w:3;--h:120;--r:-2deg">历史</span><span style="--w:2;--h:20;--r:2deg">人工智能</span><span style="--w:2;--h:230;--r:-1deg">职业</span><span style="--w:2;--h:55;--r:3deg">城市</span><span style="--w:1;--h:190;--r:0deg">阅读</span>
+        </div></div>
+        <h3>高频词 Top 20（节选）</h3><div class="table-wrap"><table><thead><tr><th>词语</th><th>本年</th><th>上年</th><th>变化</th><th>变化率</th></tr></thead><tbody><tr><td>家庭</td><td>38</td><td>24</td><td class="up">+14</td><td class="up">+58.3%</td></tr><tr><td>成长</td><td>31</td><td>20</td><td class="up">+11</td><td class="up">+55.0%</td></tr><tr><td>科技</td><td>26</td><td>29</td><td class="down">−3</td><td class="down">−10.3%</td></tr></tbody></table></div>
+        <h3>节目（节选）</h3><div class="table-wrap"><table><thead><tr><th>节目</th><th>本年</th><th>上年</th><th>变化</th><th>变化率</th></tr></thead><tbody><tr><td>示例访谈</td><td>18集</td><td>12集</td><td class="up">+6集</td><td class="up">+50.0%</td></tr><tr><td>示例科技</td><td>15集</td><td>16集</td><td class="down">−1集</td><td class="down">−6.3%</td></tr></tbody></table></div>
+      </div>
+    </details>
+
+    <details class="fold">
+      <summary>看病与健康（含孩子成长）</summary>
+      <div class="fold-body">
+        <p class="description">就诊次数和个人支付较上年下降，常规体重与血压记录更连续。系统依据完整历史中是否出现过低于 90 cm 的身高数据自动识别儿童；示例儿童全年身高增长 7.2 cm、体重增长 2.4 kg。</p>
+        <div class="table-wrap"><table><thead><tr><th>指标</th><th>本年</th><th>上年</th><th>变化</th><th>变化率</th></tr></thead><tbody><tr><td>就诊次数</td><td>11次</td><td>14次</td><td class="down">−3次</td><td class="down">−21.4%</td></tr><tr><td>医疗总费用</td><td>18,460元</td><td>21,300元</td><td class="down">−2,840元</td><td class="down">−13.3%</td></tr><tr><td>个人支付</td><td>6,240元</td><td>8,100元</td><td class="down">−1,860元</td><td class="down">−23.0%</td></tr><tr><td>儿童A身高增长</td><td>7.2cm</td><td>9.1cm</td><td class="down">−1.9cm</td><td class="down">−20.9%</td></tr><tr><td>儿童A体重增长</td><td>2.4kg</td><td>3.0kg</td><td class="down">−0.6kg</td><td class="down">−20.0%</td></tr></tbody></table></div>
+        <div class="chart"><p class="chart-title">孩子身高走势（示例）</p><svg viewBox="0 0 760 220"><g stroke="#e5e9e3"><path d="M45 40H735M45 90H735M45 140H735M45 190H735"/></g><polyline fill="none" stroke="#2f6f4e" stroke-width="4" points="60,180 165,163 270,145 375,119 480,92 585,67 700,38"/><g fill="#2f6f4e"><circle cx="60" cy="180" r="5"/><circle cx="165" cy="163" r="5"/><circle cx="270" cy="145" r="5"/><circle cx="375" cy="119" r="5"/><circle cx="480" cy="92" r="5"/><circle cx="585" cy="67" r="5"/><circle cx="700" cy="38" r="5"/></g><g fill="#647168" font-size="11"><text x="48" y="205">1月</text><text x="255" y="205">5月</text><text x="465" y="205">9月</text><text x="680" y="205">12月</text></g></svg></div>
+        <h3>健康记录人次</h3><div class="table-wrap"><table><thead><tr><th>人员</th><th>本年</th><th>上年</th><th>变化</th><th>变化率</th></tr></thead><tbody><tr><td>成员A</td><td>26次</td><td>18次</td><td class="up">+8次</td><td class="up">+44.4%</td></tr><tr><td>成员B</td><td>20次</td><td>16次</td><td class="up">+4次</td><td class="up">+25.0%</td></tr><tr><td>儿童A</td><td>14次</td><td>10次</td><td class="up">+4次</td><td class="up">+40.0%</td></tr></tbody></table></div>
+      </div>
+    </details>
+
+    <section class="closing"><h2>写在最后</h2><p>数据不会替家庭生活下结论，但能让那些容易被遗忘的变化变得清晰：更稳定的结余、更有节奏的记录、孩子一点点长高，以及共同走过的地方。愿下一年继续认真生活，也继续留下真实、可回看的家庭记忆。</p></section>
+    <p class="footnote">Standalone mock preview · Based on the implemented annual report code · No personal data</p>
+  </main>
+  <script>
+    function setFolds(open) {
+      document.querySelectorAll('details.fold').forEach(function (item) { item.open = open; });
+    }
+  </script>
+</body>
+</html>

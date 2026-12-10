@@ -159,22 +159,50 @@ def income_expense_net(months, income, expense, net, title="收入 / 支出 / �
     return _finish(fig)
 
 
-def investment_monthly(months, pnl, cumulative, title="股票已实现盈亏（月度，累计）"):
+def stock_event_pnl(events, title="股票逐笔已实现盈亏"):
     _apply_font()
-    if not any(pnl):
+    if not events:
         return _empty()
-    fig, ax = plt.subplots(figsize=(10, 4.2))
-    colors = [GAIN if v >= 0 else LOSS for v in pnl]
-    ax.bar(months, pnl, color=colors, label="当月盈亏")
-    ax.plot(months, cumulative, color=ACCENT, marker="o", linewidth=2, label="累计盈亏")
+    values = [float(event.get("pnl") or 0) for event in events]
+    kind_names = {"sale": "卖出", "dividend": "股息", "legacy": "清仓"}
+    labels = ["%s %s %s %s #%s" % (
+                  str(event.get("date") or "")[5:],
+                  event.get("code") or "—",
+                  str(event.get("account") or "—")[:8],
+                  kind_names.get(event.get("kind"), "事件"),
+                  str(event.get("transactionId") or event.get("closingTransactionId") or "—")[-5:])
+              for event in events]
+    fig, ax = plt.subplots(figsize=(max(10, len(events) * 0.48), 4.5))
+    x = list(range(len(events)))
+    colors = [GAIN if value >= 0 else LOSS for value in values]
+    ax.bar(x, values, color=colors)
     ax.axhline(0, color="#999", linewidth=0.8)
-    ax.set_xticks(list(range(1, 13)))
-    ax.set_xticklabels([str(m) + "月" for m in range(1, 13)])
+    ax.set_xticks(x)
+    ax.set_xticklabels(labels, rotation=45, ha="right")
     ax.set_title(title, fontsize=13, pad=10)
     ax.set_ylabel("金额（元）")
     _style(ax)
-    ax.legend(frameon=False)
     return _finish(fig)
+
+
+def word_cloud(frequencies):
+    """Return deterministic PNG bytes, or None when optional support is absent."""
+    useful = {word: count for word, count in (frequencies or {}).items() if count > 0}
+    if len(useful) < 2 or sum(useful.values()) < 3:
+        return None
+    try:
+        from wordcloud import WordCloud
+    except ImportError:
+        return None
+    font_path = _find_font()
+    if not font_path:
+        return None
+    cloud = WordCloud(width=1200, height=600, background_color="white",
+                      font_path=font_path, random_state=42,
+                      colormap="viridis").generate_from_frequencies(useful)
+    buf = io.BytesIO()
+    cloud.to_image().save(buf, format="PNG")
+    return buf.getvalue()
 
 
 def balance_trend(dates, balances, title="Celine 存钱罐余额走势"):

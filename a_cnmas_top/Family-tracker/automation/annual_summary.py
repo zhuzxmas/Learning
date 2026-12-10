@@ -8,7 +8,7 @@ import os
 import re
 import sys
 import time
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 import requests
 from cryptography.fernet import Fernet
@@ -26,10 +26,12 @@ PODCAST_FOLDER_SHARE_URL = os.environ.get("PODCAST_FOLDER_SHARE_URL", "").strip(
 BLOG_FOLDER_SHARE_URL = "https://1drv.ms/f/c/7f804b34b24d36bb/IgD_C9X6ML7pSIzB8ZAu2f_4AcwVLgqme1RgJDphTWTghrM"
 
 FOLDS = ["支出与收入", "投资（股票 / 理财）", "Celine 存钱罐", "生活记录（双周总结 + 旅行）", "播客", "看病与健康（含孩子成长）"]
-GENERATED_STOCK_PREFIXES = (
-    "generated:stock-realized:", "generated:stock-realisation:",
-    "generated:stock-income:", "generated:stock-close:", "stock-realized:",
-)
+PODCAST_STOPWORDS = {
+    "播客", "节目", "本期", "一个", "我们", "就是", "可以", "这个", "那个",
+    "以及", "进行", "内容", "分享", "自己", "没有", "什么", "非常", "因为",
+    "所以", "但是", "然后", "如果", "已经", "他们", "你们", "关于", "通过",
+    "对于", "其中", "可能", "更多", "一些",
+}
 
 
 def _num(value):
@@ -96,11 +98,61 @@ def _plain(group):
     return dict(sorted(group.items(), key=lambda item: (-item[1], item[0])))
 
 
-def _generated_income(record):
-    rid = str(record.get("id") or "").lower()
-    return any(rid.startswith(prefix) for prefix in GENERATED_STOCK_PREFIXES) or (
-        rid.startswith("generated:stock") and ("real" in rid or "income" in rid)
-    )
+def _podcast_word_freq(text):
+    clean = re.sub(r"https?://\S+|www\.\S+", " ", str(text or ""), flags=re.I)
+    clean = re.sub(r"<[^>]+>|!?\[[^]]*\]\([^)]*\)|[`#>*_~]", " ", clean)
+    clean = re.sub(r"\d+(?:[.,:]\d+)*", " ", clean)
+    clean = re.sub(r"[^A-Za-z\u4e00-\u9fff]+", " ", clean)
+    try:
+        import jieba
+        raw_tokens = jieba.cut(clean, cut_all=False)
+    except ImportError:
+        raw_tokens = re.findall(r"[A-Za-z]+|[\u4e00-\u9fff]{2,}", clean)
+    words = []
+    for token in raw_tokens:
+        token = str(token).strip()
+        if re.fullmatch(r"[A-Za-z]+", token):
+            token = token.lower()
+        if (len(token) < 2 or token in PODCAST_STOPWORDS or
+                not re.fullmatch(r"[A-Za-z]+|[\u4e00-\u9fff]+", token)):
+            continue
+        words.append(token)
+    counts = Counter(words)
+    return dict(sorted(counts.items(), key=lambda item: (-item[1], item[0])))
+
+
+def _expanded_stock_events(records):
+    """Split legacy dividends into rows while preserving SPA total P&L."""
+    by_id = {str(row.get("id") or ""): row for row in records if row.get("id")}
+    output = []
+    for event in stock_realization.realized_rows(records):
+        if event.get("kind") != "legacy":
+            output.append(event)
+            continue
+        dividends = []
+        for transaction_id in event.get("transactionIds") or []:
+            row = by_id.get(str(transaction_id or ""))
+            if (row and _num(row.get("shares")) == 0 and
+                    _num(row.get("realizationVersion")) < 2):
+                dividends.append(row)
+        dividend_total = sum(stock_realization.cash_event_total(row) for row in dividends)
+        close_event = dict(event)
+        close_event["pnl"] = stock_realization.round2(_num(event.get("pnl")) - dividend_total)
+        output.append(close_event)
+        for row in dividends:
+            amount = stock_realization.cash_event_total(row)
+            output.append({
+                "kind": "dividend", "legacyDividend": True,
+                "transactionId": row.get("id"), "code": event.get("code"),
+                "account": event.get("account"), "date": _date(row, "date"),
+                "realizationOrder": _num(row.get("tradeOrder")),
+                "pnl": amount, "costBasis": 0, "proceeds": amount,
+                "remainingShares": None,
+            })
+    output.sort(key=lambda event: (
+        str(event.get("date") or ""), _num(event.get("realizationOrder")),
+        str(event.get("transactionId") or event.get("closingTransactionId") or "")))
+    return output
 
 
 def _first_last(rows, field):
@@ -147,17 +199,13 @@ def compute_stats(year, data):
         _add(l2, "%s / %s" % (cat1, cat2), amount)
     expense.update({"l1": _plain(l1), "l2": _plain(l2)})
 
-    income = {"total": 0.0, "gross": 0.0, "deductions": 0.0,
-              "generated_stock": 0.0, "count": 0,
+    income = {"total": 0.0, "gross": 0.0, "deductions": 0.0, "count": 0,
               "monthly": [0.0] * 12}
     by_title, by_payee = defaultdict(float), defaultdict(float)
     for row in incomes:
         if not _in_year(row, year, "date"):
             continue
         amount = _num(row.get("netAmount") if row.get("netAmount") is not None else row.get("amount"))
-        if _generated_income(row):
-            income["generated_stock"] += amount
-            continue
         gross = _num(row.get("grossTotal"))
         if not gross:
             gross = sum(_num(row.get(key)) for key in
@@ -175,12 +223,12 @@ def compute_stats(year, data):
         _add(by_payee, row.get("payee"), amount)
     income.update({"by_title": _plain(by_title), "by_payee": _plain(by_payee)})
 
-    realized = [event for event in stock_realization.realized_rows(stocks)
+    realized = [event for event in _expanded_stock_events(stocks)
                 if str(event.get("date") or "").startswith(str(year) + "-")]
     stock = {"pnl": 0.0, "sales": 0, "dividends": 0.0,
               "trade_count": 0, "buy_count": 0, "buy_cash": 0.0,
               "sell_count": 0, "sell_cash": 0.0,
-              "monthly": [0.0] * 12, "by_code": {},
+              "events": realized, "by_code": {},
               "holdings": stock_realization.derive_holdings(stocks, "%d-12-31" % year)}
     for row in stocks:
         if not _in_year(row, year, "date"):
@@ -202,10 +250,6 @@ def compute_stats(year, data):
         elif event.get("kind") == "dividend":
             stock["dividends"] += _num(event.get("proceeds"))
         _add(by_code, event.get("code"), pnl)
-        try:
-            stock["monthly"][int(str(event.get("date"))[5:7]) - 1] += pnl
-        except (ValueError, IndexError):
-            pass
     stock["by_code"] = _plain(by_code)
 
     invest = {"principal": 0.0, "earn": 0.0, "count": 0,
@@ -323,12 +367,13 @@ def compute_stats(year, data):
             health["kid_height_series"][kid] = health["kid_growth"][kid]["height"]["points"]
 
     travel_stats = {"count": 0, "monthly": [0.0] * 12,
-                    "by_place": {}, "by_person": {}}
+                    "by_place": {}, "by_person": {}, "events": []}
     places, travel_people = defaultdict(float), defaultdict(float)
     for row in travel:
         if not _in_year(row, year, "date"):
             continue
         travel_stats["count"] += 1
+        travel_stats["events"].append(row)
         month = _month(row, "date")
         if month:
             travel_stats["monthly"][month - 1] += 1
@@ -339,10 +384,12 @@ def compute_stats(year, data):
                 _add(travel_people, name, 1)
     travel_stats["by_place"] = _plain(places)
     travel_stats["by_person"] = _plain(travel_people)
+    travel_stats["events"].sort(key=lambda row: (_date(row, "date"), str(row.get("id") or "")))
 
     podcast = {"count": 0, "hours": 0.0, "reviews": 0,
-               "monthly": [0.0] * 12, "by_show": {}}
+               "monthly": [0.0] * 12, "by_show": {}, "word_freq": {}}
     shows = defaultdict(float)
+    podcast_text = []
     for row in podcasts:
         completed_date = _beijing_date(row.get("completedAt")) or _date(row, "date")
         if not completed_date.startswith(str(year) + "-"):
@@ -357,7 +404,13 @@ def compute_stats(year, data):
         if month:
             podcast["monthly"][month - 1] += 1
         _add(shows, row.get("showTitle"), 1)
+        podcast_text.extend([
+            str(row.get("episodeTitle") or row.get("title") or ""),
+            str(row.get("description") or ""),
+            str(row.get("review") or ""),
+        ])
     podcast["by_show"] = _plain(shows)
+    podcast["word_freq"] = _podcast_word_freq("\n".join(podcast_text))
 
     summaries = [item for item in data.get("summaries", [])
                  if str(item.get("date") or item.get("name") or "").startswith(str(year))]
@@ -437,13 +490,50 @@ def _health_person_totals(people):
             for name, values in people.items()}
 
 
+def _stock_event_type(event):
+    return {"sale": "卖出", "dividend": "股息", "legacy": "旧版清仓"}.get(
+        event.get("kind"), str(event.get("kind") or "—"))
+
+
+def _event_value(event, key):
+    if key not in event or event.get(key) in (None, ""):
+        return "—"
+    return _fmt(event.get(key))
+
+
+def _stock_events_table(events):
+    def value(event, key):
+        if key == "costBasis" and key not in event:
+            return _event_value(event, "buyCost")
+        if key == "proceeds" and key not in event and event.get("kind") == "legacy":
+            if event.get("buyCost") not in (None, "") and event.get("pnl") not in (None, ""):
+                return _fmt(_num(event.get("buyCost")) + _num(event.get("pnl")))
+        if key == "remainingShares" and key not in event and event.get("kind") == "legacy":
+            return "0"
+        return _event_value(event, key)
+
+    return markdown_table(
+        ["日期", "代码", "账户", "类型", "盈亏", "成本", "收入", "剩余股数"],
+        [[event.get("date") or "—", event.get("code") or "—",
+          event.get("account") or "—", _stock_event_type(event),
+          value(event, "pnl"), value(event, "costBasis"),
+          value(event, "proceeds"), value(event, "remainingShares")]
+         for event in events])
+
+
+def _word_yoy_rows(current, previous, limit=20):
+    keys = list(current)[:limit]
+    return [(key, current.get(key, 0), previous.get(key, 0), "次") for key in keys]
+
+
 def render_markdown(year, current, previous, prose, chart_names):
     net, prev_net = current["income"]["total"] - current["expense"]["total"], previous["income"]["total"] - previous["expense"]["total"]
     savings_rate = net / current["income"]["total"] * 100 if current["income"]["total"] else 0
     prev_savings_rate = prev_net / previous["income"]["total"] * 100 if previous["income"]["total"] else 0
     lines = ["# %d 年度总结" % year, "", prose["overview"], "",
              "## 年度关键指标", "", yoy_table([
-                 ("家庭常规收入", current["income"]["total"], previous["income"]["total"], "元"),
+                 ("家庭税前总收入（含投资收益）", current["income"]["gross"], previous["income"]["gross"], "元"),
+                 ("家庭税后总收入（含投资收益）", current["income"]["total"], previous["income"]["total"], "元"),
                  ("家庭支出", current["expense"]["total"], previous["expense"]["total"], "元"),
                   ("收支结余", net, prev_net, "元"),
                   ("结余率", savings_rate, prev_savings_rate, "%"),
@@ -456,13 +546,12 @@ def render_markdown(year, current, previous, prose, chart_names):
     sections.append(yoy_table([
         ("收入记录", current["income"]["count"], previous["income"]["count"], "笔"),
         ("支出记录", current["expense"]["count"], previous["expense"]["count"], "笔"),
-        ("税前收入", current["income"]["gross"], previous["income"]["gross"], "元"),
+        ("家庭税前总收入（含投资收益）", current["income"]["gross"], previous["income"]["gross"], "元"),
         ("扣除项", current["income"]["deductions"], previous["income"]["deductions"], "元"),
-        ("实际常规收入", current["income"]["total"], previous["income"]["total"], "元"),
+        ("家庭税后总收入（含投资收益）", current["income"]["total"], previous["income"]["total"], "元"),
         ("支出", current["expense"]["total"], previous["expense"]["total"], "元"),
         ("收支结余", net, prev_net, "元"),
         ("结余率", savings_rate, prev_savings_rate, "%"),
-        ("投资生成收入（单列，不计常规收入）", current["income"]["generated_stock"], previous["income"]["generated_stock"], "元"),
     ]) + "\n\n### 一级支出分类\n\n" + yoy_table(_group_yoy(current["expense"]["l1"], previous["expense"]["l1"])) +
                     "\n\n### 二级支出分类\n\n" + yoy_table(_group_yoy(current["expense"]["l2"], previous["expense"]["l2"])) +
                     "\n\n### 收入类型\n\n" + yoy_table(_group_yoy(current["income"]["by_title"], previous["income"]["by_title"])) +
@@ -483,7 +572,8 @@ def render_markdown(year, current, previous, prose, chart_names):
     ]) + "\n\n### 股票代码\n\n" + yoy_table(_group_yoy(current["stock"]["by_code"], previous["stock"]["by_code"])) +
                     "\n\n### 年末持仓成本\n\n" + yoy_table(_group_yoy(_holdings_by_code(current["stock"]["holdings"]), _holdings_by_code(previous["stock"]["holdings"]))) +
                     "\n\n### 理财产品本金\n\n" + yoy_table(_group_yoy(current["invest"]["by_product"], previous["invest"]["by_product"], lambda x: (x or {}).get("principal", 0))) +
-                    "\n\n### 理财产品收益\n\n" + yoy_table(_group_yoy(current["invest"]["by_product"], previous["invest"]["by_product"], lambda x: (x or {}).get("earn", 0))))
+                    "\n\n### 理财产品收益\n\n" + yoy_table(_group_yoy(current["invest"]["by_product"], previous["invest"]["by_product"], lambda x: (x or {}).get("earn", 0))) +
+                    "\n\n### 本年逐笔已实现事件\n\n" + _stock_events_table(current["stock"]["events"]))
     sections.append(yoy_table([
         ("存取记录", current["celine"]["count"], previous["celine"]["count"], "笔"),
         ("存入", current["celine"]["deposits"], previous["celine"]["deposits"], "元"),
@@ -491,7 +581,7 @@ def render_markdown(year, current, previous, prose, chart_names):
         ("年度净变化", current["celine"]["net"], previous["celine"]["net"], "元"),
         ("年末余额", current["celine"]["balance"], previous["celine"]["balance"], "元"),
     ]))
-    sections.append("本年度共有 **%d 篇双周总结**，仅作为生活叙述素材，不做同比。\n\n" % len(current["summaries"]) + yoy_table([
+    sections.append(yoy_table([
         ("旅行记录", current["travel"]["count"], previous["travel"]["count"], "次"),
         ("到访地点", len(current["travel"]["by_place"]), len(previous["travel"]["by_place"]), "个"),
         ("同行人", len(current["travel"]["by_person"]), len(previous["travel"]["by_person"]), "人"),
@@ -501,7 +591,9 @@ def render_markdown(year, current, previous, prose, chart_names):
         ("听完集数", current["podcast"]["count"], previous["podcast"]["count"], "集"),
         ("总时长", current["podcast"]["hours"], previous["podcast"]["hours"], "小时"),
         ("评价数", current["podcast"]["reviews"], previous["podcast"]["reviews"], "篇"),
-    ]) + "\n\n### 节目\n\n" + yoy_table(_group_yoy(current["podcast"]["by_show"], previous["podcast"]["by_show"])))
+    ]) + "\n\n### 节目\n\n" + yoy_table(_group_yoy(current["podcast"]["by_show"], previous["podcast"]["by_show"])) +
+                    "\n\n### 高频词 Top 20\n\n" + yoy_table(
+                        _word_yoy_rows(current["podcast"]["word_freq"], previous["podcast"]["word_freq"])))
     growth_rows = []
     for kid in current["health"]["kids"]:
         now = current["health"]["kid_growth"].get(kid, {})
@@ -534,69 +626,176 @@ def render_markdown(year, current, previous, prose, chart_names):
 def _fallback_prose(year, current, previous):
     net = current["income"]["total"] - current["expense"]["total"]
     return {
-        "overview": "%d 年共记录支出 %s 元、家庭常规收入 %s 元，年度结余 %s 元。以下内容仅依据 Family Tracker 已记录的数据整理。" % (year, _fmt(current["expense"]["total"]), _fmt(current["income"]["total"]), _fmt(net)),
-        "支出与收入": "本节按家庭常规收入与支出分别统计；股票自动生成收入已单列，未重复计入家庭常规收入。",
-        "投资（股票 / 理财）": "股票数据采用完整交易历史的移动平均成本法计算已实现盈亏，持仓截取至年末；理财按购买记录汇总。",
+        "overview": "%d 年家庭税前总收入（含投资收益）为 %s 元，税后总收入（含投资收益）为 %s 元，家庭支出 %s 元，年度结余 %s 元。以下内容仅依据 Family Tracker 已记录的数据整理。" % (year, _fmt(current["income"]["gross"]), _fmt(current["income"]["total"]), _fmt(current["expense"]["total"]), _fmt(net)),
+        "支出与收入": "本节统计家庭税前总收入（含投资收益）、家庭税后总收入（含投资收益）与支出；结余和结余率均以税后总收入计算。",
+        "投资（股票 / 理财）": "本节仅分析股票与理财表现。相关收益已经包含在收入记录中，此处不再加总；股票已实现盈亏采用完整交易历史的移动平均成本法计算，持仓截取至年末。",
         "Celine 存钱罐": "本节汇总年度存入、取出、净变化，并以截至年末的全部历史记录计算余额。",
-        "生活记录（双周总结 + 旅行）": "本节只使用本年度双周总结与旅行记录，不将往年文字混入年度叙述。",
+        "生活记录（双周总结 + 旅行）": _fallback_life_article(year, current),
         "播客": "本节按听完时间汇总节目、时长和已写评价，未记录时长的单集不推测时长。",
         "看病与健康（含孩子成长）": "本节汇总看病和健康记录。孩子由完整历史中曾出现低于 90 厘米身高记录的人动态识别。",
         "ending": "数据记录了这一年的日常轨迹。愿新一年继续认真生活，也继续留下真实、可回看的家庭记忆。",
     }
 
 
-def _deepseek(key, model, system, user):
+def _quarter_source(year, summaries, quarter):
+    start, end = (quarter - 1) * 3 + 1, quarter * 3
+    chunks = []
+    for item in summaries:
+        date = str(item.get("date") or item.get("name") or "")
+        try:
+            month = int(date[5:7])
+        except (ValueError, IndexError):
+            continue
+        if start <= month <= end:
+            chunks.append("来源日期：%s\n%s" % (date[:10], str(item.get("text") or "")))
+    return "\n\n".join(chunks)
+
+
+def _fallback_life_article(year, current):
+    sections = ["### 年度开篇", "%d 年的生活记录按本年度双周总结与旅行事实整理如下。" % year]
+    for quarter in range(1, 5):
+        source = _quarter_source(year, current.get("summaries", []), quarter)
+        sections.extend(["### 第%s季度" % "一二三四"[quarter - 1],
+                         source or "本季度没有可用的双周总结记录。"])
+    travel = current.get("travel", {})
+    places = "、".join(travel.get("by_place", {}).keys()) or "无可用地点记录"
+    sections.extend([
+        "### 贯穿全年的主题与变化", "现有材料不足以在不推测的前提下归纳更多跨季度变化。",
+        "### 旅行与共同经历", "本年度记录旅行 %s 次；地点包括：%s。" % (_fmt(travel.get("count")), places),
+        "### 年末回望", "以上为现有目标年度材料的事实整理，不补写材料未记录的经历。",
+    ])
+    return "\n\n".join(sections)
+
+
+def _deepseek(key, model, system, user, max_tokens=None):
+    payload = {"model": model, "stream": False, "thinking": {"type": "disabled"},
+               "messages": [
+                   {"role": "system", "content": system},
+                   {"role": "user", "content": user},
+               ]}
+    if max_tokens:
+        payload["max_tokens"] = max_tokens
     response = requests.post(summarize.DEEPSEEK_URL, headers={
         "Authorization": "Bearer " + key, "Content-Type": "application/json",
-    }, json={"model": model, "stream": False, "thinking": {"type": "disabled"},
-             "messages": [
-        {"role": "system", "content": system}, {"role": "user", "content": user},
-    ]}, timeout=300)
+    }, json=payload, timeout=300)
     response.raise_for_status()
-    return response.json()["choices"][0]["message"]["content"].strip()
+    choice = response.json()["choices"][0]
+    if choice.get("finish_reason") == "length":
+        raise RuntimeError("DeepSeek output was truncated by the token limit")
+    return choice["message"]["content"].strip()
+
+
+def _text_chunks(text, max_chars=24000):
+    """Split on paragraphs without dropping evidence."""
+    paragraphs = re.split(r"\n\s*\n", str(text or ""))
+    chunks, current = [], []
+    current_size = 0
+    for paragraph in paragraphs:
+        paragraph = paragraph.strip()
+        if not paragraph:
+            continue
+        if len(paragraph) > max_chars:
+            if current:
+                chunks.append("\n\n".join(current))
+                current, current_size = [], 0
+            chunks.extend(paragraph[i:i + max_chars] for i in range(0, len(paragraph), max_chars))
+            continue
+        added = len(paragraph) + (2 if current else 0)
+        if current and current_size + added > max_chars:
+            chunks.append("\n\n".join(current))
+            current, current_size = [], 0
+        current.append(paragraph)
+        current_size += len(paragraph) + (2 if len(current) > 1 else 0)
+    if current:
+        chunks.append("\n\n".join(current))
+    return chunks
+
+
+def _travel_facts(current):
+    return [{
+        "date": _date(row, "date"),
+        "place": row.get("title") or row.get("place") or "",
+        "people": [_travel_name(name) for name in row.get("people") or [] if _travel_name(name)],
+        "remark": str(row.get("remark") or row.get("note") or "").strip(),
+    } for row in current.get("travel", {}).get("events", [])]
+
+
+def _chinese_chars(text):
+    return len(re.findall(r"[\u4e00-\u9fff]", str(text or "")))
+
+
+LIFE_HEADINGS = (
+    "### 年度开篇", "### 第一季度", "### 第二季度", "### 第三季度",
+    "### 第四季度", "### 贯穿全年的主题与变化", "### 旅行与共同经历", "### 年末回望",
+)
+
+
+def _life_article_valid(article, evidence_chars):
+    if not all(heading in article for heading in LIFE_HEADINGS):
+        return False
+    return evidence_chars < 16000 or _chinese_chars(article) >= 5000
 
 
 def generate_prose(year, current, previous, api_key, model):
     fallback = _fallback_prose(year, current, previous)
     if not api_key:
         return fallback
-    summary_parts = current.get("summaries", [])
     quarter_notes = []
+    evidence_chars = 0
     for quarter in range(1, 5):
-        start, end = (quarter - 1) * 3 + 1, quarter * 3
-        chunks = []
-        for item in summary_parts:
-            date = str(item.get("date") or item.get("name") or "")
-            try:
-                month = int(date[5:7])
-            except (ValueError, IndexError):
-                continue
-            if start <= month <= end:
-                chunks.append(str(item.get("text") or "")[:12000])
-        if chunks:
-            quarter_notes.append(_deepseek(api_key, model,
-                "你负责压缩家庭生活记录。只写材料明确出现的事实，不推测、不编造；用简洁中文。",
-                "%d年第%d季度材料：\n%s" % (year, quarter, "\n\n".join(chunks)[:24000])))
+        source = _quarter_source(year, current.get("summaries", []), quarter)
+        evidence_chars += len(source)
+        if source:
+            extracted = []
+            for chunk_index, chunk in enumerate(_text_chunks(source), 1):
+                extracted.append(_deepseek(
+                    api_key, model,
+                    "你是家庭生活档案整理者。详细提取并保留材料明确出现的日期、人物、地点、事件、决定、明确表达的感受，以及计划与已完成状态。不得添加材料不支持的因果、情绪、结果或事实；不要把计划写成已经完成。按时间顺序输出事实充分的材料笔记。",
+                    "%d年第%d季度第%d段原始材料：\n%s" % (year, quarter, chunk_index, chunk),
+                    max_tokens=5000))
+            # Keep every extraction note for the final editor. A second
+            # summarization pass here could permanently drop valid evidence.
+            quarter_notes.append("第%d季度完整事实笔记：\n%s" % (
+                quarter, "\n\n".join(extracted)))
+        else:
+            quarter_notes.append("第%d季度没有可用的双周总结记录。" % quarter)
     evidence = json.dumps({key: value for key, value in current.items() if key != "summaries"}, ensure_ascii=False, default=str)
     previous_evidence = json.dumps({key: value for key, value in previous.items() if key != "summaries"}, ensure_ascii=False, default=str)
     system = "你是家庭年度报告编辑。必须使用事实准确、克制自然的中文，不得虚构材料中没有的人物、事件、原因、情绪或结论；金额和数量不得自行改写。"
     prompts = {
         "overview": "写4句年度概览，覆盖收支、投资、生活和健康。",
-        "支出与收入": "写一段支出与收入说明，明确常规收入不含自动生成的股票收入，并分析一级、二级支出分类中最明显的同比增减、新增或消失分类。",
-        "投资（股票 / 理财）": "写一段股票已实现盈亏、年末持仓与理财收益说明。",
+        "支出与收入": "写一段支出与收入说明，使用名称‘家庭税前总收入（含投资收益）’和‘家庭税后总收入（含投资收益）’，并分析一级、二级支出分类中最明显的同比增减、新增或消失分类。结余基于税后总收入。",
+        "投资（股票 / 理财）": "写一段股票已实现盈亏、年末持仓与理财收益说明；明确这些投资收益已包含在收入中，此处只作分析、不再次加总。",
         "Celine 存钱罐": "写一段存钱罐存取、净变化和年末余额说明。",
-        "生活记录（双周总结 + 旅行）": "结合季度摘要和旅行统计写一段生活回顾，只引用目标年度材料。",
         "播客": "写一段播客收听、节目和评价回顾。",
         "看病与健康（含孩子成长）": "写一段看病、健康记录和孩子年度成长说明。",
         "ending": "写3句温暖但不夸张的年度结语，不添加事实。",
     }
-    target_context = "目标年数据：%s\n目标年季度生活摘要：%s" % (
-        evidence[:30000], "\n".join(quarter_notes)[:18000])
+    target_context = "目标年数据：%s" % evidence[:30000]
     comparison_context = target_context + "\n上年数据（仅用于量化同比）：" + previous_evidence[:18000]
     output = {}
     for name, request in prompts.items():
-        context = target_context if name == "生活记录（双周总结 + 旅行）" else comparison_context
-        output[name] = _deepseek(api_key, model, system, request + "\n\n" + context)
+        output[name] = _deepseek(api_key, model, system, request + "\n\n" + comparison_context)
+    travel_facts = _travel_facts(current)
+    evidence_chars += len(json.dumps(travel_facts, ensure_ascii=False))
+    life_context = json.dumps({
+        "year": year,
+        "quarter_drafts": quarter_notes,
+        "travel_facts": travel_facts,
+    }, ensure_ascii=False, default=str)
+    life_system = "你是家庭年度生活文章的最终编辑。只能对提供的季度草稿和旅行事实进行排序、衔接、去重和润色，绝不能增加任何事实、因果、情绪或结果，也不能把计划改写成已完成。证据丰富时目标为5000至8000个中文字符，特别丰富时可到10000字；证据不足时必须更短，禁止凑字、重复或虚构。"
+    life_request = "将以下仅含目标年度的材料编辑成连贯的多段 Markdown 长文。必须依次使用三级 Markdown 标题：### 年度开篇、### 第一季度、### 第二季度、### 第三季度、### 第四季度、### 贯穿全年的主题与变化、### 旅行与共同经历、### 年末回望。季度内容应尽量保留日期、人物、地点、事件、决定、明确感受及计划与完成状态。\n\n" + life_context
+    article = _deepseek(
+        api_key, model,
+        life_system, life_request, max_tokens=12000)
+    if not _life_article_valid(article, evidence_chars):
+        article = _deepseek(
+            api_key, model, life_system,
+            "上一版过短、被截断或缺少必要章节。请在不增加任何事实、不重复、不推测的前提下，充分展开现有事实笔记中的具体日期、人物、地点、事件、决定、明确感受和计划/完成状态；必须保留指定八个标题。材料丰富时目标5000至8000个中文字符。\n\n现有材料：\n%s\n\n上一版：\n%s" % (life_context, article),
+            max_tokens=12000)
+    if not _life_article_valid(article, evidence_chars):
+        raise RuntimeError("annual life article is incomplete after retry")
+    output["生活记录（双周总结 + 旅行）"] = article
     return output
 
 
@@ -620,13 +819,10 @@ def generate_charts(year, current, previous):
             add(FOLDS[0], "expense-l2", charts.expense_category(
                 [row[0] for row in l2_rows], [row[1] for row in l2_rows],
                 [row[2] for row in l2_rows], "二级支出分类 Top 10（本年 vs 上年）", top=10))
-    if current["stock"]["pnl"] or current["invest"]["earn"]:
-        pnl = current["stock"]["monthly"]
-        cumulative, total = [], 0
-        for value in pnl:
-            total += value
-            cumulative.append(total)
-        add(FOLDS[1], "investment", charts.investment_monthly(range(1, 13), pnl, cumulative))
+    for index in range(0, len(current["stock"]["events"]), 25):
+        chunk = current["stock"]["events"][index:index + 25]
+        add(FOLDS[1], "stock-events-%02d" % (index // 25 + 1),
+            charts.stock_event_pnl(chunk))
     if current["celine"]["balance_points"]:
         points = current["celine"]["balance_points"]
         add(FOLDS[2], "celine", charts.balance_trend([p[0] for p in points], [p[1] for p in points]))
@@ -634,6 +830,9 @@ def generate_charts(year, current, previous):
         add(FOLDS[3], "travel", charts.simple_monthly(current["travel"]["monthly"], previous["travel"]["monthly"], "旅行记录（月度）", "次数"))
     if current["podcast"]["count"]:
         add(FOLDS[4], "podcast", charts.simple_monthly(current["podcast"]["monthly"], previous["podcast"]["monthly"], "听完播客（月度）", "集数"))
+        cloud = charts.word_cloud(current["podcast"]["word_freq"])
+        if cloud:
+            add(FOLDS[4], "podcast-word-cloud", cloud)
     if current["medical"]["count"] or current["health"]["weight_count"]:
         add(FOLDS[5], "health", charts.simple_monthly(current["medical"]["monthly"], previous["medical"]["monthly"], "医疗总费用（月度）", "金额（元）"))
         if current["health"]["kid_height_series"]:

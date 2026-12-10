@@ -242,6 +242,16 @@ year to `.github/workflows/Annual-Summary.yml`. The workflow runs
 descriptions, and PNG charts, then publishes one editable blog post titled
 `YYYY 年度总结` with tag `年度总结`.
 
+Income is read once from `income-records.json` and displayed as both gross and
+net household income including stock/investment gains. Investment statistics do
+not add those gains to income again. Stock realized gains are listed and charted
+per event (sale, dividend, or legacy close), split into groups of 25 rather than
+monthly totals. Podcast titles, descriptions, and reviews feed a Chinese Top-20
+frequency table and word cloud. Life summaries are processed in complete chunks
+into quarterly chapters and an evidence-only long article; rich years target
+5,000–8,000 Chinese characters, while sparse years remain shorter rather than
+padding or inventing content.
+
 The post contains six collapsed `:::fold` sections: 支出与收入, 投资（股票/理财）,
 Celine 存钱罐, 生活记录（双周总结 + 旅行）, 播客, and 看病与健康（含孩子成长）.
 Children are detected from the complete health history: any person who has ever
