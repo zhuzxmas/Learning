@@ -259,6 +259,10 @@ The workflow reuses `ONEDRIVE_CLIENT_ID`, `ONEDRIVE_REFRESH_TOKEN`,
 `TOKEN_ENC_KEY`, `DEEPSEEK_API_KEY`, `PODCAST_FOLDER_SHARE_URL`, and
 `QY_Wechat_API_Key`. It shares the `onedrive-token` concurrency group and
 commits a rotated `automation/rt.enc` in the same way as the other automations.
+Enterprise WeChat receives a result-specific message for published, skipped,
+dry-run, and failed executions; published/skipped messages link directly to the
+editable annual blog post. If `QY_Wechat_API_Key` is absent, notification steps
+log a skip rather than failing the annual job.
 
 Required GitHub secrets (most already exist for the digest / stock mail):
 

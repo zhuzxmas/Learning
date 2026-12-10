@@ -186,4 +186,6 @@ python automation/annual_summary.py --year 2026 --force
 ```
 
 年度工作流安装 `requirements-annual.txt`（额外包含 matplotlib）。授权、refresh token
-轮换、DeepSeek 模型选择和 `onedrive-token` 并发组均复用现有总结任务。
+轮换、DeepSeek 模型选择和 `onedrive-token` 并发组均复用现有总结任务。工作流会通过
+企业微信机器人通知 `已发布`、`已跳过`、`试运行完成` 或 `失败`；发布/跳过通知直接链接
+到对应的年度总结博客，未配置 `QY_Wechat_API_Key` 时自动跳过通知。

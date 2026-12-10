@@ -104,3 +104,75 @@ jobs:
           else
             echo "rt.enc unchanged; nothing to commit."
           fi
+
+      - name: Notify Enterprise WeChat
+        id: notify_result
+        if: success() && steps.summarizer.outcome == 'success'
+        env:
+          QY_WECHAT_API_KEY: ${{ secrets.QY_Wechat_API_Key }}
+          RESULT: ${{ steps.summarizer.outputs.result }}
+          SUMMARY_YEAR: ${{ steps.summarizer.outputs.year }}
+          POST_ID: ${{ steps.summarizer.outputs.post_id }}
+          RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$QY_WECHAT_API_KEY" ]; then
+            echo "QY_Wechat_API_Key is not configured; skipping notification."
+            exit 0
+          fi
+          case "$RESULT" in
+            published)
+              STATUS="已发布"
+              DETAIL="年度总结博客和图表已生成，可继续在网页中编辑。"
+              LINK="[打开年度总结](https://a.cnmas.top/?view=blog&id=${POST_ID})"
+              ;;
+            skipped)
+              STATUS="已跳过"
+              DETAIL="该年度博客已存在，为保护手工修改未覆盖；需要重建时请手动选择 force。"
+              LINK="[打开现有年度总结](https://a.cnmas.top/?view=blog&id=${POST_ID})"
+              ;;
+            dry_run)
+              STATUS="试运行完成"
+              DETAIL="数据、描述和图表已完成验证，未向 OneDrive 写入文件。"
+              LINK=""
+              ;;
+            *)
+              STATUS="已完成"
+              DETAIL="年度总结工作流已完成。"
+              LINK=""
+              ;;
+          esac
+          CONTENT=$(printf '### 家庭年度总结%s\n> **年度：** %s\n> **状态：** %s\n\n%s\n\n%s\n\n[查看工作流](%s)' \
+            "$STATUS" "$SUMMARY_YEAR" "$STATUS" "$DETAIL" "$LINK" "$RUN_URL")
+          RESPONSE=$(curl --fail-with-body --silent --show-error \
+            -H "Content-Type: application/json" \
+            -d "$(jq -n --arg content "$CONTENT" '{msgtype:"markdown",markdown:{content:$content}}')" \
+            "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=${QY_WECHAT_API_KEY}")
+          if [ "$(jq -r '.errcode // -1' <<< "$RESPONSE")" != "0" ]; then
+            echo "::error::Enterprise WeChat notification failed: $RESPONSE"
+            exit 1
+          fi
+
+      - name: Notify Enterprise WeChat on failure
+        # Do not send a misleading second "summary failed" message when only
+        # the preceding WeChat webhook delivery failed.
+        if: failure() && steps.notify_result.outcome != 'failure'
+        env:
+          QY_WECHAT_API_KEY: ${{ secrets.QY_Wechat_API_Key }}
+          SUMMARY_YEAR: ${{ steps.summarizer.outputs.year }}
+          RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$QY_WECHAT_API_KEY" ]; then
+            echo "QY_Wechat_API_Key is not configured; skipping failure notification."
+            exit 0
+          fi
+          YEAR_TEXT="${SUMMARY_YEAR:-未确定}"
+          CONTENT=$(printf '### 家庭年度总结失败\n> **年度：** %s\n> **状态：** 失败\n\n请查看 GitHub Actions 日志定位问题。\n\n[查看工作流](%s)' \
+            "$YEAR_TEXT" "$RUN_URL")
+          RESPONSE=$(curl --fail-with-body --silent --show-error \
+            -H "Content-Type: application/json" \
+            -d "$(jq -n --arg content "$CONTENT" '{msgtype:"markdown",markdown:{content:$content}}')" \
+            "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=${QY_WECHAT_API_KEY}")
+          if [ "$(jq -r '.errcode // -1' <<< "$RESPONSE")" != "0" ]; then
+            echo "::error::Enterprise WeChat failure notification failed: $RESPONSE"
+            exit 1
+          fi

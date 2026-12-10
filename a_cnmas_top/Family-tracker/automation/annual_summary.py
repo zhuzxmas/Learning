@@ -807,8 +807,19 @@ def resolve_year(value):
     return year
 
 
+def _github_output(name, value):
+    path = os.environ.get("GITHUB_OUTPUT", "").strip()
+    if not path:
+        return
+    with open(path, "a", encoding="utf-8") as handle:
+        handle.write("%s=%s\n" % (name, str(value).replace("\r", " ").replace("\n", " ")))
+
+
 def run(args):
     year = resolve_year(args.year)
+    post_id = "%d-01-10-01" % (year + 1)
+    _github_output("year", year)
+    _github_output("post_id", post_id)
     api_key = os.environ.get("DEEPSEEK_API_KEY", "").strip()
     if not api_key and not args.dry_run:
         raise RuntimeError("DEEPSEEK_API_KEY is required for a real annual publication")
@@ -824,8 +835,10 @@ def run(args):
         print("DRY RUN: %d annual summary, %d chars, %d charts; no OneDrive files written." %
               (year, len(markdown), sum(len(files) for files in chart_data.values())))
         print(markdown[:1200] + ("\n..." if len(markdown) > 1200 else ""))
+        _github_output("result", "dry_run")
         return 0
-    publish(token, blog_base, year, markdown, chart_data, force=args.force)
+    published = publish(token, blog_base, year, markdown, chart_data, force=args.force)
+    _github_output("result", "published" if published else "skipped")
     return 0
 
 
