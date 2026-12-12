@@ -65,10 +65,38 @@ class AnnualSummaryTests(unittest.TestCase):
         stats = annual_summary.compute_stats(2024, data)
         self.assertEqual(stats["expense"]["l1"]["生活"], 30)
         self.assertEqual(stats["expense"]["l2"]["生活 / 吃饭"], 10)
+        self.assertEqual(stats["expense"]["l2_by_l1"]["生活"], {"交通": 20.0, "吃饭": 10.0})
+        self.assertEqual(stats["expense"]["hierarchy"]["生活"]["吃饭"]["未分类"],
+                         {"positiveCents": 1000, "adjustmentCents": 0})
         self.assertEqual(stats["income"]["total"], 130)
         self.assertEqual(stats["income"]["gross"], 130)
         self.assertEqual(stats["income"]["by_title"]["股票投资收入"], 30)
         self.assertNotIn("generated_stock", stats["income"])
+
+    def test_money_format_uses_wan_and_exact_amount(self):
+        self.assertEqual(annual_summary._fmt_money(486200), "48.6万（486,200元）")
+        self.assertEqual(annual_summary._fmt_money(42360.5), "4.2万（42,360.50元）")
+        self.assertEqual(annual_summary._fmt_money(8650), "8,650元")
+        self.assertEqual(annual_summary._fmt_money(-12345.67), "-1.2万（-12,345.67元）")
+        self.assertEqual(annual_summary._fmt_money(12000, signed=True), "+1.2万（+12,000元）")
+
+    def test_income_category_uses_net_amount(self):
+        stats = annual_summary.compute_stats(2024, {"income": {"records": [
+            {"date": "2024-01-01", "title": "工资", "grossTotal": 15000, "netAmount": 12000},
+            {"date": "2024-02-01", "title": "股票投资收入", "grossTotal": -2000, "netAmount": -2000},
+        ]}})
+        self.assertEqual(stats["income"]["by_title"], {"工资": 12000.0, "股票投资收入": -2000.0})
+
+    def test_ai_evidence_keeps_only_top_four_nested_expense_groups(self):
+        stats = annual_summary.compute_stats(2024, {"spending": {"records": [
+            {"date": "2024-01-01", "i_cat": "分类%d" % index,
+             "ii_cat": "明细", "amount": amount}
+            for index, amount in enumerate((50, 40, 30, 20, 10), 1)
+        ]}})
+        evidence = annual_summary._annual_ai_evidence(stats)
+        self.assertNotIn("l2_by_l1", evidence["expense"])
+        self.assertEqual(list(evidence["expense"]["top4_l2"]),
+                         ["分类1", "分类2", "分类3", "分类4"])
 
     def test_comparison_and_markdown_folds(self):
         self.assertEqual(annual_summary.comparison(5, 0)["change"], "新增")
@@ -84,6 +112,73 @@ class AnnualSummaryTests(unittest.TestCase):
         self.assertEqual(positions, sorted(positions))
         self.assertIn("| 指标 | 本年 | 上年 | 变化 | 变化率 |", markdown)
         self.assertNotIn("| 双周总结 |", markdown)
+
+    def test_pie_charts_and_markdown_placement(self):
+        spending = []
+        for index, amount in enumerate((50000, 40000, 30000, 20000, 10000), 1):
+            spending.extend([
+                {"date": "2024-01-01", "i_cat": "一级%d" % index,
+                 "ii_cat": "二级A", "amount": amount * 0.6},
+                {"date": "2024-02-01", "i_cat": "一级%d" % index,
+                 "ii_cat": "二级B", "amount": amount * 0.4},
+            ])
+        spending.append({"date": "2024-03-01", "i_cat": "退款", "ii_cat": "退款", "amount": -1000})
+        incomes = [
+            {"date": "2024-01-01", "title": "工资", "netAmount": 120000},
+            {"date": "2024-02-01", "title": "年终奖", "netAmount": 30000},
+            {"date": "2024-03-01", "title": "股票投资收入", "netAmount": -2000},
+        ]
+        current = annual_summary.compute_stats(2024, {"spending": spending, "income": incomes})
+        previous = annual_summary.compute_stats(2023, {})
+        chart_data = annual_summary.generate_charts(2024, current, previous)
+        names = [name for name, image in chart_data[annual_summary.FOLDS[0]]
+                 if image.startswith(b"\x89PNG\r\n\x1a\n")]
+        self.assertIn("annual-2024-expense-l1-pie.png", names)
+        self.assertEqual(len([name for name in names if "expense-l2-rank-" in name]), 4)
+        self.assertIn("annual-2024-income-category-pie.png", names)
+        self.assertNotIn("annual-2024-expense-l2-rank-05.png", names)
+        chart_names = {annual_summary.FOLDS[0]: names}
+        markdown = annual_summary.render_markdown(
+            2024, current, previous,
+            annual_summary._fallback_prose(2024, current, previous), chart_names)
+        self.assertLess(markdown.index("annual-2024-expense-l1-pie.png"),
+                        markdown.index("### 二级支出分类"))
+        self.assertLess(markdown.index("annual-2024-income-category-pie.png"),
+                        markdown.index("### 收款人"))
+        self.assertEqual(markdown.count("annual-2024-expense-l1-pie.png"), 1)
+        self.assertIn("12.0万（120,000元）", markdown)
+
+    def test_three_level_treemap_payload_and_fallback(self):
+        rows = [
+            {"date": "2024-01-01", "i_cat": "生活", "ii_cat": "餐饮", "iii_cat": "早饭", "amount": 100.25},
+            {"date": "2024-01-02", "i_cat": "生活", "ii_cat": "餐饮", "iii_cat": "早饭", "amount": -20.10},
+            {"date": "2024-01-03", "i_cat": "生活", "ii_cat": "交通", "iii_cat": "打车", "amount": 50},
+            {"date": "2024-01-04", "i_cat": "退款", "ii_cat": "退款", "iii_cat": "全部", "amount": -10},
+        ]
+        current = annual_summary.compute_stats(2024, {"spending": rows})
+        payload = annual_summary.build_expense_treemap_payload(2024, current["expense"])
+        self.assertEqual(payload["schema"], "family-tracker/expense-treemap")
+        life = next(node for node in payload["root"]["children"] if node["label"] == "生活")
+        food = next(node for node in life["children"] if node["label"] == "餐饮")
+        breakfast = food["children"][0]
+        self.assertEqual((breakfast["positiveCents"], breakfast["adjustmentCents"],
+                          breakfast["netCents"], breakfast["areaCents"]),
+                         (10025, -2010, 8015, 8015))
+        self.assertTrue(any(item["path"] == ["退款"] for item in payload["negativeOnly"]))
+        self.assertEqual(payload["root"]["areaCents"], 13015)
+        image = charts.expense_treemap(payload)
+        self.assertTrue(image.startswith(b"\x89PNG\r\n\x1a\n"))
+        chart_names = {annual_summary.FOLDS[0]: ["annual-2024-expense-treemap.png"]}
+        previous = annual_summary.compute_stats(2023, {})
+        markdown = annual_summary.render_markdown(
+            2024, current, previous,
+            annual_summary._fallback_prose(2024, current, previous), chart_names,
+            treemap_data_path="posts/2025-01-10-01.expense-treemap.json")
+        self.assertIn(":::expense-treemap posts/2025-01-10-01.expense-treemap.json", markdown)
+        self.assertEqual(markdown.count("annual-2024-expense-treemap.png"), 1)
+        fold_start = markdown.index(":::fold 支出与收入")
+        fold_table = markdown.index("| 指标 | 本年 | 上年 |", fold_start)
+        self.assertLess(markdown.index("annual-2024-expense-treemap.png"), fold_table)
 
     def test_summary_filename_date_and_rich_metrics(self):
         text = "summary-2024-12-28.md"
@@ -203,7 +298,7 @@ class AnnualSummaryTests(unittest.TestCase):
         self.assertEqual(current["stock"]["events"][0]["kind"], "legacy")
         markdown = annual_summary.render_markdown(
             2024, current, previous, annual_summary._fallback_prose(2024, current, previous), {})
-        self.assertIn("| 2024-02-01 | AAA | A | 旧版清仓 | 200 | 1,000 | 1,200 | 0 |", markdown)
+        self.assertIn("| 2024-02-01 | AAA | A | 旧版清仓 | 200元 | 1,000元 | 1,200元 | 0 |", markdown)
         chart_data = annual_summary.generate_charts(2024, current, previous)
         image = chart_data[annual_summary.FOLDS[1]][0][1]
         self.assertTrue(image.startswith(b"\x89PNG\r\n\x1a\n"))
@@ -241,6 +336,11 @@ class AnnualSummaryTests(unittest.TestCase):
     def test_chart_is_png(self):
         image = charts.simple_monthly([1] + [0] * 11, [0] * 12, "Test", "Count")
         self.assertTrue(image.startswith(b"\x89PNG\r\n\x1a\n"))
+
+    def test_category_pie_handles_negative_adjustment(self):
+        image = charts.category_pie({"工资": 120000, "年终奖": 30000, "股票亏损": -2000}, "收入")
+        self.assertTrue(image.startswith(b"\x89PNG\r\n\x1a\n"))
+        self.assertIsNone(charts.category_pie({"退款": -1000, "零": 0}, "支出"))
 
     def test_word_cloud_is_png_when_dependency_available(self):
         image = charts.word_cloud({"家庭": 3, "成长": 2})

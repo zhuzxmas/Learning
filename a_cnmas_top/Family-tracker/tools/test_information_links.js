@@ -50,6 +50,7 @@ assert.match(css, /\.info-table \{ width: 100%; min-width: 0; table-layout: fixe
 assert.match(css, /\.info-table th:first-child, \.info-table td:first-child \{ width: 32%; \}/);
 assert.match(css, /\.info-table th:nth-child\(2\), \.info-table td:nth-child\(2\) \{ width: 68%; \}/);
 assert.doesNotMatch(css, /\.info-table \{ min-width: 520px; \}/);
+assert.match(css, /\.info-item-name \{ font-weight: 700; overflow-wrap: anywhere; word-break: break-word; \}/);
 assert.match(css, /\.info-modal/);
 assert.match(css, /#modeInfoBtn:not\(\.active\) \{ background: #eaf4ff; color: #0b63b6; \}/);
 

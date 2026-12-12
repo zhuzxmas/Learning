@@ -13349,6 +13349,7 @@ async function blogOpen(id, fromDeepLink) {
     const md = await blogReadText(token, path);
     els.blogViewBody.innerHTML = blogRenderMarkdown(md || "");
     await blogResolveImages(token, els.blogViewBody);
+    await blogResolveExpenseTreemaps(token, els.blogViewBody);
   } catch (e) {
     els.blogViewBody.innerHTML = "";
     setStatus("打开文章失败：" + (e.message || e), "error");
@@ -13561,6 +13562,25 @@ async function blogResolveImages(token, container) {
   await Promise.all(media.map((el) => blogResolveMedia(token, el)));
 }
 
+async function blogResolveExpenseTreemaps(token, container) {
+  if (!window.ExpenseTreemap) return;
+  const blocks = Array.from(container.querySelectorAll(".expense-treemap[data-src]"));
+  for (const block of blocks) {
+    const path = block.dataset.src || "";
+    if (!/^posts\/\d{4}-\d{2}-\d{2}-\d+\.expense-treemap\.json$/.test(path)) continue;
+    try {
+      const response = await fetch(blogContentUrl(path), { headers: { Authorization: "Bearer " + token } });
+      if (!response.ok) throw new Error(String(response.status));
+      const text = await response.text();
+      if (text.length > 262144) throw new Error("数据过大");
+      window.ExpenseTreemap.render(block.querySelector(".expense-treemap-host"), JSON.parse(text.replace(/^\uFEFF/, "")));
+      block.querySelector(".expense-treemap-fallback")?.classList.add("hidden");
+    } catch (error) {
+      console.warn("expense treemap fallback:", error);
+    }
+  }
+}
+
 async function blogMediaDownloadUrl(token, path) {
   const res = await fetch(`${blogDriveBase}:/${blogEncPath(path)}`, {
     headers: { Authorization: "Bearer " + token },
@@ -13689,11 +13709,31 @@ function blogRenderMarkdown(md) {
     plain = [];
   };
   for (let i = 0; i < lines.length; i++) {
+    const treemap = lines[i].match(/^:::expense-treemap\s+(posts\/\d{4}-\d{2}-\d{2}-\d+\.expense-treemap\.json)\s*$/);
+    if (treemap) {
+      const body = [];
+      let end = i + 1;
+      while (end < lines.length && !/^:::\s*$/.test(lines[end])) { body.push(lines[end]); end++; }
+      if (end < lines.length) {
+        flushPlain();
+        out.push('<div class="expense-treemap" data-src="' + blogEsc(treemap[1]) + '">' +
+          '<div class="expense-treemap-host"></div><div class="expense-treemap-fallback">' +
+          blogRenderMarkdownSegment(body.join("\n")) + '</div></div>');
+        i = end;
+        continue;
+      }
+    }
     const match = lines[i].match(/^:::fold\s+(.+?)\s*$/);
     if (!match) { plain.push(lines[i]); continue; }
     const body = [];
     let end = i + 1;
-    while (end < lines.length && !/^:::\s*$/.test(lines[end])) {
+    let nestedDirectives = 0;
+    while (end < lines.length) {
+      if (/^:::expense-treemap\s+/.test(lines[end])) nestedDirectives++;
+      else if (/^:::\s*$/.test(lines[end])) {
+        if (nestedDirectives === 0) break;
+        nestedDirectives--;
+      }
       body.push(lines[end]);
       end++;
     }
