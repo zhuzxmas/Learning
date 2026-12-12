@@ -1163,7 +1163,8 @@ def publish(token, blog_base, year, markdown, chart_data, force=False):
     excerpt = re.sub(r"[#>*`_|\-]+", " ", re.sub(r"!\[[^]]*\]\([^)]*\)", "", markdown))
     excerpt = re.sub(r"\s+", " ", excerpt).strip()[:120]
     entry = {"id": post_id, "title": "%d 年度总结" % year, "date": date,
-             "tags": ["年度总结"], "created": (existing or {}).get("created") or now,
+             "kind": "annual-summary", "tags": ["年度总结"],
+             "created": (existing or {}).get("created") or now,
              "modified": now, "excerpt": excerpt, "searchText": excerpt[:2000],
              "images": sum(len(files) for files in chart_data.values())}
     for attempt in range(5):

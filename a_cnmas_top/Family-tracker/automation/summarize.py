@@ -126,6 +126,14 @@ def stat(key, default=0):
     return RUN_STATS.get(key, default)
 
 
+def github_output(name, value):
+    path = os.environ.get("GITHUB_OUTPUT", "").strip()
+    if not path:
+        return
+    with open(path, "a", encoding="utf-8") as handle:
+        handle.write("%s=%s\n" % (name, str(value).replace("\r", " ").replace("\n", " ")))
+
+
 LOG_EMAIL_META = os.environ.get("LOG_EMAIL_META", "").strip().lower() in ("1", "true", "yes")
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -360,9 +368,31 @@ def blog_published_at(pid, meta):
         return None
 
 
+def normalized_tags(value):
+    if isinstance(value, str):
+        value = [value]
+    if not isinstance(value, list):
+        return []
+    return [str(tag).strip() for tag in value if str(tag).strip()]
+
+
+def is_annual_summary_post(meta):
+    meta = meta or {}
+    if str(meta.get("kind") or "").strip().lower() == "annual-summary":
+        return True
+    if "年度总结" in normalized_tags(meta.get("tags")):
+        return True
+    return bool(re.fullmatch(r"\d{4}\s*年度总结", str(meta.get("title") or "").strip()))
+
+
+def should_skip_scheduled_summary(token, blog_base, out_path):
+    scheduled = os.environ.get("SUMMARY_SCHEDULED", "").strip().lower() == "true"
+    return scheduled and get_text(token, blog_base, out_path) is not None
+
+
 def collect_blog(token, window):
     base = resolve_folder(token, BLOG_FOLDER_SHARE_URL)
-    idx = load_index_map(token, base, "blog-index.json", "id", ["title", "date", "created", "tags"])
+    idx = load_index_map(token, base, "blog-index.json", "id", ["title", "date", "created", "tags", "kind"])
     files = list_children(token, base, "posts")
     add_stat("blog_scanned", sum(1 for f in files if "file" in f))
     parts = []
@@ -372,13 +402,16 @@ def collect_blog(token, window):
         name = f["name"]
         pid = name[:-3] if name.endswith(".md") else name
         meta = idx.get(pid, {})
+        if is_annual_summary_post(meta):
+            add_stat("blog_excluded_annual")
+            continue
         published = blog_published_at(pid, meta)
         if not published or not (window["start_utc"] <= published <= window["end_utc"]):
             continue
         title = meta.get("title") or pid
         date = meta.get("date") or published.astimezone(BEIJING).date().isoformat()
         body = get_text(token, base, "posts/" + name) or ""
-        tags = [str(tag).strip() for tag in (meta.get("tags") or []) if str(tag).strip()]
+        tags = normalized_tags(meta.get("tags"))
         context = "；标签：" + "、".join(tags) if tags else ""
         parts.append((published, "### [博客] %s（%s%s）\n%s" % (title, date, context, body.strip())))
         add_stat("blog_matched")
@@ -1528,7 +1561,17 @@ def run_summary():
     log_mailbox(access_token)
 
     blog_base, blog_parts = collect_blog(access_token, window)
-    print("Blog: scanned %d files, matched %d." % (stat("blog_scanned"), stat("blog_matched")))
+    print("Blog: scanned %d files, matched %d, excluded %d annual reports." % (
+        stat("blog_scanned"), stat("blog_matched"), stat("blog_excluded_annual")))
+    today = window["end_bj"].date().strftime("%Y-%m-%d")
+    out_path = "summaries/summary-%s.md" % today
+    RUN_STATS["output"] = out_path
+    if should_skip_scheduled_summary(access_token, blog_base, out_path):
+        RUN_STATS["result"] = "duplicate_skipped"
+        github_output("result", "duplicate_skipped")
+        github_output("summary_file", out_path)
+        print("Scheduled summary already exists; skipping AI and notification:", out_path)
+        return
     model = load_summary_model(access_token, blog_base)
     RUN_STATS["model"] = model
     email_senders, email_subjects = load_email_filters(access_token, blog_base)
@@ -1574,6 +1617,8 @@ def run_summary():
                        or chat_parts or cal_parts or email_parts or podcast_parts)
     if not has_content:
         print("No activity in the window. Nothing to summarize; exiting.")
+        RUN_STATS["result"] = "no_content"
+        github_output("result", "no_content")
         return
 
     corpus = "\n\n".join(
@@ -1588,12 +1633,12 @@ def run_summary():
     print("Calling DeepSeek (%s)..." % model)
     summary = summarize(corpus, model)
 
-    today = window["end_bj"].date().strftime("%Y-%m-%d")
     header = "# 生活与对话摘要 · 最近 %d 天\n\n_生成于 %s（北京时间）_\n\n" % (
         SUMMARY_DAYS, window["end_bj"].strftime("%Y-%m-%d %H:%M"))
-    out_path = "summaries/summary-%s.md" % today
-    RUN_STATS["output"] = out_path
     put_text(access_token, blog_base, out_path, header + summary)
+    RUN_STATS["result"] = "published"
+    github_output("result", "published")
+    github_output("summary_file", out_path)
     print("Wrote summary to blog folder:", out_path)
 
 

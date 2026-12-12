@@ -3,6 +3,7 @@
 
 import unittest
 import io
+import inspect
 import logging
 from unittest import mock
 
@@ -179,6 +180,10 @@ class AnnualSummaryTests(unittest.TestCase):
         self.assertEqual(stats["income"]["deductions"], 30)
         self.assertEqual(stats["health"]["weight_change"]["Child"], 2)
         self.assertEqual(stats["health"]["bp_systolic"]["Adult"], 125)
+
+    def test_annual_post_has_machine_readable_kind(self):
+        source = inspect.getsource(annual_summary.publish)
+        self.assertIn('"kind": "annual-summary"', source)
 
     def test_income_gross_falls_back_to_net_plus_deductions(self):
         data = {"income": {"records": [{

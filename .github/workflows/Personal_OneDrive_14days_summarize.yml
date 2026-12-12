@@ -1,10 +1,10 @@
 name: OneDrive 14-day summary
 
-# Beijing Sat 06:00 == UTC Fri 22:00. Cron has no "every 2 weeks", so we fire
-# every Friday 22:00 UTC and gate to even ISO weeks (~every 14 days).
+# Cloudflare Worker owns the even-ISO-week Beijing Sat 06:00 cadence and sends
+# a fixed Beijing window end. Manual dispatch remains available for backfills.
 on:
-  schedule:
-    - cron: "0 22 * * 5"
+  repository_dispatch:
+    types: [biweekly-summary-event]
   workflow_dispatch:
     inputs:
       summary_end_beijing:
@@ -30,23 +30,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
 
-      # Biweekly gate: run on even ISO weeks (Beijing time), or always when
-      # triggered manually. Skips the rest of the job on odd weeks.
-      - name: Biweekly gate
-        id: gate
-        run: |
-          week=$(TZ=Asia/Shanghai date +%V)
-          echo "Beijing ISO week: $week"
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ $((10#$week % 2)) -eq 0 ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-            echo "-> running this week"
-          else
-            echo "run=false" >> "$GITHUB_OUTPUT"
-            echo "-> odd week, skipping"
-          fi
-
       - name: Set up Python
-        if: steps.gate.outputs.run == 'true'
         uses: actions/setup-python@v6
         with:
           python-version: "3.13"
@@ -55,7 +39,6 @@ jobs:
       # works regardless of where you committed it (root, spending-tracker/, ...).
       - name: Locate summarizer
         id: locate
-        if: steps.gate.outputs.run == 'true'
         run: |
           script="$(find . -type f -name summarize.py -path '*automation*' | head -n1)"
           if [ -z "$script" ]; then
@@ -68,12 +51,10 @@ jobs:
           echo "Found summarizer at: $script"
 
       - name: Install dependencies
-        if: steps.gate.outputs.run == 'true'
         run: pip install -r "${{ steps.locate.outputs.dir }}/requirements.txt"
 
       - name: Run summarizer
         id: summarizer
-        if: steps.gate.outputs.run == 'true'
         env:
           ONEDRIVE_CLIENT_ID: ${{ secrets.ONEDRIVE_CLIENT_ID }}
           ONEDRIVE_REFRESH_TOKEN: ${{ secrets.ONEDRIVE_REFRESH_TOKEN }}
@@ -82,7 +63,9 @@ jobs:
           PODCAST_FOLDER_SHARE_URL: ${{ secrets.PODCAST_FOLDER_SHARE_URL }}
           STOCK_MAIL_FROM: ${{ secrets.STOCK_MAIL_FROM }}
           STOCK_MAIL_SMTP_PASSWORD: ${{ secrets.STOCK_MAIL_SMTP_PASSWORD }}
-          SUMMARY_END_BEIJING: ${{ github.event.inputs.summary_end_beijing }}
+          SUMMARY_END_BEIJING: ${{ github.event_name == 'repository_dispatch' && github.event.client_payload.summary_end_beijing || inputs.summary_end_beijing }}
+          SUMMARY_SCHEDULED: ${{ github.event_name == 'repository_dispatch' && 'true' || 'false' }}
+          SUMMARY_RUN_KEY: ${{ github.event.client_payload.run_key || '' }}
           # Optional overrides:
           # SUMMARY_DAYS: "14"
           # CAL_NAME: "Celine-Nathan"   # calendar to read ("" disables it)
@@ -91,7 +74,7 @@ jobs:
         run: python "${{ steps.locate.outputs.script }}"
 
       - name: Commit rotated refresh token
-        if: steps.gate.outputs.run == 'true'
+        if: steps.summarizer.outcome == 'success'
         run: |
           rt="${{ steps.locate.outputs.dir }}/rt.enc"
           if ! git diff --quiet -- "$rt"; then
@@ -105,7 +88,7 @@ jobs:
           fi
 
       - name: Notify Enterprise WeChat
-        if: always() && steps.summarizer.outcome == 'success'
+        if: always() && steps.summarizer.outcome == 'success' && steps.summarizer.outputs.result == 'published'
         env:
           QY_WECHAT_API_KEY: ${{ secrets.QY_Wechat_API_Key }}
           RESULTS: 14days summary posted in a.cnmas.top
@@ -113,6 +96,10 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
+          if [ -z "$QY_WECHAT_API_KEY" ]; then
+            echo "QY_Wechat_API_Key is not configured; skipping notification."
+            exit 0
+          fi
           CONTENT=$(printf '### GitHub Actions workflow completed\n> **Status:** Success\n> **Workflow:** %s\n> **Repository:** %s\n> **Completed:** %s\n\n**Results**\n%s\n\n[View workflow run](%s)' \
             "$WORKFLOW_NAME" "$REPOSITORY" "$(date -u +"%Y-%m-%dT%H:%M:%SZ")" "$RESULTS" "$RUN_URL")
           RESPONSE=$(curl --fail-with-body --silent --show-error \

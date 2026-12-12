@@ -41,7 +41,7 @@ async function run(isoTime) {
   logs.length = 0;
   let promise;
   context.worker.scheduled(
-    { scheduledTime: Date.parse(isoTime), cron: "0 8,12,20 * * *" },
+    { scheduledTime: Date.parse(isoTime), cron: "0 8,12,20,22 * * *" },
     { GH_DISPATCH_TOKEN: "test-token" },
     { waitUntil(value) { promise = value; } },
   );
@@ -54,7 +54,7 @@ async function runWeekend(isoTime) {
   requests.length = 0;
   let called = false;
   context.worker.scheduled(
-    { scheduledTime: Date.parse(isoTime), cron: "0 8,12,20 * * *" },
+    { scheduledTime: Date.parse(isoTime), cron: "0 8,12,20,22 * * *" },
     { GH_DISPATCH_TOKEN: "test-token" },
     { waitUntil() { called = true; } },
   );
@@ -66,10 +66,10 @@ async function runReminder(isoTime) {
   requests.length = 0;
   logs.length = 0;
   let promise;
-  // All scheduled jobs share one Cron Trigger (`0 8,12,20 * * *`), so every
+  // All scheduled jobs share one Cron Trigger (`0 8,12,20,22 * * *`), so every
   // invocations report the same `cron` value; routing is by scheduled time.
   context.worker.scheduled(
-    { scheduledTime: Date.parse(isoTime), cron: "0 8,12,20 * * *" },
+    { scheduledTime: Date.parse(isoTime), cron: "0 8,12,20,22 * * *" },
     { GH_DISPATCH_TOKEN: "test-token" },
     { waitUntil(value) { promise = value; } },
   );
@@ -83,7 +83,7 @@ async function runAnnual(isoTime) {
   logs.length = 0;
   let promise;
   context.worker.scheduled(
-    { scheduledTime: Date.parse(isoTime), cron: "0 8,12,20 * * *" },
+    { scheduledTime: Date.parse(isoTime), cron: "0 8,12,20,22 * * *" },
     { GH_DISPATCH_TOKEN: "test-token" },
     { waitUntil(value) { promise = value; } },
   );
@@ -97,7 +97,7 @@ function runAnnualNoop(isoTime) {
   logs.length = 0;
   let called = false;
   context.worker.scheduled(
-    { scheduledTime: Date.parse(isoTime), cron: "0 8,12,20 * * *" },
+    { scheduledTime: Date.parse(isoTime), cron: "0 8,12,20,22 * * *" },
     { GH_DISPATCH_TOKEN: "test-token" },
     { waitUntil() { called = true; } },
   );
@@ -106,6 +106,35 @@ function runAnnualNoop(isoTime) {
   assert.deepEqual(plain(logs[0].value), {
     event: "scheduled_annual", status: "skipped_date", beijing_date: isoTime.slice(0, 10),
   });
+}
+
+async function runBiweekly(isoTime) {
+  requests.length = 0;
+  logs.length = 0;
+  let promise;
+  context.worker.scheduled(
+    { scheduledTime: Date.parse(isoTime), cron: "0 8,12,20,22 * * *" },
+    { GH_DISPATCH_TOKEN: "test-token" },
+    { waitUntil(value) { promise = value; } },
+  );
+  await promise;
+  assert.equal(requests.length, 1);
+  return { body: JSON.parse(requests[0].options.body), logs: logs.slice() };
+}
+
+function runBiweeklyNoop(isoTime, expectedStatus) {
+  requests.length = 0;
+  logs.length = 0;
+  let called = false;
+  context.worker.scheduled(
+    { scheduledTime: Date.parse(isoTime), cron: "0 8,12,20,22 * * *" },
+    { GH_DISPATCH_TOKEN: "test-token" },
+    { waitUntil() { called = true; } },
+  );
+  assert.equal(called, false);
+  assert.equal(requests.length, 0);
+  assert.equal(logs[0].value.event, "scheduled_biweekly_summary");
+  assert.equal(logs[0].value.status, expectedStatus);
 }
 
 (async () => {
@@ -151,6 +180,20 @@ function runAnnualNoop(isoTime) {
     { event: "scheduled_annual", status: "started", year: 2026, beijing_date: "2027-01-10" });
   assert.equal(annual.logs[1].value.dispatch_type, "annual");
   runAnnualNoop("2027-01-09T12:00:00Z");
+
+  // UTC Friday 22:00 is Beijing Saturday 06:00. Even ISO weeks dispatch.
+  const biweekly = await runBiweekly("2026-12-11T22:00:00Z");
+  assert.equal(biweekly.body.event_type, "biweekly-summary-event");
+  assert.deepEqual(biweekly.body.client_payload, {
+    scheduled: true,
+    beijing_date: "2026-12-12",
+    summary_end_beijing: "2026-12-12 06:00",
+    run_key: "biweekly-summary:2026-12-12T06:00+08:00",
+  });
+  assert.equal(biweekly.logs[0].value.iso_week, 50);
+  assert.equal(biweekly.logs[1].value.dispatch_type, "biweekly_summary");
+  runBiweeklyNoop("2026-12-18T22:00:00Z", "skipped_week");
+  runBiweeklyNoop("2026-12-10T22:00:00Z", "skipped_weekday");
 
   requests.length = 0;
   logs.length = 0;

@@ -93,8 +93,13 @@ python bootstrap.py <你的 client_id>
 - 仓库应出现一个 `chore: rotate OneDrive refresh token [skip ci]` 的自动提交
   （说明 `rt.enc` 已滚动）。
 
-之后在北京时间每个偶数 ISO 周的周六早上自动运行（约 14 天一次）。因间隔远小于
-refresh token 的 90 天滑动有效期，token 不会过期。
+之后由 `api.cnmas.top` Cloudflare Worker 在北京时间每个偶数 ISO 周的周六 06:00
+发送 `biweekly-summary-event`，GitHub workflow 本身不再使用 `schedule`。Worker 固定传入
+窗口结束时间；如果同日期总结已存在，定时任务会在调用 AI 前静默跳过。手工运行仍可覆盖
+历史窗口。因间隔远小于 refresh token 的 90 天滑动有效期，token 不会过期。
+
+自动生成的年度总结正文不会作为下一次 14 天总结的数据源；年度总结下由家人新写的评论
+仍按评论发表时间作为独立内容纳入。
 
 ---
 
@@ -126,7 +131,7 @@ refresh token 的 90 天滑动有效期，token 不会过期。
 - **路径**：workflow 会用 `find` 自动定位仓库里任意位置的 `*automation*/summarize.py`，
   无需写死路径。例如本仓库实际布局为
   `a_cnmas_top/Family-tracker/automation/`，也能被自动找到。
-  唯一要求：`.github/workflows/summarize.yml` 必须放在**仓库根目录**的 `.github/` 下。
+   唯一要求：`.github/workflows/Personal_OneDrive_14days_summarize.yml` 必须放在**仓库根目录**的 `.github/` 下。
 
 ---
 

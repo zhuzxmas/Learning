@@ -87,16 +87,31 @@ const GH_PODCAST_EVENT = "podcast-completed-event";
 // workflow starts immediately instead of waiting in GitHub's schedule queue.
 const GH_REMINDER_DISPATCH_EVENT = "reminder-daily";
 const GH_ANNUAL_DISPATCH_EVENT = "annual-summary-event";
-// One `0 8,12,20 * * *` (UTC) trigger serves all scheduled jobs. Because every
+const GH_BIWEEKLY_SUMMARY_EVENT = "biweekly-summary-event";
+// One `0 8,12,20,22 * * *` (UTC) trigger serves all scheduled jobs. Because every
 // firing reports the same `controller.cron`, route by Beijing date/hour instead:
-// 04:00 reminder, 16:00 finance, and Jan 10 20:00 annual summary.
+// 04:00 reminder, even-ISO-week Sat 06:00 summary, 16:00 finance, and
+// Jan 10 20:00 annual summary.
 const REMINDER_BEIJING_HOUR = 4;
+const BIWEEKLY_SUMMARY_BEIJING_HOUR = 6;
 const FINANCE_BEIJING_HOUR = 16;
 const ANNUAL_BEIJING_HOUR = 20;
 
 // Beijing hour (0-23) of a Cron Trigger's scheduled time.
 function beijingHour(scheduledTime) {
   return new Date(Number(scheduledTime) + 8 * 60 * 60 * 1000).getUTCHours();
+}
+
+function beijingIsoWeek(scheduledTime) {
+  const date = new Date(Number(scheduledTime) + 8 * 60 * 60 * 1000);
+  date.setUTCHours(0, 0, 0, 0);
+  date.setUTCDate(date.getUTCDate() + 4 - (date.getUTCDay() || 7));
+  const yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 1));
+  return Math.ceil((((date - yearStart) / 86400000) + 1) / 7);
+}
+
+function beijingWeekday(scheduledTime) {
+  return new Date(Number(scheduledTime) + 8 * 60 * 60 * 1000).getUTCDay();
 }
 
 const PODCAST_PATH = "/podcast";
@@ -440,6 +455,13 @@ function dispatchLogFields(eventType, payload) {
       dispatch_type: "annual",
       year: payload.year,
       beijing_date: payload.beijing_date,
+    };
+  }
+  if (eventType === GH_BIWEEKLY_SUMMARY_EVENT) {
+    return {
+      dispatch_type: "biweekly_summary",
+      beijing_date: payload.beijing_date,
+      run_key: payload.run_key,
     };
   }
   return {
@@ -830,6 +852,32 @@ export default {
       ctx.waitUntil(dispatchGitHub(env, GH_ANNUAL_DISPATCH_EVENT, {
         scheduled: true, year, beijing_date,
       }));
+      return;
+    }
+    if (hour === BIWEEKLY_SUMMARY_BEIJING_HOUR) {
+      const iso_week = beijingIsoWeek(controller.scheduledTime);
+      if (beijingWeekday(controller.scheduledTime) !== 6) {
+        workerLog("info", "scheduled_biweekly_summary", {
+          status: "skipped_weekday", beijing_date, iso_week,
+        });
+        return;
+      }
+      if (iso_week % 2 !== 0) {
+        workerLog("info", "scheduled_biweekly_summary", {
+          status: "skipped_week", beijing_date, iso_week,
+        });
+        return;
+      }
+      const payload = {
+        scheduled: true,
+        beijing_date,
+        summary_end_beijing: beijing_date + " 06:00",
+        run_key: "biweekly-summary:" + beijing_date + "T06:00+08:00",
+      };
+      workerLog("info", "scheduled_biweekly_summary", {
+        status: "started", beijing_date, iso_week, run_key: payload.run_key,
+      });
+      ctx.waitUntil(dispatchGitHub(env, GH_BIWEEKLY_SUMMARY_EVENT, payload));
       return;
     }
     if (hour !== FINANCE_BEIJING_HOUR) {

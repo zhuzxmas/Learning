@@ -206,9 +206,9 @@ folder and sends due items to:
 - **Enterprise WeChat**: one combined markdown message per run.
 - **Email**: one digest per recipient, using the addresses set on each reminder.
 
-Workflow: `.github/workflows/Reminder-Daily.yml` (`0 20 * * *` UTC = **04:00
-Beijing**). It shares the `onedrive-token` concurrency group with the other
-OneDrive jobs.
+Workflow: `.github/workflows/Reminder-Daily.yml`, dispatched by the Worker at
+UTC 20:00 = **04:00 Beijing**. It shares the `onedrive-token` concurrency group
+with the other OneDrive jobs.
 
 ### Prompt trigger via Cloudflare Worker cron
 
@@ -222,17 +222,25 @@ prevents overlapping runs.
 Setup (one time, in the Cloudflare dashboard):
 
 1. `api.cnmas.top` Worker -> **Settings -> Triggers -> Cron Triggers** -> **Add**.
-2. Use a **single** Cron expression `0 8,12,20 * * *` (UTC). It fires at UTC
+2. Use a **single** Cron expression `0 8,12,20,22 * * *` (UTC). It fires at UTC
    08:00 (Beijing 16:00, finance), UTC 12:00 (Beijing 20:00, annual check), and
-   UTC 20:00 (Beijing 04:00, reminder). The Worker routes by Beijing date/hour:
+   UTC 20:00 (Beijing 04:00, reminder), plus UTC 22:00 (Beijing next-day 06:00,
+   biweekly-summary check). The Worker routes by Beijing date/hour:
    hour `4` runs `reminder-daily`; hour `16` runs finance and self-skips
    Saturday/Sunday; hour `20` dispatches `annual-summary-event` only on January
-   10 and is a no-op on every other date. One trigger therefore serves all three
-   jobs while preserving the Free plan's five account-wide Cron Trigger slots.
+   10 and is a no-op on every other date; hour `6` dispatches
+   `biweekly-summary-event` only on Beijing Saturday in an even ISO week. One
+   trigger therefore serves all four jobs while preserving the Free plan's five
+   account-wide Cron Trigger slots.
 3. Redeploy the latest `tools/deepseek-worker.js` so the hour-based routing runs.
 4. Ensure the Worker secret `GH_DISPATCH_TOKEN` (fine-grained PAT with
    Contents:write on `zhuzxmas/Learning`) is present; the same token already
    authorizes `repository_dispatch`.
+
+The 14-day workflow retains manual `workflow_dispatch` for historical windows,
+but no longer has a GitHub `schedule` or internal even-week gate. Worker payloads
+fix `summary_end_beijing` at Saturday 06:00. Scheduled duplicate output dates are
+skipped before AI inference; manual reruns may still replace an existing summary.
 
 ## Annual family summary
 

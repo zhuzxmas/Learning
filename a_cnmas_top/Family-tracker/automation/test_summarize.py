@@ -80,6 +80,60 @@ class CollectorTests(unittest.TestCase):
         self.assertIn("旧格式本期文章", text)
         self.assertNotIn("旧文修改", text)
 
+    def test_blog_excludes_annual_bodies_but_comments_remain_independent(self):
+        index = {"posts": [
+            {"id": "new-kind", "title": "2025 年度总结", "created": "2026-08-18T01:00:00Z",
+             "kind": "annual-summary", "tags": ["年度总结"]},
+            {"id": "legacy-tag", "title": "旧年度报告", "created": "2026-08-18T02:00:00Z",
+             "tags": "年度总结"},
+            {"id": "legacy-title", "title": "2024年度总结", "created": "2026-08-18T03:00:00Z"},
+            {"id": "ordinary", "title": "1月10日普通文章", "created": "2026-08-18T04:00:00Z",
+             "tags": ["家庭"]},
+        ]}
+        files = [{"name": post["id"] + ".md", "file": {}} for post in index["posts"]]
+        texts = {"blog-index.json": json.dumps(index),
+                 **{"posts/%s.md" % post["id"]: post["id"] + "正文" for post in index["posts"]}}
+        with patch.object(summarize, "resolve_folder", return_value="blog-base"), \
+             patch.object(summarize, "list_children", return_value=files), \
+             patch.object(summarize, "get_text", side_effect=lambda token, base, path: texts.get(path)):
+            _, parts = summarize.collect_blog("token", self.window)
+        body = "\n".join(parts)
+        self.assertIn("1月10日普通文章", body)
+        self.assertNotIn("new-kind正文", body)
+        self.assertNotIn("legacy-tag正文", body)
+        self.assertNotIn("legacy-title正文", body)
+        self.assertEqual(summarize.stat("blog_excluded_annual"), 3)
+
+        comment_texts = {
+            "blog-index.json": json.dumps(index),
+            "comments/new-kind.json": json.dumps({"comments": [
+                {"author": "Celine", "content": "年度报告下的新评论", "created": "2026-08-19T01:00:00Z"},
+            ]}),
+        }
+        with patch.object(summarize, "list_children", return_value=[{"name": "new-kind.json", "file": {}}]), \
+             patch.object(summarize, "get_text", side_effect=lambda token, base, path: comment_texts.get(path)):
+            comments = summarize.collect_blog_comments("token", "blog-base", self.window)
+        self.assertIn("年度报告下的新评论", comments[0])
+
+    def test_annual_summary_classification(self):
+        self.assertTrue(summarize.is_annual_summary_post({"kind": "annual-summary"}))
+        self.assertTrue(summarize.is_annual_summary_post({"tags": "年度总结"}))
+        self.assertTrue(summarize.is_annual_summary_post({"title": "2025 年度总结"}))
+        self.assertFalse(summarize.is_annual_summary_post({"title": "年度总结的一些想法"}))
+        self.assertEqual(summarize.normalized_tags("家庭"), ["家庭"])
+
+    def test_scheduled_duplicate_skips_but_manual_rerun_does_not(self):
+        with patch.dict(os.environ, {"SUMMARY_SCHEDULED": "true"}), \
+             patch.object(summarize, "get_text", return_value="# existing") as get_text:
+            self.assertTrue(summarize.should_skip_scheduled_summary(
+                "token", "base", "summaries/summary-2026-08-20.md"))
+            get_text.assert_called_once()
+        with patch.dict(os.environ, {"SUMMARY_SCHEDULED": "false"}), \
+             patch.object(summarize, "get_text") as get_text:
+            self.assertFalse(summarize.should_skip_scheduled_summary(
+                "token", "base", "summaries/summary-2026-08-20.md"))
+            get_text.assert_not_called()
+
     def test_travel_uses_visit_date_and_includes_boundaries(self):
         records = {"records": [
             {"title": "起始日", "date": "2026-08-06", "people": ["Nathan"],
