@@ -1128,6 +1128,14 @@ function syncStickyNavOffsets() {
 }
 
 const DEEP_LINK_KEY = "familyTrackerDeepLink";
+const AUTH_REDIRECT_STATE_KEY = "familyTrackerAuthRedirectState";
+const AUTH_REDIRECT_STATE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+let activeTrackerFormId = "";
+const TRACKER_FORM_MODES = Object.freeze({
+  recordForm: "spending", incForm: "income", stkForm: "stock", medForm: "medical",
+  celForm: "celine", brwForm: "borrow", invForm: "invest", remForm: "reminders",
+  svcForm: "cards", vehForm: "vehicle", hwForm: "health", hbForm: "health",
+});
 function readDeepLink() {
   const params = new URLSearchParams(window.location.search);
   const view = params.get("view"), id = params.get("id");
@@ -1151,6 +1159,117 @@ function deepLinkUrl(view, id) {
   const url = new URL(window.location.origin + window.location.pathname);
   url.searchParams.set("view", view); url.searchParams.set("id", id);
   return url.toString();
+}
+
+function trackerFormConfig(formId) {
+  const configs = {
+    recordForm: { switchToForm: () => switchTab("add") },
+    incForm: { editId: "incEditId", startEdit: incStartEdit, switchToForm: () => incSwitchTab("add"), afterRestore: incRecalc },
+    stkForm: { editId: "stkEditId", startEdit: stkStartEdit, switchToForm: () => stkSwitchTab("add"), afterRestore: () => { stkUpdateFxVisibility(); stkRecalc(); } },
+    medForm: { editId: "medEditId", startEdit: medStartEdit, switchToForm: () => medSwitchTab("add"), afterRestore: medPersonOnChange },
+    celForm: { editId: "celEditId", startEdit: celStartEdit, switchToForm: () => celSwitchTab("add") },
+    brwForm: { editId: "brwEditId", startEdit: brwStartEdit, switchToForm: () => brwSwitchTab("add"), afterRestore: brwPersonOnChange },
+    invForm: { editId: "invEditId", startEdit: invStartEdit, switchToForm: () => invSwitchTab("add") },
+    remForm: { editId: "remEditId", startEdit: remEdit, switchToForm: () => remSwitchTab("add"), afterRestore: remSyncForm },
+    svcForm: { editId: "svcEditId", startEdit: svcStartEdit, switchToForm: () => svcSwitchTab("add"), afterRestore: svcCardOnChange },
+    vehForm: { editId: "vehEditId", startEdit: vehStartEdit, switchToForm: () => vehSwitchTab("add"), afterRestore: () => { vehVehicleOnChange(); vehCategoryOnChange(); } },
+    hwForm: { editId: "hwEditId", startEdit: hwStartEdit, switchToForm: () => { heaSwitchSub("weight"); hwSwitchTab("add"); }, afterRestore: hwPersonOnChange },
+    hbForm: { editId: "hbEditId", startEdit: hbStartEdit, switchToForm: () => { heaSwitchSub("bp"); hbSwitchTab("add"); }, afterRestore: hbPersonOnChange },
+  };
+  return configs[formId] || null;
+}
+
+function serializeTrackerForm(formId) {
+  const form = $(formId);
+  if (!form || !TRACKER_FORM_MODES[formId]) return null;
+  const values = {};
+  form.querySelectorAll("input[id], select[id], textarea[id]").forEach((control) => {
+    if (["button", "submit", "reset", "file", "password"].includes(control.type) || control.readOnly) return;
+    values[control.id] = (control.type === "checkbox" || control.type === "radio")
+      ? { checked: control.checked }
+      : { value: control.value };
+  });
+  return { formId, values };
+}
+
+function trackActiveTrackerForm(event) {
+  const form = event.target && event.target.closest && event.target.closest("form");
+  if (!form || TRACKER_FORM_MODES[form.id] !== mode) return;
+  activeTrackerFormId = form.id;
+  setDirty(true);
+}
+
+function saveAuthRedirectState() {
+  const state = {
+    version: 1,
+    accountId: account && account.homeAccountId || "",
+    mode,
+    savedAt: Date.now(),
+  };
+  if (activeTrackerFormId && TRACKER_FORM_MODES[activeTrackerFormId] === mode) {
+    state.draft = serializeTrackerForm(activeTrackerFormId);
+  }
+  try { sessionStorage.setItem(AUTH_REDIRECT_STATE_KEY, JSON.stringify(state)); } catch {}
+}
+
+function readAuthRedirectState() {
+  try {
+    const state = JSON.parse(sessionStorage.getItem(AUTH_REDIRECT_STATE_KEY) || "null");
+    const accountId = account && account.homeAccountId || "";
+    if (!state || state.version !== 1 || state.accountId !== accountId ||
+        !Number.isFinite(state.savedAt) || Date.now() - state.savedAt > AUTH_REDIRECT_STATE_MAX_AGE_MS) {
+      sessionStorage.removeItem(AUTH_REDIRECT_STATE_KEY);
+      return null;
+    }
+    return state;
+  } catch {
+    try { sessionStorage.removeItem(AUTH_REDIRECT_STATE_KEY); } catch {}
+    return null;
+  }
+}
+
+function clearAuthRedirectState() {
+  try { sessionStorage.removeItem(AUTH_REDIRECT_STATE_KEY); } catch {}
+  activeTrackerFormId = "";
+  setDirty(false);
+}
+
+function restoreTrackerRedirectDraft(draft) {
+  if (!draft || TRACKER_FORM_MODES[draft.formId] !== mode || !draft.values) return false;
+  const config = trackerFormConfig(draft.formId);
+  const form = $(draft.formId);
+  if (!config || !form) return false;
+  const editValue = config.editId && draft.values[config.editId] && draft.values[config.editId].value;
+  if (editValue && config.startEdit) config.startEdit(editValue);
+  if (draft.formId === "recordForm") {
+    setCategoryValues(
+      draft.values.iCat && draft.values.iCat.value || "",
+      draft.values.iiCat && draft.values.iiCat.value || "",
+      draft.values.iiiCat && draft.values.iiiCat.value || ""
+    );
+  }
+  for (const [id, saved] of Object.entries(draft.values)) {
+    if (draft.formId === "recordForm" && ["iCat", "iiCat", "iiiCat"].includes(id)) continue;
+    const control = $(id);
+    if (!control || !form.contains(control)) continue;
+    if (Object.prototype.hasOwnProperty.call(saved, "checked")) control.checked = !!saved.checked;
+    else control.value = saved.value == null ? "" : saved.value;
+  }
+  if (draft.formId === "recordForm") {
+    const editing = !!els.editId.value;
+    els.formTitle.textContent = editing ? "编辑记录" : "添加记录";
+    els.addBtn.textContent = editing ? "保存修改" : "添加到列表";
+    els.cancelEditBtn.classList.toggle("hidden", !editing);
+    els.deleteEditBtn.classList.toggle("hidden", !editing);
+    formTouched = true;
+    updateMedCatLock();
+    autoGrowNote();
+  }
+  config.afterRestore?.();
+  config.switchToForm();
+  activeTrackerFormId = draft.formId;
+  setDirty(true);
+  return true;
 }
 async function sharePrivateLink(view, id, title) {
   const url = deepLinkUrl(view, id);
@@ -1183,19 +1302,37 @@ function showStartupError(message) {
   setStatus(message, "error");
 }
 
+function isInteractionRequiredError(error) {
+  if (!error) return false;
+  if (typeof msal !== "undefined" && msal.InteractionRequiredAuthError &&
+      error instanceof msal.InteractionRequiredAuthError) return true;
+  const code = String(error.errorCode || error.code || "").toLowerCase();
+  const subError = String(error.subError || "").toLowerCase();
+  return [code, subError].some((value) => [
+    "interaction_required", "login_required", "consent_required",
+    "no_account_error", "invalid_grant",
+  ].includes(value));
+}
+
 async function getToken(accountOverride) {
   const req = { scopes: SCOPES, account: accountOverride || account };
   try {
     const res = await msalApp.acquireTokenSilent(req);
     return res.accessToken;
   } catch (e) {
-    // Silent renewal failed (session/refresh token expired). Use a full-page
-    // redirect instead of a popup so browser popup blockers can't stop it.
-    // The page navigates away; on return handleRedirectPromise() restores the
-    // session and re-runs onSignedIn().
+    if (!isInteractionRequiredError(e)) {
+      try {
+        const res = await msalApp.acquireTokenSilent({ ...req, forceRefresh: true });
+        return res.accessToken;
+      } catch (retryError) {
+        if (!isInteractionRequiredError(retryError)) throw retryError;
+        e = retryError;
+      }
+    }
+    // Preserve the active form before the unavoidable full-page navigation.
+    saveAuthRedirectState();
     setStatus("正在跳转到登录页面…", "info");
     await msalApp.acquireTokenRedirect(req);
-    // Navigation started; this promise never resolves. Return to satisfy callers.
     return new Promise(() => {});
   }
 }
@@ -1256,10 +1393,15 @@ async function onSignedIn() {
   // Lazily load whichever mode is active (defaults to 支出). Each mode's data
   // is fetched once and cached; switching modes never reloads.
   const deepLink = readDeepLink();
+  const redirectState = readAuthRedirectState();
   const podcastView = !deepLink && new URLSearchParams(window.location.search).get("view") === "podcasts";
-  await setMode(deepLink ? "blog" : (podcastView ? "podcast" : mode), {
+  const restoredMode = redirectState && typeof redirectState.mode === "string" ? redirectState.mode : mode;
+  await setMode(deepLink ? "blog" : (podcastView ? "podcast" : restoredMode), {
     skipLoad: !!deepLink, preserveDeepLink: !!deepLink,
   });
+  if (!deepLink && redirectState) {
+    if (!restoreTrackerRedirectDraft(redirectState.draft)) clearAuthRedirectState();
+  }
   if (podcastView) {
     const url = new URL(window.location.href);
     url.searchParams.delete("view");
@@ -2476,6 +2618,7 @@ async function onSubmitForm(e) {
   els.addBtn.disabled = false;
 
   if (ok) {
+    clearAuthRedirectState();
     resetForm();
     setStatus(isEdit ? "已保存修改。" : "已添加并保存。", "ok", 3000);
   } else {
@@ -2868,15 +3011,22 @@ function wireEvents() {
   els.form.addEventListener("submit", onSubmitForm);
   // Any user edit (category/amount/note/date) marks the form dirty so the
   // async data load won't reset it out from under them.
-  const markFormTouched = () => { formTouched = true; };
+  const markFormTouched = () => { formTouched = true; setDirty(true); };
   els.form.addEventListener("input", markFormTouched);
   els.form.addEventListener("change", markFormTouched);
+  els.appView.addEventListener("input", trackActiveTrackerForm);
+  els.appView.addEventListener("change", trackActiveTrackerForm);
+  els.appView.addEventListener("click", (event) => {
+    if (["cancelEditBtn", "incCancelBtn", "stkCancelBtn", "medCancelBtn", "celCancelBtn",
+      "brwCancelBtn", "invCancelBtn", "remCancelBtn", "svcCancelBtn", "vehCancelBtn",
+      "hwCancelBtn", "hbCancelBtn"].includes(event.target && event.target.id)) clearAuthRedirectState();
+  });
   els.note.addEventListener("input", autoGrowNote);
-  els.cancelEditBtn.onclick = resetForm;
+  els.cancelEditBtn.onclick = () => { clearAuthRedirectState(); resetForm(); };
   els.deleteEditBtn.onclick = async () => {
     const id = els.editId.value;
     if (!id) return;
-    if (await deleteRecord(id)) { resetForm(); switchTab("list"); }
+    if (await deleteRecord(id)) { clearAuthRedirectState(); resetForm(); switchTab("list"); }
   };
 
   els.tabAddBtn.onclick = () => switchTab("add");
@@ -3310,6 +3460,7 @@ async function incOnSubmit(e) {
   try {
     await incPersist(isEdit ? { type: "edit", rec } : { type: "add", rec });
     if (!isEdit) await maybeAddCelineSubsidy(rec);
+    clearAuthRedirectState();
     incResetForm();
     setStatus(isEdit ? "已保存修改。" : "已添加并保存。", "ok", 3000);
   } catch (err) {
@@ -6821,6 +6972,7 @@ async function stkOnSubmit(e) {
   stkRender();
   try {
     await stkPersist(isEdit ? { type: "edit", rec } : { type: "add", rec });
+    clearAuthRedirectState();
     stkResetForm();
     let sync = null;
     let syncError = "";
@@ -8386,6 +8538,7 @@ async function remOnSubmit(e) {
     if (els.remEmailRemember && els.remEmailRemember.checked && emailTo.length) {
       remSavePreferredEmail(emailTo[0]).catch(() => {});
     }
+    clearAuthRedirectState();
     remResetForm();
     remSwitchTab("list");
   } catch (err) {
@@ -8615,6 +8768,9 @@ function ensureModuleUI(next) {
   window.StartupTiming?.mark("登录恢复完成");
   if (account) {
     try {
+      // A cached account can outlive MSAL's 24-hour SPA refresh token. Validate
+      // it before exposing forms so reauthentication happens before data entry.
+      await getToken(account);
       await onSignedIn();
     } catch (e) {
       showStartupError("载入失败，请重试：" + (e.message || e));
@@ -8869,6 +9025,7 @@ async function medOnSubmit(e) {
   try {
     await medPersist(isEdit ? { type: "edit", rec } : { type: "add", rec });
     const synced = await medSyncSpending(rec, isEdit ? "edit" : "add");
+    clearAuthRedirectState();
     medResetForm();
     if (synced) setStatus(isEdit ? "已保存修改。" : "已添加并保存。", "ok", 3000);
     else setStatus("看病已保存，但同步支出记录失败，请检查支出数据。", "warn", 6000);
@@ -9443,6 +9600,7 @@ async function celOnSubmit(e) {
   celRender();
   try {
     await celPersist(isEdit ? { type: "edit", rec } : { type: "add", rec });
+    clearAuthRedirectState();
     celResetForm();
     setStatus(isEdit ? "已保存修改。" : "已添加并保存。", "ok", 3000);
   } catch (err) {
@@ -9961,6 +10119,7 @@ async function brwOnSubmit(e) {
   try {
     const recordOp = isEdit ? { type: "edit", rec } : { type: "add", rec };
     await brwPersist({ type: "batch", operations: operations.concat([recordOp]) });
+    clearAuthRedirectState();
     brwResetForm();
     setStatus(isEdit ? "已保存修改。" : "已添加并保存。", "ok", 3000);
   } catch (err) {
@@ -10284,6 +10443,7 @@ async function invOnSubmit(e) {
   invRender();
   try {
     await invPersist(isEdit ? { type: "edit", rec } : { type: "add", rec });
+    clearAuthRedirectState();
     invResetForm();
     setStatus(isEdit ? "已保存修改。" : "已添加并保存。", "ok", 3000);
   } catch (err) {
@@ -10690,6 +10850,7 @@ async function svcOnSubmit(e) {
   svcRender();
   try {
     await svcPersist(isEdit ? { type: "edit", rec } : { type: "add", rec });
+    clearAuthRedirectState();
     svcResetForm();
     setStatus(isEdit ? "已保存修改。" : "已添加并保存。", "ok", 3000);
   } catch (err) {
@@ -11065,6 +11226,7 @@ async function vehOnSubmit(e) {
   vehRender();
   try {
     await vehPersist(isEdit ? { type: "edit", rec } : { type: "add", rec });
+    clearAuthRedirectState();
     vehResetForm();
     setStatus(isEdit ? "已保存修改。" : "已添加并保存。", "ok", 3000);
   } catch (err) {
@@ -11593,6 +11755,7 @@ async function hwOnSubmit(e) {
   hwRender();
   try {
     await hwPersist(isEdit ? { type: "edit", rec } : { type: "add", rec });
+    clearAuthRedirectState();
     hwResetForm();
     setStatus(isEdit ? "已保存修改。" : "已添加并保存。", "ok", 3000);
   } catch (err) {
@@ -11977,6 +12140,7 @@ async function hbOnSubmit(e) {
   hbRender();
   try {
     await hbPersist(isEdit ? { type: "edit", rec } : { type: "add", rec });
+    clearAuthRedirectState();
     hbResetForm();
     setStatus(isEdit ? "已保存修改。" : "已添加并保存。", "ok", 3000);
   } catch (err) {
