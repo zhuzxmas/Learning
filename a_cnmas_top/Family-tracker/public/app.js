@@ -407,20 +407,26 @@ const els = {
   modeInfoBtn: $("modeInfoBtn"),
   infoApp: $("infoApp"),
   infoAddBtn: $("infoAddBtn"),
+  infoHeaderActions: $("infoHeaderActions"),
+  infoManageBtn: $("infoManageBtn"),
+  infoManageHint: $("infoManageHint"),
   infoSearch: $("infoSearch"),
   infoCount: $("infoCount"),
   infoList: $("infoList"),
   infoEmpty: $("infoEmpty"),
+  infoEditModal: $("infoEditModal"),
   infoEditCard: $("infoEditCard"),
   infoForm: $("infoForm"),
   infoEditId: $("infoEditId"),
   infoName: $("infoName"),
-  infoDisplayText: $("infoDisplayText"),
   infoUrl: $("infoUrl"),
+  infoFolderPath: $("infoFolderPath"),
+  infoResolveStatus: $("infoResolveStatus"),
   infoOrder: $("infoOrder"),
   infoFormTitle: $("infoFormTitle"),
   infoSaveBtn: $("infoSaveBtn"),
   infoCancelBtn: $("infoCancelBtn"),
+  infoDeleteBtn: $("infoDeleteBtn"),
   podcastApp: $("podcastApp"),
   podcastTabListBtn: $("podcastTabListBtn"),
   podcastTabAddBtn: $("podcastTabAddBtn"),
@@ -1193,7 +1199,11 @@ function trackerFormConfig(formId) {
     vehForm: { editId: "vehEditId", startEdit: vehStartEdit, switchToForm: () => vehSwitchTab("add"), afterRestore: () => { vehVehicleOnChange(); vehCategoryOnChange(); } },
     hwForm: { editId: "hwEditId", startEdit: hwStartEdit, switchToForm: () => { heaSwitchSub("weight"); hwSwitchTab("add"); }, afterRestore: hwPersonOnChange },
     hbForm: { editId: "hbEditId", startEdit: hbStartEdit, switchToForm: () => { heaSwitchSub("bp"); hbSwitchTab("add"); }, afterRestore: hbPersonOnChange },
-    infoForm: { editId: "infoEditId", startEdit: (id) => infoOpenForm(informationLinks.find((item) => item.id === id)), switchToForm: () => els.infoEditCard.classList.remove("hidden") },
+    infoForm: {
+      editId: "infoEditId",
+      startEdit: (id) => infoOpenForm(informationLinks.find((item) => item.id === id)),
+      switchToForm: () => { els.infoEditModal.classList.remove("hidden"); document.body.classList.add("info-modal-open"); },
+    },
   };
   return configs[formId] || null;
 }
@@ -5926,6 +5936,11 @@ let informationLinks = [];
 let infoEtag = null;
 let infoLoaded = false;
 let infoSearchText = "";
+let infoResolvedUrl = "";
+let infoResolveTimer = null;
+let infoResolveGeneration = 0;
+let infoManaging = false;
+let infoModalReturnFocus = null;
 
 function infoCanEdit() {
   return userRole === "owner";
@@ -5941,14 +5956,55 @@ function infoNormalizeUrl(value) {
   return url.toString();
 }
 
+function infoFolderPathFromItem(item) {
+  const source = item && item.remoteItem || item;
+  if (!source || (!source.folder && !(item && item.folder))) {
+    throw new Error("该链接不是 OneDrive 文件夹分享链接。");
+  }
+  const name = String(source.name || item.name || "").trim();
+  if (!name) throw new Error("无法识别文件夹名称。");
+  const rawParent = String(source.parentReference && source.parentReference.path ||
+    item.parentReference && item.parentReference.path || "");
+  const rootIndex = rawParent.indexOf("root:");
+  const parent = (rootIndex >= 0 ? rawParent.slice(rootIndex + 5) : rawParent)
+    .replace(/^\/+|\/+$/g, "");
+  return (parent ? parent + "/" : "") + name.replace(/^\/+|\/+$/g, "") + "/";
+}
+
+async function infoResolveShareUrl(value) {
+  const url = infoNormalizeUrl(value);
+  const token = await getToken();
+  const sid = encodeShareUrl(url);
+  const response = await fetch(
+    `${GRAPH}/shares/${sid}/driveItem?$select=id,name,parentReference,folder,remoteItem`,
+    { headers: { Authorization: "Bearer " + token, Prefer: "redeemSharingLinkIfNecessary" } }
+  );
+  if (!response.ok) {
+    throw new Error("无法读取分享文件夹：" + response.status + " " + (await response.text()));
+  }
+  const item = await response.json();
+  return { url, folderPath: infoFolderPathFromItem(item) };
+}
+
+function infoNormalizeOrder(list) {
+  return (Array.isArray(list) ? list.slice() : [])
+    .sort((a, b) => (Number(a.order) || Number.MAX_SAFE_INTEGER) - (Number(b.order) || Number.MAX_SAFE_INTEGER) ||
+      String(a.name || "").localeCompare(String(b.name || ""), "zh-CN"))
+    .map((item, index) => ({ ...item, order: index + 1 }));
+}
+
 function infoApplyOp(list, op) {
-  const out = Array.isArray(list) ? list.slice() : [];
-  const index = out.findIndex((item) => item.id === (op.id || op.rec.id));
+  const out = infoNormalizeOrder(list);
+  const id = op.id || op.rec.id;
+  const index = out.findIndex((item) => item.id === id);
   if (op.type === "delete") {
     if (index >= 0) out.splice(index, 1);
-  } else if (index >= 0) out[index] = op.rec;
-  else out.push(op.rec);
-  return out;
+    return out.map((item, position) => ({ ...item, order: position + 1 }));
+  }
+  if (index >= 0) out.splice(index, 1);
+  const target = Math.max(1, Math.min(out.length + 1, Math.floor(Number(op.rec.order)) || out.length + 1));
+  out.splice(target - 1, 0, { ...op.rec, order: target });
+  return out.map((item, position) => ({ ...item, order: position + 1 }));
 }
 
 async function infoLoad(force) {
@@ -5957,7 +6013,7 @@ async function infoLoad(force) {
   const token = await getToken();
   await xtResolveFolder(token);
   const result = await xtReadJson(token, INFORMATION_LINKS_FILE);
-  informationLinks = (result.data && Array.isArray(result.data.links)) ? result.data.links : [];
+  informationLinks = infoNormalizeOrder((result.data && Array.isArray(result.data.links)) ? result.data.links : []);
   infoEtag = result.etag;
   infoLoaded = true;
   infoRender();
@@ -5982,61 +6038,131 @@ async function infoPersist(op) {
 function infoResetForm() {
   els.infoForm.reset();
   els.infoEditId.value = "";
-  els.infoOrder.value = "10";
-  els.infoFormTitle.textContent = "添加信息";
+  els.infoFolderPath.value = "";
+  els.infoResolveStatus.textContent = "";
+  infoResolvedUrl = "";
+  infoFillPositions(informationLinks.length + 1);
+  els.infoFormTitle.textContent = "添加";
   els.infoSaveBtn.textContent = "保存";
-  els.infoEditCard.classList.add("hidden");
+  els.infoDeleteBtn.classList.add("hidden");
+  els.infoEditModal.classList.add("hidden");
+  document.body.classList.remove("info-modal-open");
+  if (infoModalReturnFocus && infoModalReturnFocus.isConnected) infoModalReturnFocus.focus();
+  infoModalReturnFocus = null;
+}
+
+function infoFillPositions(selected) {
+  const editing = !!els.infoEditId.value;
+  const count = informationLinks.length + (editing ? 0 : 1);
+  const target = Math.max(1, Math.min(count || 1, Math.floor(Number(selected)) || count || 1));
+  els.infoOrder.innerHTML = "";
+  for (let position = 1; position <= Math.max(1, count); position++) {
+    const option = document.createElement("option");
+    option.value = String(position);
+    option.textContent = position === count ? `第 ${position} 位（最后）` : `第 ${position} 位`;
+    option.selected = position === target;
+    els.infoOrder.appendChild(option);
+  }
 }
 
 function infoOpenForm(item) {
   if (!infoCanEdit()) return;
+  infoModalReturnFocus = document.activeElement;
   const record = item || null;
   els.infoEditId.value = record ? record.id : "";
   els.infoName.value = record ? record.name : "";
-  els.infoDisplayText.value = record ? record.displayText : "";
   els.infoUrl.value = record ? record.url : "";
-  els.infoOrder.value = record && Number.isFinite(Number(record.order)) ? String(record.order) : "10";
-  els.infoFormTitle.textContent = record ? "编辑信息" : "添加信息";
+  els.infoFolderPath.value = record ? (record.folderPath || record.displayText || "") : "";
+  infoResolvedUrl = record ? record.url : "";
+  els.infoResolveStatus.textContent = record ? "已识别" : "粘贴链接后自动识别";
+  infoFillPositions(record ? record.order : informationLinks.length + 1);
+  els.infoFormTitle.textContent = record ? "编辑信息" : "添加";
   els.infoSaveBtn.textContent = record ? "保存修改" : "保存";
-  els.infoEditCard.classList.remove("hidden");
-  els.infoName.focus();
-  els.infoEditCard.scrollIntoView({ behavior: "smooth", block: "start" });
+  els.infoDeleteBtn.classList.toggle("hidden", !record);
+  els.infoEditModal.classList.remove("hidden");
+  document.body.classList.add("info-modal-open");
+  requestAnimationFrame(() => els.infoName.focus());
+}
+
+async function infoResolveCurrentUrl(showError) {
+  const generation = ++infoResolveGeneration;
+  const raw = els.infoUrl.value.trim();
+  if (!raw) {
+    infoResolvedUrl = "";
+    els.infoFolderPath.value = "";
+    els.infoResolveStatus.textContent = "";
+    return null;
+  }
+  els.infoResolveStatus.textContent = "正在识别文件夹…";
+  els.infoSaveBtn.disabled = true;
+  try {
+    const resolved = await infoResolveShareUrl(raw);
+    if (generation !== infoResolveGeneration) return null;
+    infoResolvedUrl = resolved.url;
+    els.infoUrl.value = resolved.url;
+    els.infoFolderPath.value = resolved.folderPath;
+    els.infoResolveStatus.textContent = "已识别";
+    return resolved;
+  } catch (error) {
+    if (generation !== infoResolveGeneration) return null;
+    infoResolvedUrl = "";
+    els.infoFolderPath.value = "";
+    els.infoResolveStatus.textContent = error.message || String(error);
+    if (showError) setStatus(error.message || String(error), "warn");
+    return null;
+  } finally {
+    if (generation === infoResolveGeneration) els.infoSaveBtn.disabled = false;
+  }
 }
 
 function infoRender() {
   if (!els.infoList) return;
-  els.infoAddBtn.classList.toggle("hidden", !infoCanEdit());
-  if (!infoCanEdit()) els.infoEditCard.classList.add("hidden");
+  const canEdit = infoCanEdit();
+  els.infoHeaderActions.classList.toggle("hidden", !canEdit);
+  if (!canEdit) {
+    infoManaging = false;
+    els.infoEditModal.classList.add("hidden");
+    document.body.classList.remove("info-modal-open");
+  }
+  els.infoManageBtn.textContent = infoManaging ? "完成" : "管理";
+  els.infoManageBtn.classList.toggle("btn-primary", infoManaging);
+  els.infoManageBtn.classList.toggle("btn-ghost", !infoManaging);
+  els.infoManageHint.classList.toggle("hidden", !infoManaging);
+  const table = els.infoList.closest("table");
+  if (table) table.classList.toggle("info-managing", infoManaging);
   const query = infoSearchText.trim().toLowerCase();
   const links = informationLinks
-    .filter((item) => !query || [item.name, item.displayText].some((value) => String(value || "").toLowerCase().includes(query)))
-    .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0) || String(a.name || "").localeCompare(String(b.name || ""), "zh-CN"));
+    .filter((item) => !query || [item.name, item.folderPath || item.displayText].some((value) => String(value || "").toLowerCase().includes(query)))
+    .sort((a, b) => Number(a.order) - Number(b.order));
   els.infoList.innerHTML = "";
   for (const item of links) {
-    const row = document.createElement("article");
+    const row = document.createElement("tr");
     row.className = "info-item";
-    const name = document.createElement("div");
+    const name = document.createElement("td");
     name.className = "info-item-name";
     name.textContent = item.name || "未命名";
+    const pathCell = document.createElement("td");
     const link = document.createElement("a");
     link.className = "info-item-link";
-    link.textContent = item.displayText || item.url || "打开链接";
+    link.textContent = item.folderPath || item.displayText || item.url || "打开链接";
     try { link.href = infoNormalizeUrl(item.url); }
     catch { link.removeAttribute("href"); link.title = "链接无效，请联系管理员修改"; }
     link.target = "_blank";
     link.rel = "noopener noreferrer";
-    row.append(name, link);
-    if (infoCanEdit()) {
-      const actions = document.createElement("div");
-      actions.className = "info-item-actions";
-      const edit = document.createElement("button");
-      edit.type = "button"; edit.className = "btn btn-ghost"; edit.textContent = "编辑";
-      edit.onclick = () => infoOpenForm(item);
-      const remove = document.createElement("button");
-      remove.type = "button"; remove.className = "btn btn-danger"; remove.textContent = "删除";
-      remove.onclick = () => infoDelete(item.id);
-      actions.append(edit, remove);
-      row.appendChild(actions);
+    if (infoManaging) link.onclick = (event) => event.preventDefault();
+    pathCell.appendChild(link);
+    row.append(name, pathCell);
+    if (infoManaging) {
+      row.tabIndex = 0;
+      row.setAttribute("role", "button");
+      row.setAttribute("aria-label", `编辑 ${item.name || "信息"}`);
+      row.onclick = () => infoOpenForm(item);
+      row.onkeydown = (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          infoOpenForm(item);
+        }
+      };
     }
     els.infoList.appendChild(row);
   }
@@ -6051,18 +6177,23 @@ async function infoOnSubmit(event) {
   let url;
   try { url = infoNormalizeUrl(els.infoUrl.value); }
   catch (error) { setStatus(error.message, "warn"); return; }
+  if (url !== infoResolvedUrl || !els.infoFolderPath.value.trim()) {
+    const resolved = await infoResolveCurrentUrl(true);
+    if (!resolved) return;
+    url = resolved.url;
+  }
   const existing = informationLinks.find((item) => item.id === els.infoEditId.value);
   const rec = {
     id: els.infoEditId.value || uuid(),
     name: els.infoName.value.trim(),
-    displayText: els.infoDisplayText.value.trim(),
+    folderPath: els.infoFolderPath.value.trim(),
     url,
-    order: Number.isFinite(Number(els.infoOrder.value)) ? Number(els.infoOrder.value) : 10,
+    order: Number(els.infoOrder.value) || informationLinks.length + 1,
     createdBy: existing && existing.createdBy || (account && (account.name || account.username)) || "",
     createdAt: existing && existing.createdAt || new Date().toISOString(),
     modified: new Date().toISOString(),
   };
-  if (!rec.name || !rec.displayText) { setStatus("请填写名称和显示文字。", "warn"); return; }
+  if (!rec.name || !rec.folderPath) { setStatus("请填写名称并等待文件夹识别完成。", "warn"); return; }
   const op = { type: "put", rec };
   const snapshot = informationLinks.slice();
   informationLinks = infoApplyOp(informationLinks, op);
@@ -6089,7 +6220,7 @@ async function infoDelete(id) {
   const snapshot = informationLinks.slice();
   informationLinks = infoApplyOp(informationLinks, op);
   infoRender();
-  try { await infoPersist(op); }
+  try { await infoPersist(op); infoResetForm(); }
   catch (error) {
     informationLinks = snapshot;
     infoRender();
@@ -6099,9 +6230,28 @@ async function infoDelete(id) {
 
 function infoWireEvents() {
   els.infoAddBtn.onclick = () => infoOpenForm(null);
+  els.infoManageBtn.onclick = () => { infoManaging = !infoManaging; infoRender(); };
   els.infoCancelBtn.onclick = () => { clearAuthRedirectState(); infoResetForm(); };
+  els.infoDeleteBtn.onclick = () => {
+    const id = els.infoEditId.value;
+    if (id) infoDelete(id);
+  };
+  els.infoEditModal.addEventListener("click", (event) => {
+    if (event.target && event.target.dataset.infoClose === "true") infoResetForm();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !els.infoEditModal.classList.contains("hidden")) infoResetForm();
+  });
   els.infoForm.addEventListener("submit", infoOnSubmit);
   els.infoSearch.addEventListener("input", () => { infoSearchText = els.infoSearch.value; infoRender(); });
+  els.infoUrl.addEventListener("input", () => {
+    infoResolvedUrl = "";
+    els.infoFolderPath.value = "";
+    els.infoResolveStatus.textContent = "等待识别…";
+    clearTimeout(infoResolveTimer);
+    infoResolveTimer = setTimeout(() => infoResolveCurrentUrl(false), 600);
+  });
+  els.infoUrl.addEventListener("change", () => { clearTimeout(infoResolveTimer); infoResolveCurrentUrl(true); });
   infoResetForm();
 }
 
