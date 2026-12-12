@@ -975,6 +975,31 @@ td:nth-child(6) {
 .more-card-title { font-size: 15px; font-weight: 700; }
 .more-card-description { color: var(--gray); font-size: 12px; line-height: 1.4; }
 
+/* Curated OneDrive links shared with the family. */
+.info-card { padding: 22px; }
+.info-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.info-header h2, .info-edit-card h2 { margin: 0 0 4px; }
+.info-header p { margin: 0; }
+.info-toolbar { display: flex; align-items: center; gap: 12px; margin: 18px 0 12px; }
+.info-toolbar input { flex: 1; min-width: 0; }
+.info-list { display: grid; gap: 9px; }
+.info-item {
+  display: grid;
+  grid-template-columns: minmax(110px, .7fr) minmax(180px, 1.8fr) auto;
+  gap: 14px;
+  align-items: center;
+  padding: 13px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+}
+.info-item-name { font-weight: 700; }
+.info-item-link { min-width: 0; color: #0b63b6; overflow-wrap: anywhere; text-decoration: none; }
+.info-item-link:hover, .info-item-link:focus-visible { text-decoration: underline; }
+.info-item-actions { display: flex; gap: 6px; }
+.info-item-actions .btn { padding: 6px 10px; }
+.info-edit-card { margin-top: 12px; }
+
 @media (max-width: 640px) {
   .more-hub { padding: 14px 12px; }
   .more-hub-header { margin-bottom: 16px; }
@@ -984,6 +1009,10 @@ td:nth-child(6) {
   .more-card { min-height: 62px; padding: 9px 10px; }
   .more-card-title { font-size: 14px; }
   .more-card-description { font-size: 11px; }
+  .info-card { padding: 14px 12px; }
+  .info-header { align-items: center; }
+  .info-item { grid-template-columns: 1fr; gap: 6px; }
+  .info-item-actions { justify-content: flex-start; }
 }
 
 /* Signed amounts (收入 green / 支出 red) */

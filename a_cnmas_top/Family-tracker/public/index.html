@@ -85,10 +85,10 @@
       }, 800);
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=105" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
-  <noscript><link rel="stylesheet" href="style.css?v=105" /></noscript>
+  <link rel="stylesheet" href="style.css?v=106" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
+  <noscript><link rel="stylesheet" href="style.css?v=106" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
-  <link rel="preload" href="app.js?v=a74c916f" as="script" />
+  <link rel="preload" href="app.js?v=53149514" as="script" />
 </head>
 <body>
   <header class="topbar">
@@ -142,7 +142,7 @@
           <button type="button" class="mode-btn" id="modeStocksBtn">选股</button>
           <button type="button" class="mode-btn" id="modeChatBtn">聊天</button>
           <button type="button" class="mode-btn" id="modeBlogBtn">博客</button>
-          <button type="button" class="mode-btn" id="modePodcastBtn">播客</button>
+          <button type="button" class="mode-btn" id="modeInfoBtn">信息</button>
         </div>
         <div class="mode-more" id="modeMoreWrap">
           <button type="button" class="mode-btn mode-more-btn" id="modeMoreBtn">更多</button>
@@ -2527,6 +2527,52 @@
       <div id="videoPicker" class="blog-img-picker hidden"><div class="blog-img-picker-bar"><span class="muted" id="videoPickerCount"></span><button type="button" class="btn btn-ghost" id="videoPickerClose">关闭</button></div><div id="videoPickerList" class="audio-picker-list"></div></div>
       <div id="blogLightbox" class="blog-lightbox hidden"><img id="blogLightboxImg" alt="" /></div>
 
+      <!-- ============ Shared Information APP ============ -->
+      <div id="infoApp" class="hidden">
+        <div class="card info-card">
+          <div class="info-header">
+            <div>
+              <h2>共享信息</h2>
+              <p class="muted">常用 OneDrive 文件和文件夹，点击路径即可打开。</p>
+            </div>
+            <button type="button" class="btn btn-primary hidden" id="infoAddBtn">添加信息</button>
+          </div>
+          <div class="info-toolbar">
+            <input type="search" id="infoSearch" placeholder="搜索名称或路径" autocomplete="off" />
+            <span class="muted" id="infoCount"></span>
+          </div>
+          <div id="infoList" class="info-list"></div>
+          <p id="infoEmpty" class="muted center hidden">暂无共享信息。</p>
+        </div>
+
+        <div class="card info-edit-card hidden" id="infoEditCard">
+          <h2 id="infoFormTitle">添加信息</h2>
+          <form id="infoForm" class="record-form">
+            <input type="hidden" id="infoEditId" />
+            <div class="field">
+              <label for="infoName">名称</label>
+              <input type="text" id="infoName" required placeholder="如：身份证" />
+            </div>
+            <div class="field field-wide">
+              <label for="infoDisplayText">显示文字</label>
+              <input type="text" id="infoDisplayText" required placeholder="如：Pictures/Zhuself/Life.Lives/" />
+            </div>
+            <div class="field field-wide">
+              <label for="infoUrl">OneDrive 分享链接</label>
+              <input type="url" id="infoUrl" required autocomplete="off" placeholder="https://1drv.ms/f/..." />
+            </div>
+            <div class="field">
+              <label for="infoOrder">显示顺序</label>
+              <input type="number" id="infoOrder" step="1" inputmode="numeric" value="10" />
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary" id="infoSaveBtn">保存</button>
+              <button type="button" class="btn btn-ghost" id="infoCancelBtn">取消</button>
+            </div>
+          </form>
+        </div>
+      </div><!-- /#infoApp -->
+
       <!-- ============ Podcast History APP ============ -->
       <div id="podcastApp" class="hidden">
         <div class="tabs" role="tablist">
@@ -2660,6 +2706,6 @@
 <script defer src="solarlunar.min.js"></script>
 <script defer src="reminder-dates.js?v=1"></script>
 <script defer src="page-refresh.js?v=3"></script>
-<script defer src="app.js?v=a74c916f" onerror="StartupTiming.scriptsFailed()"></script>
+<script defer src="app.js?v=53149514" onerror="StartupTiming.scriptsFailed()"></script>
 </body>
 </html>

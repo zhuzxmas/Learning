@@ -17,8 +17,9 @@ const modes = [...groupBlock[0].matchAll(/mode: "([^"]+)"/g)].map((match) => mat
 assert.deepEqual(new Set(modes).size, modes.length, "More hub modes are unique");
 assert.deepEqual(modes.sort(), [
   "borrow", "cards", "celine", "deepseek", "health", "invest",
-  "medical", "reminders", "stock", "travel", "vehicle",
+  "medical", "podcast", "reminders", "stock", "travel", "vehicle",
 ].sort());
+assert.match(groupBlock[0], /mode: "travel"[\s\S]*?mode: "podcast"/);
 for (const group of ["财务", "生活", "工具"]) {
   assert.match(groupBlock[0], new RegExp(`title: "${group}"`));
 }

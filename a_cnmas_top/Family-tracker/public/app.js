@@ -120,7 +120,7 @@ const MEDICAL_RECORDS_FILE = "medical-records.json";
 
 /* --------------------------- EXTRA MODULES CONFIG ------------------------ */
 // A single shared folder holds the data files for all the extra modules
-// (Celine 收入, 借还款, 理财, 储值卡, 车辆保养, 健康). One JSON per module.
+// (Celine 收入, 借还款, 理财, 储值卡, 车辆保养, 健康, 共享信息). One JSON per module.
 const EXTRA_FOLDER_SHARE_URL = "https://1drv.ms/f/c/7f804b34b24d36bb/IgCbS1q24rUkSajMLkNxkDtLAcWbFicegxxe-3yOfzGATqc";
 const CELINE_INCOME_FILE = "celine-income.json";
 const BORROW_REPAY_FILE = "borrow-repay.json";
@@ -132,6 +132,7 @@ const HEALTH_BP_FILE = "health-bp.json";
 const REMINDERS_FILE = "reminders.json";
 const REMINDER_SETTINGS_FILE = "reminder-settings.json";
 const REMINDER_CATEGORIES_FILE = "reminder-categories.json";
+const INFORMATION_LINKS_FILE = "information-links.json";
 
 const MORE_GROUPS = [
   {
@@ -152,6 +153,7 @@ const MORE_GROUPS = [
       { mode: "medical", label: "看病", description: "就诊、费用与报销" },
       { mode: "vehicle", label: "车辆保养", description: "保养、维修与里程" },
       { mode: "travel", label: "旅行地图", description: "旅行足迹、记录与心愿单" },
+      { mode: "podcast", label: "播客", description: "收听历史、记录单集与评价" },
     ],
   },
   {
@@ -402,7 +404,23 @@ const els = {
   incHiddenPayees: $("incHiddenPayees"),
   // --- stock mode ---
   modeBlogBtn: $("modeBlogBtn"),
-  modePodcastBtn: $("modePodcastBtn"),
+  modeInfoBtn: $("modeInfoBtn"),
+  infoApp: $("infoApp"),
+  infoAddBtn: $("infoAddBtn"),
+  infoSearch: $("infoSearch"),
+  infoCount: $("infoCount"),
+  infoList: $("infoList"),
+  infoEmpty: $("infoEmpty"),
+  infoEditCard: $("infoEditCard"),
+  infoForm: $("infoForm"),
+  infoEditId: $("infoEditId"),
+  infoName: $("infoName"),
+  infoDisplayText: $("infoDisplayText"),
+  infoUrl: $("infoUrl"),
+  infoOrder: $("infoOrder"),
+  infoFormTitle: $("infoFormTitle"),
+  infoSaveBtn: $("infoSaveBtn"),
+  infoCancelBtn: $("infoCancelBtn"),
   podcastApp: $("podcastApp"),
   podcastTabListBtn: $("podcastTabListBtn"),
   podcastTabAddBtn: $("podcastTabAddBtn"),
@@ -1134,7 +1152,7 @@ let activeTrackerFormId = "";
 const TRACKER_FORM_MODES = Object.freeze({
   recordForm: "spending", incForm: "income", stkForm: "stock", medForm: "medical",
   celForm: "celine", brwForm: "borrow", invForm: "invest", remForm: "reminders",
-  svcForm: "cards", vehForm: "vehicle", hwForm: "health", hbForm: "health",
+  svcForm: "cards", vehForm: "vehicle", hwForm: "health", hbForm: "health", infoForm: "info",
 });
 function readDeepLink() {
   const params = new URLSearchParams(window.location.search);
@@ -1175,6 +1193,7 @@ function trackerFormConfig(formId) {
     vehForm: { editId: "vehEditId", startEdit: vehStartEdit, switchToForm: () => vehSwitchTab("add"), afterRestore: () => { vehVehicleOnChange(); vehCategoryOnChange(); } },
     hwForm: { editId: "hwEditId", startEdit: hwStartEdit, switchToForm: () => { heaSwitchSub("weight"); hwSwitchTab("add"); }, afterRestore: hwPersonOnChange },
     hbForm: { editId: "hbEditId", startEdit: hbStartEdit, switchToForm: () => { heaSwitchSub("bp"); hbSwitchTab("add"); }, afterRestore: hbPersonOnChange },
+    infoForm: { editId: "infoEditId", startEdit: (id) => infoOpenForm(informationLinks.find((item) => item.id === id)), switchToForm: () => els.infoEditCard.classList.remove("hidden") },
   };
   return configs[formId] || null;
 }
@@ -5902,6 +5921,190 @@ function renderMoreHub() {
   }
 }
 
+/* --------------------------- Shared information -------------------------- */
+let informationLinks = [];
+let infoEtag = null;
+let infoLoaded = false;
+let infoSearchText = "";
+
+function infoCanEdit() {
+  return userRole === "owner";
+}
+
+function infoNormalizeUrl(value) {
+  let url;
+  try { url = new URL(String(value || "").trim()); }
+  catch { throw new Error("请输入有效的 OneDrive 分享链接。"); }
+  if (url.protocol !== "https:" || url.username || url.password) {
+    throw new Error("分享链接必须是安全的 HTTPS 地址。");
+  }
+  return url.toString();
+}
+
+function infoApplyOp(list, op) {
+  const out = Array.isArray(list) ? list.slice() : [];
+  const index = out.findIndex((item) => item.id === (op.id || op.rec.id));
+  if (op.type === "delete") {
+    if (index >= 0) out.splice(index, 1);
+  } else if (index >= 0) out[index] = op.rec;
+  else out.push(op.rec);
+  return out;
+}
+
+async function infoLoad(force) {
+  if (infoLoaded && !force) return;
+  setStatus("正在载入共享信息…");
+  const token = await getToken();
+  await xtResolveFolder(token);
+  const result = await xtReadJson(token, INFORMATION_LINKS_FILE);
+  informationLinks = (result.data && Array.isArray(result.data.links)) ? result.data.links : [];
+  infoEtag = result.etag;
+  infoLoaded = true;
+  infoRender();
+  setStatus("已载入 " + informationLinks.length + " 条共享信息。", "ok", 2000);
+}
+
+async function infoPersist(op) {
+  if (!infoCanEdit()) throw new Error("仅管理员可维护共享信息。");
+  setStatus("正在保存共享信息…");
+  const token = await getToken();
+  infoEtag = await xtWriteJson(
+    token, INFORMATION_LINKS_FILE, () => ({ version: 1, links: informationLinks }), infoEtag,
+    (fresh) => {
+      const links = (fresh && Array.isArray(fresh.links)) ? fresh.links : [];
+      informationLinks = infoApplyOp(links, op);
+    },
+    () => infoRender()
+  );
+  setStatus("共享信息已保存。", "ok", 2500);
+}
+
+function infoResetForm() {
+  els.infoForm.reset();
+  els.infoEditId.value = "";
+  els.infoOrder.value = "10";
+  els.infoFormTitle.textContent = "添加信息";
+  els.infoSaveBtn.textContent = "保存";
+  els.infoEditCard.classList.add("hidden");
+}
+
+function infoOpenForm(item) {
+  if (!infoCanEdit()) return;
+  const record = item || null;
+  els.infoEditId.value = record ? record.id : "";
+  els.infoName.value = record ? record.name : "";
+  els.infoDisplayText.value = record ? record.displayText : "";
+  els.infoUrl.value = record ? record.url : "";
+  els.infoOrder.value = record && Number.isFinite(Number(record.order)) ? String(record.order) : "10";
+  els.infoFormTitle.textContent = record ? "编辑信息" : "添加信息";
+  els.infoSaveBtn.textContent = record ? "保存修改" : "保存";
+  els.infoEditCard.classList.remove("hidden");
+  els.infoName.focus();
+  els.infoEditCard.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function infoRender() {
+  if (!els.infoList) return;
+  els.infoAddBtn.classList.toggle("hidden", !infoCanEdit());
+  if (!infoCanEdit()) els.infoEditCard.classList.add("hidden");
+  const query = infoSearchText.trim().toLowerCase();
+  const links = informationLinks
+    .filter((item) => !query || [item.name, item.displayText].some((value) => String(value || "").toLowerCase().includes(query)))
+    .sort((a, b) => (Number(a.order) || 0) - (Number(b.order) || 0) || String(a.name || "").localeCompare(String(b.name || ""), "zh-CN"));
+  els.infoList.innerHTML = "";
+  for (const item of links) {
+    const row = document.createElement("article");
+    row.className = "info-item";
+    const name = document.createElement("div");
+    name.className = "info-item-name";
+    name.textContent = item.name || "未命名";
+    const link = document.createElement("a");
+    link.className = "info-item-link";
+    link.textContent = item.displayText || item.url || "打开链接";
+    try { link.href = infoNormalizeUrl(item.url); }
+    catch { link.removeAttribute("href"); link.title = "链接无效，请联系管理员修改"; }
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    row.append(name, link);
+    if (infoCanEdit()) {
+      const actions = document.createElement("div");
+      actions.className = "info-item-actions";
+      const edit = document.createElement("button");
+      edit.type = "button"; edit.className = "btn btn-ghost"; edit.textContent = "编辑";
+      edit.onclick = () => infoOpenForm(item);
+      const remove = document.createElement("button");
+      remove.type = "button"; remove.className = "btn btn-danger"; remove.textContent = "删除";
+      remove.onclick = () => infoDelete(item.id);
+      actions.append(edit, remove);
+      row.appendChild(actions);
+    }
+    els.infoList.appendChild(row);
+  }
+  els.infoCount.textContent = query ? `显示 ${links.length} / ${informationLinks.length} 条` : `${informationLinks.length} 条`;
+  els.infoEmpty.classList.toggle("hidden", links.length !== 0);
+}
+
+async function infoOnSubmit(event) {
+  event.preventDefault();
+  if (!infoCanEdit()) { setStatus("仅管理员可维护共享信息。", "warn"); return; }
+  if (!infoLoaded) { setStatus("共享信息尚未载入完成。", "warn"); return; }
+  let url;
+  try { url = infoNormalizeUrl(els.infoUrl.value); }
+  catch (error) { setStatus(error.message, "warn"); return; }
+  const existing = informationLinks.find((item) => item.id === els.infoEditId.value);
+  const rec = {
+    id: els.infoEditId.value || uuid(),
+    name: els.infoName.value.trim(),
+    displayText: els.infoDisplayText.value.trim(),
+    url,
+    order: Number.isFinite(Number(els.infoOrder.value)) ? Number(els.infoOrder.value) : 10,
+    createdBy: existing && existing.createdBy || (account && (account.name || account.username)) || "",
+    createdAt: existing && existing.createdAt || new Date().toISOString(),
+    modified: new Date().toISOString(),
+  };
+  if (!rec.name || !rec.displayText) { setStatus("请填写名称和显示文字。", "warn"); return; }
+  const op = { type: "put", rec };
+  const snapshot = informationLinks.slice();
+  informationLinks = infoApplyOp(informationLinks, op);
+  infoRender();
+  els.infoSaveBtn.disabled = true;
+  try {
+    await infoPersist(op);
+    clearAuthRedirectState();
+    infoResetForm();
+  } catch (error) {
+    informationLinks = snapshot;
+    infoRender();
+    setStatus("保存失败：" + (error.message || error), "error");
+  } finally {
+    els.infoSaveBtn.disabled = false;
+  }
+}
+
+async function infoDelete(id) {
+  if (!infoCanEdit()) { setStatus("仅管理员可维护共享信息。", "warn"); return; }
+  const item = informationLinks.find((entry) => entry.id === id);
+  if (!item || !confirm(`确定删除“${item.name || "这条信息"}”吗？`)) return;
+  const op = { type: "delete", id };
+  const snapshot = informationLinks.slice();
+  informationLinks = infoApplyOp(informationLinks, op);
+  infoRender();
+  try { await infoPersist(op); }
+  catch (error) {
+    informationLinks = snapshot;
+    infoRender();
+    setStatus("删除失败：" + (error.message || error), "error");
+  }
+}
+
+function infoWireEvents() {
+  els.infoAddBtn.onclick = () => infoOpenForm(null);
+  els.infoCancelBtn.onclick = () => { clearAuthRedirectState(); infoResetForm(); };
+  els.infoForm.addEventListener("submit", infoOnSubmit);
+  els.infoSearch.addEventListener("input", () => { infoSearchText = els.infoSearch.value; infoRender(); });
+  infoResetForm();
+}
+
 /* --------------------------- Mode switch --------------------------------- */
 async function setMode(next, options) {
   options = options || {};
@@ -5918,7 +6121,7 @@ async function setMode(next, options) {
   els.modeIncomeBtn.classList.toggle("active", isInc);
   els.modeChatBtn.classList.toggle("active", next === "ai");
   els.modeBlogBtn.classList.toggle("active", next === "blog");
-  if (els.modePodcastBtn) els.modePodcastBtn.classList.toggle("active", next === "podcast");
+  els.modeInfoBtn.classList.toggle("active", next === "info");
   if (els.modeStocksBtn) els.modeStocksBtn.classList.toggle("active", next === "stocks");
   els.modeMoreBtn.classList.toggle("active", isMore || MORE_MODE_NAMES.has(next));
   els.moreApp.classList.toggle("hidden", !isMore);
@@ -5935,6 +6138,7 @@ async function setMode(next, options) {
   els.vehicleApp.classList.toggle("hidden", next !== "vehicle");
   els.healthApp.classList.toggle("hidden", next !== "health");
   els.blogApp.classList.toggle("hidden", next !== "blog");
+  els.infoApp.classList.toggle("hidden", next !== "info");
   els.podcastApp.classList.toggle("hidden", next !== "podcast");
   els.aiApp.classList.toggle("hidden", next !== "ai");
   els.deepSeekApp.classList.toggle("hidden", next !== "deepseek");
@@ -5980,6 +6184,9 @@ async function setMode(next, options) {
   } else if (next === "blog" && !options.skipLoad) {
     try { await blogLoad(); }
     catch (e) { setStatus("博客数据载入失败：" + (e.message || e), "error"); }
+  } else if (next === "info") {
+    try { await infoLoad(); }
+    catch (e) { setStatus("共享信息载入失败：" + (e.message || e), "error"); }
   } else if (next === "podcast") {
     try { await podcastLoad(); }
     catch (e) { setStatus("Podcast 数据载入失败：" + (e.message || e), "error"); }
@@ -6009,7 +6216,7 @@ function incWireEvents() {
   if (els.modeStocksBtn) els.modeStocksBtn.onclick = () => setMode("stocks");
   els.modeChatBtn.onclick = () => setMode("ai");
   els.modeBlogBtn.onclick = () => setMode("blog");
-  if (els.modePodcastBtn) els.modePodcastBtn.onclick = () => setMode("podcast");
+  els.modeInfoBtn.onclick = () => setMode("info");
 
   renderMoreHub();
   els.modeMoreBtn.onclick = () => {
@@ -8685,6 +8892,7 @@ function ensureModuleUI(next) {
     case "vehicle": vehWireEvents(); vehResetForm(); els.vehFilterDate.value = todayStr(); break;
     case "health": heaWireEvents(); hwResetForm(); hbResetForm(); els.hwFilterDate.value = todayStr(); els.hbFilterDate.value = todayStr(); break;
     case "blog": blogWireEvents(); blogResetForm(); forumWireEvents(); break;
+    case "info": infoWireEvents(); break;
     case "podcast": podcastWireEvents(); podcastResetForm(); podcastSetTab("list"); break;
     case "travel": travelWireEvents(); break;
     case "reminders": remWireEvents(); remResetForm(); break;
