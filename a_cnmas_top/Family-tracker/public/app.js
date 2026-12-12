@@ -1453,6 +1453,9 @@ async function openDeepLink(link) {
       await forumResolveFolder(token);
       await loadForumDeepLink(token, link.id);
     }
+    // The essential article/topic body is ready. Images and comments may keep
+    // loading in their own areas, but they must not leave the global banner up.
+    setStatus("");
   } catch (e) {
     const message = e.message || String(e);
     if (link.view === "blog") els.blogViewBody.innerHTML = '<p class="ai-error">' + escapeHtml(message) + "</p>";
