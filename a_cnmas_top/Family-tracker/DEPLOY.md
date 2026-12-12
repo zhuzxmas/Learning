@@ -244,10 +244,13 @@ descriptions, and PNG charts, then publishes one editable blog post titled
 
 Income is read once from `income-records.json` and displayed as both gross and
 net household income including stock/investment gains. Investment statistics do
-not add those gains to income again. Stock realized gains are listed and charted
-per event (sale, dividend, or legacy close), split into groups of 25 rather than
-monthly totals. Podcast titles, descriptions, and reviews feed a Chinese Top-20
-frequency table and word cloud. Life summaries are processed in complete chunks
+not add those gains to income again. The report keeps only the annual KPI table,
+a current-year stock-account summary, and a current-year travel-place table;
+other quantitative detail is presented as structured bullets, charts, and
+deterministic chart explanations. Stock realized gains remain charted per event
+(sale, dividend, or legacy close), split into groups of 25, without a duplicate
+event table. Podcast titles, descriptions, and reviews feed a Chinese word cloud.
+Life summaries are processed in complete chunks
 into quarterly chapters and an evidence-only long article; rich years target
 5,000–8,000 Chinese characters, while sparse years remain shorter rather than
 padding or inventing content.

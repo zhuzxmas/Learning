@@ -977,7 +977,7 @@ td:nth-child(6) {
 .more-card-description { color: var(--gray); font-size: 12px; line-height: 1.4; }
 
 /* Curated OneDrive links shared with the family. */
-.info-card { padding: 22px; }
+.info-card { min-width: 0; padding: 22px; }
 .info-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .info-header-actions { display: flex; gap: 8px; flex: 0 0 auto; }
 .info-header h2, .info-edit-card h2 { margin: 0 0 4px; }
@@ -985,12 +985,13 @@ td:nth-child(6) {
 .info-manage-hint { margin: 14px 0 -4px; padding: 8px 10px; border-radius: 8px; background: #eaf4ff; color: #0b63b6; font-size: 13px; }
 .info-toolbar { display: flex; align-items: center; gap: 12px; margin: 18px 0 12px; }
 .info-toolbar input { flex: 1; min-width: 0; }
-.info-table-wrap { overflow-x: visible; }
+.info-table-wrap { width: 100%; max-width: 100%; min-width: 0; overflow-x: hidden; }
 .info-table { width: 100%; min-width: 0; table-layout: fixed; }
+.info-table th, .info-table td { min-width: 0; max-width: 0; white-space: normal; overflow: hidden; }
 .info-table th:first-child, .info-table td:first-child { width: 32%; }
 .info-table th:nth-child(2), .info-table td:nth-child(2) { width: 68%; }
 .info-item-name { font-weight: 700; overflow-wrap: anywhere; word-break: break-word; }
-.info-item-link { min-width: 0; color: #0b63b6; overflow-wrap: anywhere; text-decoration: none; }
+.info-item-link { display: block; width: 100%; max-width: 100%; min-width: 0; color: #0b63b6; white-space: normal; overflow-wrap: anywhere; word-break: break-all; text-decoration: none; }
 .info-item-link:hover, .info-item-link:focus-visible { text-decoration: underline; }
 .info-table.info-managing .info-item { cursor: pointer; }
 .info-table.info-managing .info-item:hover td,
@@ -1002,22 +1003,6 @@ body.info-modal-open { overflow: hidden; }
 .info-edit-card { position: relative; z-index: 1; width: min(620px, 100%); max-height: calc(100dvh - 36px); overflow-y: auto; margin: 0; box-shadow: 0 24px 70px rgba(15, 23, 42, .28); }
 .info-modal-actions { grid-column: 1 / -1; align-items: center; }
 .info-modal-action-spacer { flex: 1; }
-
-/* Interactive annual expense treemap; the Markdown PNG remains as fallback. */
-.expense-treemap { margin: 14px 0 22px; }
-.expense-treemap-chart { display: grid; gap: 12px; }
-.expense-treemap-chart svg { display: block; width: 100%; height: auto; min-height: 280px; background: #f8fafc; border-radius: 10px; }
-.expense-treemap-region { cursor: pointer; touch-action: manipulation; outline: none; }
-.expense-treemap-region rect { stroke: #fff; stroke-width: 2; vector-effect: non-scaling-stroke; transition: filter .12s, stroke .12s; }
-.expense-treemap-region text { pointer-events: none; fill: #fff; font-size: 13px; font-weight: 700; paint-order: stroke; stroke: rgba(0,0,0,.3); stroke-width: 2px; }
-.expense-treemap-region:hover rect { filter: brightness(1.08); }
-.expense-treemap-region:focus rect { stroke: #111827; stroke-width: 4; }
-.expense-treemap-region.selected rect { stroke: #facc15; stroke-width: 5; }
-.expense-treemap-detail { border: 1px solid #bfdbfe; border-radius: 10px; background: #eff6ff; padding: 12px 14px; }
-.expense-treemap-detail strong { display: block; margin-bottom: 8px; overflow-wrap: anywhere; }
-.expense-treemap-detail dl { display: grid; grid-template-columns: minmax(110px, auto) 1fr; gap: 5px 12px; margin: 0; }
-.expense-treemap-detail dt { color: var(--gray); }
-.expense-treemap-detail dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 
 @media (max-width: 640px) {
   .more-hub { padding: 14px 12px; }
@@ -1035,16 +1020,6 @@ body.info-modal-open { overflow: hidden; }
   .info-table th:nth-child(2), .info-table td:nth-child(2) { width: 68%; }
   .info-modal { padding: 10px; align-items: end; }
   .info-edit-card { width: 100%; max-height: calc(100dvh - 20px); border-radius: 14px 14px 10px 10px; }
-  .expense-treemap-chart svg { min-height: 220px; }
-  .expense-treemap-region text { font-size: 16px; }
-  .expense-treemap-detail { padding: 10px; font-size: 13px; }
-  .expense-treemap-detail dl { grid-template-columns: 1fr; gap: 2px; }
-  .expense-treemap-detail dd { margin-bottom: 5px; }
-}
-
-@media print {
-  .expense-treemap-chart { display: none !important; }
-  .expense-treemap-fallback.hidden { display: block !important; }
 }
 
 /* Signed amounts (收入 green / 支出 red) */

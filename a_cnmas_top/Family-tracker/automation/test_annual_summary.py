@@ -2,6 +2,8 @@
 """Network-free tests for annual_summary.py."""
 
 import unittest
+import io
+import logging
 from unittest import mock
 
 import annual_summary
@@ -66,8 +68,6 @@ class AnnualSummaryTests(unittest.TestCase):
         self.assertEqual(stats["expense"]["l1"]["生活"], 30)
         self.assertEqual(stats["expense"]["l2"]["生活 / 吃饭"], 10)
         self.assertEqual(stats["expense"]["l2_by_l1"]["生活"], {"交通": 20.0, "吃饭": 10.0})
-        self.assertEqual(stats["expense"]["hierarchy"]["生活"]["吃饭"]["未分类"],
-                         {"positiveCents": 1000, "adjustmentCents": 0})
         self.assertEqual(stats["income"]["total"], 130)
         self.assertEqual(stats["income"]["gross"], 130)
         self.assertEqual(stats["income"]["by_title"]["股票投资收入"], 30)
@@ -111,7 +111,15 @@ class AnnualSummaryTests(unittest.TestCase):
         positions = [markdown.index(":::fold " + title) for title in annual_summary.FOLDS]
         self.assertEqual(positions, sorted(positions))
         self.assertIn("| 指标 | 本年 | 上年 | 变化 | 变化率 |", markdown)
+        self.assertIn("| 账户 | 已实现盈亏 | 分红 | 交易笔数 |", markdown)
+        self.assertIn("| 地点 | 本年次数 |", markdown)
+        self.assertEqual(len(annual_summary.re.findall(r"^\| ---", markdown, flags=annual_summary.re.M)), 3)
         self.assertNotIn("| 双周总结 |", markdown)
+        for removed in ("### 二级支出分类", "### 税后收入类型", "### 收款人",
+                        "### 股票代码", "### 年末持仓成本", "### 理财产品本金",
+                        "### 理财产品收益", "### 本年逐笔已实现事件", "### 同行人",
+                        "### 节目", "### 高频词 Top 20", "### 就诊人", "### 就诊事项"):
+            self.assertNotIn(removed, markdown)
 
     def test_pie_charts_and_markdown_placement(self):
         spending = []
@@ -141,44 +149,11 @@ class AnnualSummaryTests(unittest.TestCase):
         markdown = annual_summary.render_markdown(
             2024, current, previous,
             annual_summary._fallback_prose(2024, current, previous), chart_names)
-        self.assertLess(markdown.index("annual-2024-expense-l1-pie.png"),
-                        markdown.index("### 二级支出分类"))
-        self.assertLess(markdown.index("annual-2024-income-category-pie.png"),
-                        markdown.index("### 收款人"))
+        self.assertIn("annual-2024-expense-l1-pie.png", markdown)
+        self.assertIn("annual-2024-income-category-pie.png", markdown)
         self.assertEqual(markdown.count("annual-2024-expense-l1-pie.png"), 1)
+        self.assertGreaterEqual(markdown.count("**图表说明**"), len(names))
         self.assertIn("12.0万（120,000元）", markdown)
-
-    def test_three_level_treemap_payload_and_fallback(self):
-        rows = [
-            {"date": "2024-01-01", "i_cat": "生活", "ii_cat": "餐饮", "iii_cat": "早饭", "amount": 100.25},
-            {"date": "2024-01-02", "i_cat": "生活", "ii_cat": "餐饮", "iii_cat": "早饭", "amount": -20.10},
-            {"date": "2024-01-03", "i_cat": "生活", "ii_cat": "交通", "iii_cat": "打车", "amount": 50},
-            {"date": "2024-01-04", "i_cat": "退款", "ii_cat": "退款", "iii_cat": "全部", "amount": -10},
-        ]
-        current = annual_summary.compute_stats(2024, {"spending": rows})
-        payload = annual_summary.build_expense_treemap_payload(2024, current["expense"])
-        self.assertEqual(payload["schema"], "family-tracker/expense-treemap")
-        life = next(node for node in payload["root"]["children"] if node["label"] == "生活")
-        food = next(node for node in life["children"] if node["label"] == "餐饮")
-        breakfast = food["children"][0]
-        self.assertEqual((breakfast["positiveCents"], breakfast["adjustmentCents"],
-                          breakfast["netCents"], breakfast["areaCents"]),
-                         (10025, -2010, 8015, 8015))
-        self.assertTrue(any(item["path"] == ["退款"] for item in payload["negativeOnly"]))
-        self.assertEqual(payload["root"]["areaCents"], 13015)
-        image = charts.expense_treemap(payload)
-        self.assertTrue(image.startswith(b"\x89PNG\r\n\x1a\n"))
-        chart_names = {annual_summary.FOLDS[0]: ["annual-2024-expense-treemap.png"]}
-        previous = annual_summary.compute_stats(2023, {})
-        markdown = annual_summary.render_markdown(
-            2024, current, previous,
-            annual_summary._fallback_prose(2024, current, previous), chart_names,
-            treemap_data_path="posts/2025-01-10-01.expense-treemap.json")
-        self.assertIn(":::expense-treemap posts/2025-01-10-01.expense-treemap.json", markdown)
-        self.assertEqual(markdown.count("annual-2024-expense-treemap.png"), 1)
-        fold_start = markdown.index(":::fold 支出与收入")
-        fold_table = markdown.index("| 指标 | 本年 | 上年 |", fold_start)
-        self.assertLess(markdown.index("annual-2024-expense-treemap.png"), fold_table)
 
     def test_summary_filename_date_and_rich_metrics(self):
         text = "summary-2024-12-28.md"
@@ -288,7 +263,7 @@ class AnnualSummaryTests(unittest.TestCase):
             annual_summary.generate_prose(2024, current, previous, "key", "model")
         self.assertTrue(any(late_marker in user for user in calls))
 
-    def test_stock_events_table_and_chunked_chart(self):
+    def test_stock_account_table_and_chunked_chart_without_event_table(self):
         rows = [
             {"id": "buy", "code": "AAA", "account": "A", "date": "2023-01-01", "shares": -10, "total": -1000},
             {"id": "sell", "code": "AAA", "account": "A", "date": "2024-02-01", "shares": 10, "total": 1200},
@@ -298,10 +273,41 @@ class AnnualSummaryTests(unittest.TestCase):
         self.assertEqual(current["stock"]["events"][0]["kind"], "legacy")
         markdown = annual_summary.render_markdown(
             2024, current, previous, annual_summary._fallback_prose(2024, current, previous), {})
-        self.assertIn("| 2024-02-01 | AAA | A | 旧版清仓 | 200元 | 1,000元 | 1,200元 | 0 |", markdown)
+        self.assertIn("| A | 200元 | 0元 | 1 | 0 | 1 | 1 | 0 |", markdown)
+        self.assertNotIn("| 日期 | 代码 | 账户 | 类型 | 盈亏 |", markdown)
+        self.assertNotIn("买入金额", markdown)
+        self.assertNotIn("卖出金额", markdown)
+        self.assertNotIn("理财本金", markdown)
         chart_data = annual_summary.generate_charts(2024, current, previous)
         image = chart_data[annual_summary.FOLDS[1]][0][1]
         self.assertTrue(image.startswith(b"\x89PNG\r\n\x1a\n"))
+
+    def test_stock_account_aggregation(self):
+        rows = [
+            {"id": "a-buy", "code": "AAA", "account": "账户A", "date": "2023-01-01", "shares": -10, "total": -1000},
+            {"id": "a-sell", "code": "AAA", "account": "账户A", "date": "2024-02-01", "shares": 10, "total": 1200},
+            {"id": "b-div", "code": "BBB", "account": "账户B", "date": "2024-03-01", "shares": 0, "total": 50, "realizationVersion": 2},
+        ]
+        accounts = annual_summary.compute_stats(2024, {"stock": rows})["stock"]["by_account"]
+        self.assertEqual(accounts["账户A"]["pnl"], 200)
+        self.assertEqual(accounts["账户A"]["sell_count"], 1)
+        self.assertEqual(accounts["账户A"]["event_count"], 1)
+        self.assertEqual(accounts["账户B"]["dividends"], 50)
+
+    def test_current_year_places_only(self):
+        current = annual_summary.compute_stats(2024, {"travel": [
+            {"date": "2024-01-01", "title": "苏州"},
+            {"date": "2024-02-01", "title": "苏州"},
+        ]})
+        previous = annual_summary.compute_stats(2023, {"travel": [
+            {"date": "2023-01-01", "title": "南京"},
+        ]})
+        markdown = annual_summary.render_markdown(
+            2024, current, previous, annual_summary._fallback_prose(2024, current, previous), {})
+        places = markdown[markdown.index("### 今年地点"):markdown.index(":::", markdown.index("### 今年地点"))]
+        self.assertIn("| 苏州 | 2 |", places)
+        self.assertNotIn("南京", places)
+        self.assertNotIn("上年", places)
 
     def test_legacy_dividend_is_a_separate_event_without_double_counting(self):
         rows = [
@@ -318,11 +324,6 @@ class AnnualSummaryTests(unittest.TestCase):
         self.assertEqual(stock["pnl"], 250)
         self.assertEqual(stock["dividends"], 50)
 
-    def test_podcast_top_words_only_uses_current_year_keys(self):
-        rows = annual_summary._word_yoy_rows(
-            {"本年词": 2}, {"上年词": 9, "本年词": 1})
-        self.assertEqual(rows, [("本年词", 2, 1, "次")])
-
     def test_deepseek_rejects_truncated_completion(self):
         response = mock.Mock()
         response.raise_for_status.return_value = None
@@ -338,8 +339,16 @@ class AnnualSummaryTests(unittest.TestCase):
         self.assertTrue(image.startswith(b"\x89PNG\r\n\x1a\n"))
 
     def test_category_pie_handles_negative_adjustment(self):
-        image = charts.category_pie({"工资": 120000, "年终奖": 30000, "股票亏损": -2000}, "收入")
+        log = io.StringIO()
+        handler = logging.StreamHandler(log)
+        font_logger = logging.getLogger("matplotlib.font_manager")
+        font_logger.addHandler(handler)
+        try:
+            image = charts.category_pie({"工资": 120000, "年终奖": 30000, "股票亏损": -2000}, "收入")
+        finally:
+            font_logger.removeHandler(handler)
         self.assertTrue(image.startswith(b"\x89PNG\r\n\x1a\n"))
+        self.assertNotIn("Failed to find font weight bold", log.getvalue())
         self.assertIsNone(charts.category_pie({"退款": -1000, "零": 0}, "支出"))
 
     def test_word_cloud_is_png_when_dependency_available(self):

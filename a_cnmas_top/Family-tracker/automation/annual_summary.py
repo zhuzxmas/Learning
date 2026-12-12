@@ -9,7 +9,6 @@ import re
 import sys
 import time
 from collections import Counter, defaultdict
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 import requests
 from cryptography.fernet import Fernet
@@ -40,14 +39,6 @@ def _num(value):
         return float(value or 0)
     except (TypeError, ValueError):
         return 0.0
-
-
-def _cents(value):
-    try:
-        return int((Decimal(str(value or 0)) * 100).quantize(
-            Decimal("1"), rounding=ROUND_HALF_UP))
-    except (InvalidOperation, TypeError, ValueError):
-        return 0
 
 
 def _records(value):
@@ -194,8 +185,6 @@ def compute_stats(year, data):
     expense = {"total": 0.0, "count": 0, "monthly": [0.0] * 12}
     l1, l2 = defaultdict(float), defaultdict(float)
     l2_by_l1 = defaultdict(lambda: defaultdict(float))
-    hierarchy = defaultdict(lambda: defaultdict(lambda: defaultdict(
-        lambda: {"positiveCents": 0, "adjustmentCents": 0})))
     for row in spending:
         if not _in_year(row, year, "date"):
             continue
@@ -207,24 +196,14 @@ def compute_stats(year, data):
             expense["monthly"][month - 1] += amount
         cat1 = str(row.get("i_cat") or "").strip() or "未分类"
         cat2 = str(row.get("ii_cat") or "").strip() or "未分类"
-        cat3 = str(row.get("iii_cat") or "").strip() or "未分类"
         _add(l1, cat1, amount)
         _add(l2, "%s / %s" % (cat1, cat2), amount)
         _add(l2_by_l1[cat1], cat2, amount)
-        cents = _cents(row.get("amount"))
-        key = "positiveCents" if cents >= 0 else "adjustmentCents"
-        hierarchy[cat1][cat2][cat3][key] += cents
     expense.update({
         "l1": _plain(l1),
         "l2": _plain(l2),
         "l2_by_l1": {cat1: _plain(children) for cat1, children in
                      sorted(l2_by_l1.items())},
-        "hierarchy": {
-            cat1: {
-                cat2: {cat3: dict(values) for cat3, values in sorted(level3.items())}
-                for cat2, level3 in sorted(level2.items())
-            } for cat1, level2 in sorted(hierarchy.items())
-        },
     })
 
     income = {"total": 0.0, "gross": 0.0, "deductions": 0.0, "count": 0,
@@ -256,29 +235,48 @@ def compute_stats(year, data):
     stock = {"pnl": 0.0, "sales": 0, "dividends": 0.0,
               "trade_count": 0, "buy_count": 0, "buy_cash": 0.0,
               "sell_count": 0, "sell_cash": 0.0,
-              "events": realized, "by_code": {},
+              "events": realized, "by_code": {}, "by_account": {},
               "holdings": stock_realization.derive_holdings(stocks, "%d-12-31" % year)}
+    accounts = defaultdict(lambda: {"pnl": 0.0, "dividends": 0.0,
+                                    "trade_count": 0, "buy_count": 0,
+                                    "sell_count": 0, "event_count": 0,
+                                    "holding_count": 0})
     for row in stocks:
         if not _in_year(row, year, "date"):
             continue
         shares = _num(row.get("shares"))
+        account_name = str(row.get("account") or "").strip() or "未指定账户"
+        accounts[account_name]["trade_count"] += 1
         stock["trade_count"] += 1
         if shares < 0:
+            accounts[account_name]["buy_count"] += 1
             stock["buy_count"] += 1
             stock["buy_cash"] += abs(_num(row.get("total")))
         elif shares > 0:
+            accounts[account_name]["sell_count"] += 1
             stock["sell_count"] += 1
             stock["sell_cash"] += _num(row.get("total"))
     by_code = defaultdict(float)
     for event in realized:
         pnl = _num(event.get("pnl"))
+        account_name = str(event.get("account") or "").strip() or "未指定账户"
+        accounts[account_name]["pnl"] += pnl
+        accounts[account_name]["event_count"] += 1
         stock["pnl"] += pnl
         if event.get("kind") in ("sale", "legacy"):
             stock["sales"] += 1
         elif event.get("kind") == "dividend":
-            stock["dividends"] += _num(event.get("proceeds"))
+            dividend = _num(event.get("proceeds"))
+            stock["dividends"] += dividend
+            accounts[account_name]["dividends"] += dividend
         _add(by_code, event.get("code"), pnl)
+    for holding in stock["holdings"]:
+        account_name = str(holding.get("account") or "").strip() or "未指定账户"
+        accounts[account_name]["holding_count"] += 1
     stock["by_code"] = _plain(by_code)
+    stock["by_account"] = dict(sorted(
+        ((name, dict(values)) for name, values in accounts.items()),
+        key=lambda item: (-item[1]["pnl"], item[0])))
 
     invest = {"principal": 0.0, "earn": 0.0, "count": 0,
               "monthly": [0.0] * 12, "by_product": {}}
@@ -520,68 +518,237 @@ def _group_yoy(current, previous, value=lambda item: item, unit=""):
     return [(key, value(current.get(key, 0)), value(previous.get(key, 0)), unit) for key in keys]
 
 
-def _chart_markdown(names):
-    return "\n\n".join("![](images/%s)" % name for name in names)
+def _bullet(label, value):
+    return "- **%s：** %s" % (label, value)
 
 
-def _chart_names_matching(names, *slugs):
-    exact = {"-%s.png" % slug for slug in slugs if not slug.endswith("*")}
-    prefixes = ["-%s" % slug[:-1] for slug in slugs if slug.endswith("*")]
-    return [name for name in names if any(name.endswith(suffix) for suffix in exact) or
-            any(prefix in name for prefix in prefixes)]
+def _month_name(index):
+    return "%d 月" % (index + 1)
 
 
-def _holdings_by_code(holdings):
-    grouped = defaultdict(float)
-    for holding in holdings:
-        _add(grouped, holding.get("code"), _num(holding.get("costBasis")))
-    return dict(grouped)
+def _extreme_month(values, largest=True):
+    if not values:
+        return None
+    index = (max if largest else min)(range(len(values)), key=lambda idx: values[idx])
+    return index, _num(values[index])
 
 
-def _health_person_totals(people):
-    return {name: _num(values.get("weight")) + _num(values.get("bp"))
-            for name, values in people.items()}
+def _top_positive(group, limit=3):
+    return [(name, _num(value)) for name, value in (group or {}).items()
+            if _num(value) > 0][:limit]
 
 
-def _stock_event_type(event):
-    return {"sale": "卖出", "dividend": "股息", "legacy": "旧版清仓"}.get(
-        event.get("kind"), str(event.get("kind") or "—"))
+def _chart_explanation(slug, current, previous, index=0):
+    """Return deterministic Markdown bullets for one retained annual chart."""
+    lines = ["**图表说明**", ""]
+    if slug == "cashflow":
+        income, expense = current["income"]["monthly"], current["expense"]["monthly"]
+        net = [a - b for a, b in zip(income, expense)]
+        hi_income, hi_expense = _extreme_month(income), _extreme_month(expense)
+        lines += [
+            _bullet("读图口径", "柱形为每月税后收入与支出，折线为税后收入减支出后的月度结余。"),
+            _bullet("收入最高月", "%s，%s" % (_month_name(hi_income[0]), _fmt_money(hi_income[1]))),
+            _bullet("支出最高月", "%s，%s" % (_month_name(hi_expense[0]), _fmt_money(hi_expense[1]))),
+            _bullet("负结余月份", "、".join(_month_name(i) for i, value in enumerate(net) if value < 0) or "无"),
+        ]
+    elif slug == "expense-monthly":
+        current_values, old_values = current["expense"]["monthly"], previous["expense"]["monthly"]
+        high = _extreme_month(current_values)
+        deltas = [a - b for a, b in zip(current_values, old_values)]
+        up, down = _extreme_month(deltas), _extreme_month(deltas, largest=False)
+        lines += [
+            _bullet("本年峰值", "%s，%s" % (_month_name(high[0]), _fmt_money(high[1]))),
+            _bullet("同比增加最多", "%s，%s" % (_month_name(up[0]), _fmt_money(up[1], signed=True))),
+            _bullet("同比减少最多", "%s，%s" % (_month_name(down[0]), _fmt_money(down[1], signed=True))),
+            _bullet("口径", "负值表示退款或调整，保持原符号。"),
+        ]
+    elif slug in ("expense-l1", "expense-l2"):
+        group = current["expense"]["l1" if slug == "expense-l1" else "l2"]
+        old = previous["expense"]["l1" if slug == "expense-l1" else "l2"]
+        top = _top_positive(group)
+        deltas = {key: _num(group.get(key)) - _num(old.get(key)) for key in set(group) | set(old)}
+        increase = max(deltas.items(), key=lambda item: item[1]) if deltas else ("无", 0)
+        decrease = min(deltas.items(), key=lambda item: item[1]) if deltas else ("无", 0)
+        lines += [
+            _bullet("主要分类", "；".join("%s %s" % (name, _fmt_money(value)) for name, value in top) or "无正值分类"),
+            _bullet("同比增加最多", "%s，%s" % (increase[0], _fmt_money(increase[1], signed=True))),
+            _bullet("同比减少最多", "%s，%s" % (decrease[0], _fmt_money(decrease[1], signed=True))),
+            _bullet("范围", "一级分类最多显示 12 项。" if slug == "expense-l1" else "二级分类图只显示当年金额最高的 10 个组合。"),
+        ]
+    elif slug == "expense-l1-pie":
+        group = current["expense"]["l1"]
+        positive = _top_positive(group)
+        total = sum(max(_num(value), 0) for value in group.values()) or 1
+        lines += [
+            _bullet("主要构成", "；".join("%s %s（%.1f%%）" % (name, _fmt_money(value), value / total * 100) for name, value in positive)),
+            _bullet("口径", "饼图只将正值支出计入扇区；退款等负值调整不占面积。"),
+        ]
+    elif slug.startswith("expense-l2-rank-"):
+        parents = [(name, value) for name, value in current["expense"]["l1"].items() if _num(value) > 0][:4]
+        parent = parents[index] if index < len(parents) else ("未分类", 0)
+        children = current["expense"]["l2_by_l1"].get(parent[0], {})
+        total = sum(max(_num(value), 0) for value in children.values()) or 1
+        lines += [
+            _bullet("分类", "%s，一级支出合计 %s。" % (parent[0], _fmt_money(parent[1]))),
+            _bullet("二级构成", "；".join("%s %s（%.1f%%）" % (name, _fmt_money(value), value / total * 100) for name, value in _top_positive(children)) or "无正值二级分类"),
+            _bullet("口径", "负值二级分类作为调整保留，但不计入饼图面积。"),
+        ]
+    elif slug == "income-category-pie":
+        group = current["income"]["by_title"]
+        total = sum(max(_num(value), 0) for value in group.values()) or 1
+        lines += [
+            _bullet("税后收入来源", "；".join("%s %s（%.1f%%）" % (name, _fmt_money(value), value / total * 100) for name, value in _top_positive(group))),
+            _bullet("口径", "使用 netAmount 汇总；股票亏损等负收入单独作为调整，不占饼图面积。"),
+        ]
+    elif slug.startswith("stock-events-"):
+        events = current["stock"]["events"][index * 25:(index + 1) * 25]
+        values = [_num(event.get("pnl")) for event in events]
+        best = max(events, key=lambda event: _num(event.get("pnl"))) if events else {}
+        worst = min(events, key=lambda event: _num(event.get("pnl"))) if events else {}
+        lines += [
+            _bullet("事件范围", "第 %d–%d 项，共 %d 项。" % (index * 25 + 1, index * 25 + len(events), len(events))),
+            _bullet("本图合计", _fmt_money(sum(values))),
+            _bullet("最大盈利", "%s %s" % (best.get("code") or "—", _fmt_money(best.get("pnl")))),
+            _bullet("最大亏损", "%s %s" % (worst.get("code") or "—", _fmt_money(worst.get("pnl")))),
+            _bullet("口径", "仅表示已实现的卖出、股息或旧版清仓盈亏，不包含未实现持仓收益。"),
+        ]
+    elif slug == "celine":
+        points = current["celine"]["balance_points"]
+        highest = max(points, key=lambda point: point[1]) if points else ("—", 0)
+        lowest = min(points, key=lambda point: point[1]) if points else ("—", 0)
+        lines += [_bullet("年末余额", _fmt_money(current["celine"]["balance"])),
+                  _bullet("年度净变化", _fmt_money(current["celine"]["net"], signed=True)),
+                  _bullet("年内最高", "%s，%s" % (highest[0], _fmt_money(highest[1]))),
+                  _bullet("年内最低", "%s，%s" % (lowest[0], _fmt_money(lowest[1])))]
+    elif slug == "travel":
+        high = _extreme_month(current["travel"]["monthly"])
+        lines += [_bullet("全年记录", "%s 次，覆盖 %s 个地点。" % (_fmt(current["travel"]["count"]), _fmt(len(current["travel"]["by_place"])))),
+                  _bullet("记录最多月份", "%s，共 %s 次。" % (_month_name(high[0]), _fmt(high[1]))),
+                  _bullet("口径", "柱形比较本年与上年每月旅行记录次数；地点表仅列本年。")]
+    elif slug == "podcast":
+        high = _extreme_month(current["podcast"]["monthly"])
+        lines += [_bullet("全年收听", "%s 集，已记录时长 %s 小时，评价 %s 篇。" % (_fmt(current["podcast"]["count"]), _fmt(current["podcast"]["hours"]), _fmt(current["podcast"]["reviews"]))),
+                  _bullet("收听最多月份", "%s，共 %s 集。" % (_month_name(high[0]), _fmt(high[1]))),
+                  _bullet("口径", "未记录时长的单集不推测时长。")]
+    elif slug == "podcast-word-cloud":
+        words = list(current["podcast"]["word_freq"].items())[:5]
+        lines += [_bullet("语料", "目标年度单集标题、简介和个人评价，不使用节目名。"),
+                  _bullet("高频词", "；".join("%s %s 次" % (word, _fmt(count)) for word, count in words) or "数据不足"),
+                  _bullet("口径", "字号表示出现频率，不代表情感倾向或重要性。")]
+    elif slug == "health":
+        high = _extreme_month(current["medical"]["monthly"])
+        lines += [_bullet("全年医疗费用", "%s；个人支付 %s；医保支付 %s。" % (_fmt_money(current["medical"]["cost"]), _fmt_money(current["medical"]["personal"]), _fmt_money(current["medical"]["reimbursed"]))),
+                  _bullet("费用最高月份", "%s，%s" % (_month_name(high[0]), _fmt_money(high[1]))),
+                  _bullet("口径", "图中比较本年和上年各月医疗总费用。")]
+    elif slug in ("kid-height", "weight"):
+        series = current["health"]["kid_height_series" if slug == "kid-height" else "weight_series"]
+        summaries = []
+        for person, points in series.items():
+            if points:
+                summaries.append("%s %s→%s（变化 %s）" %
+                                 (person, _fmt(points[0][1]), _fmt(points[-1][1]),
+                                  _fmt_signed(points[-1][1] - points[0][1])))
+        lines += [_bullet("记录变化", "；".join(summaries) or "无可用记录"),
+                  _bullet("口径", "只描述已记录点之间的变化，不插值，也不作医学判断。")]
+    else:
+        lines.append(_bullet("说明", "本图按年度已记录数据生成。"))
+    return "\n".join(lines)
 
 
-def _event_value(event, key):
-    if key not in event or event.get(key) in (None, ""):
-        return "—"
-    if key in ("pnl", "costBasis", "buyCost", "proceeds"):
-        return _fmt_money(event.get(key))
-    return _fmt(event.get(key))
+def _render_chart_group(names, current, previous):
+    parts = []
+    counters = defaultdict(int)
+    for name in names:
+        slug = re.sub(r"^annual-\d+-|\.png$", "", name)
+        family = "expense-l2-rank" if slug.startswith("expense-l2-rank-") else (
+            "stock-events" if slug.startswith("stock-events-") else slug)
+        index = counters[family]
+        counters[family] += 1
+        parts.extend(["![](images/%s)" % name, "", _chart_explanation(slug, current, previous, index)])
+    return "\n\n".join(parts)
 
 
-def _stock_events_table(events):
-    def value(event, key):
-        if key == "costBasis" and key not in event:
-            return _event_value(event, "buyCost")
-        if key == "proceeds" and key not in event and event.get("kind") == "legacy":
-            if event.get("buyCost") not in (None, "") and event.get("pnl") not in (None, ""):
-                return _fmt_money(_num(event.get("buyCost")) + _num(event.get("pnl")))
-        if key == "remainingShares" and key not in event and event.get("kind") == "legacy":
-            return "0"
-        return _event_value(event, key)
-
+def _stock_account_table(stock):
     return markdown_table(
-        ["日期", "代码", "账户", "类型", "盈亏", "成本", "收入", "剩余股数"],
-        [[event.get("date") or "—", event.get("code") or "—",
-          event.get("account") or "—", _stock_event_type(event),
-          value(event, "pnl"), value(event, "costBasis"),
-          value(event, "proceeds"), value(event, "remainingShares")]
-         for event in events])
+        ["账户", "已实现盈亏", "分红", "交易笔数", "买入笔数", "卖出笔数", "已实现事件数", "年末持仓项数"],
+        [[name, _fmt_money(values["pnl"]), _fmt_money(values["dividends"]),
+          _fmt(values["trade_count"]), _fmt(values["buy_count"]), _fmt(values["sell_count"]),
+          _fmt(values["event_count"]), _fmt(values["holding_count"])]
+         for name, values in stock.get("by_account", {}).items()])
 
 
-def _word_yoy_rows(current, previous, limit=20):
-    keys = list(current)[:limit]
-    return [(key, current.get(key, 0), previous.get(key, 0), "次") for key in keys]
+def _current_places_table(travel):
+    return markdown_table(["地点", "本年次数"],
+                          [[name, _fmt(count)] for name, count in travel.get("by_place", {}).items()])
 
 
-def render_markdown(year, current, previous, prose, chart_names, treemap_data_path=None):
+def _structured_prose(text):
+    """Normalize short AI section prose to readable Markdown bullet points."""
+    raw = str(text or "").strip()
+    if not raw:
+        return "- 暂无可用说明。"
+    existing = [line.strip() for line in raw.splitlines()
+                if re.match(r"^[-*•]\s+", line.strip())]
+    if len(existing) >= 2:
+        return "\n".join("- " + re.sub(r"^[-*•]\s+", "", line) for line in existing)
+    sentences = [item.strip() for item in re.split(r"(?<=[。！？；])\s*|\n+", raw)
+                 if item.strip()]
+    return "\n".join("- " + sentence for sentence in sentences[:10])
+
+
+def _section_facts(title, current, previous):
+    net = current["income"]["total"] - current["expense"]["total"]
+    savings = net / current["income"]["total"] * 100 if current["income"]["total"] else 0
+    if title == FOLDS[0]:
+        top_expense = _top_positive(current["expense"]["l1"])
+        top_income = _top_positive(current["income"]["by_title"])
+        return "\n".join([
+            _bullet("家庭税前总收入（含投资收益）", _fmt_money(current["income"]["gross"])),
+            _bullet("家庭税后总收入（含投资收益）", _fmt_money(current["income"]["total"])),
+            _bullet("扣除项", _fmt_money(current["income"]["deductions"])),
+            _bullet("家庭支出", _fmt_money(current["expense"]["total"])),
+            _bullet("年度结余", "%s，结余率 %.1f%%。" % (_fmt_money(net), savings)),
+            _bullet("主要一级支出", "；".join("%s %s" % (name, _fmt_money(value)) for name, value in top_expense) or "无正值分类"),
+            _bullet("主要税后收入来源", "；".join("%s %s" % (name, _fmt_money(value)) for name, value in top_income) or "无正值分类"),
+            _bullet("口径", "结余按税后收入减支出计算；退款、亏损等负值保持原符号。"),
+        ])
+    if title == FOLDS[1]:
+        return "\n".join([
+            _bullet("股票已实现盈亏", _fmt_money(current["stock"]["pnl"])),
+            _bullet("股票分红", _fmt_money(current["stock"]["dividends"])),
+            _bullet("交易活动", "%s 笔交易，其中买入 %s 笔、卖出 %s 笔、已实现事件 %s 项。" %
+                    tuple(_fmt(value) for value in (current["stock"]["trade_count"], current["stock"]["buy_count"], current["stock"]["sell_count"], len(current["stock"]["events"])))),
+            _bullet("理财", "%s 笔记录，到期收益 %s。" % (_fmt(current["invest"]["count"]), _fmt_money(current["invest"]["earn"]))),
+            _bullet("口径", "投资收益已包含在收入记录中，本节只作分析，不重复加总。"),
+        ])
+    if title == FOLDS[2]:
+        return "\n".join([_bullet("存入", _fmt_money(current["celine"]["deposits"])),
+                            _bullet("取出", _fmt_money(current["celine"]["withdrawals"])),
+                            _bullet("年度净变化", _fmt_money(current["celine"]["net"], signed=True)),
+                            _bullet("年末余额", _fmt_money(current["celine"]["balance"]))])
+    if title == FOLDS[4]:
+        return "\n".join([_bullet("听完集数", "%s 集" % _fmt(current["podcast"]["count"])),
+                            _bullet("已记录总时长", "%s 小时" % _fmt(current["podcast"]["hours"])),
+                            _bullet("评价", "%s 篇" % _fmt(current["podcast"]["reviews"])),
+                            _bullet("口径", "未记录时长的单集不推测时长。")])
+    if title == FOLDS[5]:
+        growth = []
+        for kid in current["health"]["kids"]:
+            item = current["health"]["kid_growth"].get(kid, {})
+            growth.append("%s 身高 %scm、体重 %skg" %
+                          (kid, _fmt((item.get("height") or {}).get("growth")),
+                           _fmt((item.get("weight") or {}).get("growth"))))
+        return "\n".join([_bullet("就诊", "%s 次，总费用 %s；个人支付 %s；医保支付 %s。" %
+                                    (_fmt(current["medical"]["count"]), _fmt_money(current["medical"]["cost"]),
+                                     _fmt_money(current["medical"]["personal"]), _fmt_money(current["medical"]["reimbursed"]))),
+                            _bullet("健康记录", "体重 %s 次，血压 %s 次。" %
+                                    (_fmt(current["health"]["weight_count"]), _fmt(current["health"]["bp_count"]))),
+                            _bullet("孩子成长", "；".join(growth) or "无可用成长记录"),
+                            _bullet("口径", "只描述已记录数据，不作医学判断。")])
+    return ""
+
+
+def render_markdown(year, current, previous, prose, chart_names):
     net, prev_net = current["income"]["total"] - current["expense"]["total"], previous["income"]["total"] - previous["expense"]["total"]
     savings_rate = net / current["income"]["total"] * 100 if current["income"]["total"] else 0
     prev_savings_rate = prev_net / previous["income"]["total"] * 100 if previous["income"]["total"] else 0
@@ -597,96 +764,27 @@ def render_markdown(year, current, previous, prose, chart_names, treemap_data_pa
                  ("听完播客", current["podcast"]["count"], previous["podcast"]["count"], "集"),
              ]), ""]
 
-    sections = []
-    finance_charts = chart_names.get(FOLDS[0], [])
-    treemap_charts = _chart_names_matching(finance_charts, "expense-treemap")
-    overview_charts = _chart_names_matching(finance_charts, "cashflow", "expense-monthly")
-    l1_charts = _chart_names_matching(finance_charts, "expense-l1", "expense-l1-pie")
-    l2_charts = _chart_names_matching(finance_charts, "expense-l2", "expense-l2-rank-*")
-    income_charts = _chart_names_matching(finance_charts, "income-category-pie")
-    treemap_block = ""
-    if treemap_data_path and treemap_charts:
-        treemap_block = ("### 年度三级支出总览\n\n:::expense-treemap %s\n%s\n:::" %
-                         (treemap_data_path, _chart_markdown(treemap_charts)))
-    sections.append((treemap_block + "\n\n" if treemap_block else "") + yoy_table([
-        ("收入记录", current["income"]["count"], previous["income"]["count"], "笔"),
-        ("支出记录", current["expense"]["count"], previous["expense"]["count"], "笔"),
-        ("家庭税前总收入（含投资收益）", current["income"]["gross"], previous["income"]["gross"], "元"),
-        ("扣除项", current["income"]["deductions"], previous["income"]["deductions"], "元"),
-        ("家庭税后总收入（含投资收益）", current["income"]["total"], previous["income"]["total"], "元"),
-        ("支出", current["expense"]["total"], previous["expense"]["total"], "元"),
-        ("收支结余", net, prev_net, "元"),
-        ("结余率", savings_rate, prev_savings_rate, "%"),
-    ]) + ("\n\n" + _chart_markdown(overview_charts) if overview_charts else "") +
-                    "\n\n### 一级支出分类\n\n" + yoy_table(_group_yoy(current["expense"]["l1"], previous["expense"]["l1"], unit="元")) +
-                    ("\n\n" + _chart_markdown(l1_charts) if l1_charts else "") +
-                    "\n\n### 二级支出分类\n\n" + yoy_table(_group_yoy(current["expense"]["l2"], previous["expense"]["l2"], unit="元")) +
-                    ("\n\n" + _chart_markdown(l2_charts) if l2_charts else "") +
-                    "\n\n### 税后收入类型\n\n" + yoy_table(_group_yoy(current["income"]["by_title"], previous["income"]["by_title"], unit="元")) +
-                    ("\n\n" + _chart_markdown(income_charts) if income_charts else "") +
-                    "\n\n### 收款人\n\n" + yoy_table(_group_yoy(current["income"]["by_payee"], previous["income"]["by_payee"], unit="元")))
-    sections.append(yoy_table([
-        ("股票已实现盈亏", current["stock"]["pnl"], previous["stock"]["pnl"], "元"),
-        ("股票分红", current["stock"]["dividends"], previous["stock"]["dividends"], "元"),
-        ("股票交易笔数", current["stock"]["trade_count"], previous["stock"]["trade_count"], "笔"),
-        ("买入笔数", current["stock"]["buy_count"], previous["stock"]["buy_count"], "笔"),
-        ("买入金额", current["stock"]["buy_cash"], previous["stock"]["buy_cash"], "元"),
-        ("卖出笔数", current["stock"]["sell_count"], previous["stock"]["sell_count"], "笔"),
-        ("卖出金额", current["stock"]["sell_cash"], previous["stock"]["sell_cash"], "元"),
-        ("卖出/清仓事件", current["stock"]["sales"], previous["stock"]["sales"], "项"),
-        ("理财记录", current["invest"]["count"], previous["invest"]["count"], "笔"),
-        ("理财本金", current["invest"]["principal"], previous["invest"]["principal"], "元"),
-        ("理财到期收益", current["invest"]["earn"], previous["invest"]["earn"], "元"),
-        ("年末持仓数", len(current["stock"]["holdings"]), len(previous["stock"]["holdings"]), "项"),
-    ]) + "\n\n### 股票代码\n\n" + yoy_table(_group_yoy(current["stock"]["by_code"], previous["stock"]["by_code"], unit="元")) +
-                    "\n\n### 年末持仓成本\n\n" + yoy_table(_group_yoy(_holdings_by_code(current["stock"]["holdings"]), _holdings_by_code(previous["stock"]["holdings"]), unit="元")) +
-                    "\n\n### 理财产品本金\n\n" + yoy_table(_group_yoy(current["invest"]["by_product"], previous["invest"]["by_product"], lambda x: (x or {}).get("principal", 0), unit="元")) +
-                    "\n\n### 理财产品收益\n\n" + yoy_table(_group_yoy(current["invest"]["by_product"], previous["invest"]["by_product"], lambda x: (x or {}).get("earn", 0), unit="元")) +
-                    "\n\n### 本年逐笔已实现事件\n\n" + _stock_events_table(current["stock"]["events"]))
-    sections.append(yoy_table([
-        ("存取记录", current["celine"]["count"], previous["celine"]["count"], "笔"),
-        ("存入", current["celine"]["deposits"], previous["celine"]["deposits"], "元"),
-        ("取出", current["celine"]["withdrawals"], previous["celine"]["withdrawals"], "元"),
-        ("年度净变化", current["celine"]["net"], previous["celine"]["net"], "元"),
-        ("年末余额", current["celine"]["balance"], previous["celine"]["balance"], "元"),
-    ]))
-    sections.append(yoy_table([
-        ("旅行记录", current["travel"]["count"], previous["travel"]["count"], "次"),
-        ("到访地点", len(current["travel"]["by_place"]), len(previous["travel"]["by_place"]), "个"),
-        ("同行人", len(current["travel"]["by_person"]), len(previous["travel"]["by_person"]), "人"),
-    ]) + "\n\n### 地点\n\n" + yoy_table(_group_yoy(current["travel"]["by_place"], previous["travel"]["by_place"])) +
-                    "\n\n### 同行人\n\n" + yoy_table(_group_yoy(current["travel"]["by_person"], previous["travel"]["by_person"])))
-    sections.append(yoy_table([
-        ("听完集数", current["podcast"]["count"], previous["podcast"]["count"], "集"),
-        ("总时长", current["podcast"]["hours"], previous["podcast"]["hours"], "小时"),
-        ("评价数", current["podcast"]["reviews"], previous["podcast"]["reviews"], "篇"),
-    ]) + "\n\n### 节目\n\n" + yoy_table(_group_yoy(current["podcast"]["by_show"], previous["podcast"]["by_show"])) +
-                    "\n\n### 高频词 Top 20\n\n" + yoy_table(
-                        _word_yoy_rows(current["podcast"]["word_freq"], previous["podcast"]["word_freq"])))
-    growth_rows = []
-    for kid in current["health"]["kids"]:
-        now = current["health"]["kid_growth"].get(kid, {})
-        old = previous["health"]["kid_growth"].get(kid, {})
-        for label, key, unit in (("身高增长", "height", "cm"), ("体重增长", "weight", "kg")):
-            growth_rows.append((kid + label, (now.get(key) or {}).get("growth", 0), (old.get(key) or {}).get("growth", 0), unit))
-    sections.append(yoy_table([
-        ("就诊次数", current["medical"]["count"], previous["medical"]["count"], "次"),
-        ("医疗总费用", current["medical"]["cost"], previous["medical"]["cost"], "元"),
-        ("医疗个人支付", current["medical"]["personal"], previous["medical"]["personal"], "元"),
-        ("医保支付", current["medical"]["reimbursed"], previous["medical"]["reimbursed"], "元"),
-        ("体重记录", current["health"]["weight_count"], previous["health"]["weight_count"], "次"),
-        ("血压记录", current["health"]["bp_count"], previous["health"]["bp_count"], "次"),
-    ] + growth_rows) + "\n\n### 就诊人\n\n" + yoy_table(_group_yoy(current["medical"]["by_person"], previous["medical"]["by_person"], unit="元")) +
-                    "\n\n### 就诊事项\n\n" + yoy_table(_group_yoy(current["medical"]["by_title"], previous["medical"]["by_title"], unit="元")) +
-                    "\n\n### 体重年度变化\n\n" + yoy_table(_group_yoy(current["health"]["weight_change"], previous["health"]["weight_change"])) +
-                    "\n\n### 平均收缩压\n\n" + yoy_table(_group_yoy(current["health"]["bp_systolic"], previous["health"]["bp_systolic"])) +
-                    "\n\n### 平均舒张压\n\n" + yoy_table(_group_yoy(current["health"]["bp_diastolic"], previous["health"]["bp_diastolic"])) +
-                    "\n\n### 健康记录人次\n\n" + yoy_table(_group_yoy(_health_person_totals(current["health"]["by_person"]), _health_person_totals(previous["health"]["by_person"]))))
+    sections = [
+        _render_chart_group(chart_names.get(FOLDS[0], []), current, previous),
+        "### 股票账户汇总\n\n" + _stock_account_table(current["stock"]) +
+        ("\n\n" + _render_chart_group(chart_names.get(FOLDS[1], []), current, previous)
+         if chart_names.get(FOLDS[1]) else ""),
+        _render_chart_group(chart_names.get(FOLDS[2], []), current, previous),
+        "### 今年地点\n\n" + _current_places_table(current["travel"]) +
+        ("\n\n" + _render_chart_group(chart_names.get(FOLDS[3], []), current, previous)
+         if chart_names.get(FOLDS[3]) else ""),
+        _render_chart_group(chart_names.get(FOLDS[4], []), current, previous),
+        _render_chart_group(chart_names.get(FOLDS[5], []), current, previous),
+    ]
 
     for title, body in zip(FOLDS, sections):
-        lines += [":::fold " + title, "", prose[title], "", body]
-        if title != FOLDS[0] and chart_names.get(title):
-            lines += ["", _chart_markdown(chart_names[title])]
+        intro = prose[title] if title == FOLDS[3] else _structured_prose(prose[title])
+        facts = "" if title == FOLDS[3] else _section_facts(title, current, previous)
+        lines += [":::fold " + title, "", intro]
+        if facts:
+            lines += ["", facts]
+        if body:
+            lines += ["", body]
         lines += ["", ":::", ""]
     lines += ["## 写在最后", "", prose["ending"], ""]
     return "\n".join(lines)
@@ -811,54 +909,9 @@ def _annual_ai_evidence(stats):
     top_l1 = [(name, value) for name, value in (expense.get("l1") or {}).items()
               if _num(value) > 0][:4]
     nested = expense.pop("l2_by_l1", {})
-    expense.pop("hierarchy", None)
     expense["top4_l2"] = {name: nested.get(name, {}) for name, _value in top_l1}
     evidence["expense"] = expense
     return evidence
-
-
-def build_expense_treemap_payload(year, expense):
-    """Build a compact, exact three-level aggregate for the interactive chart."""
-    node_id = [0]
-    negative_only = []
-
-    def build(label, level, children=None, amounts=None, path=()):
-        node_id[0] += 1
-        child_nodes = []
-        if children is not None:
-            for child_label, child_value in children.items():
-                child = build(child_label, level + 1,
-                              children=child_value if level < 2 else None,
-                              amounts=child_value if level == 2 else None,
-                              path=path + (label,) if level else ())
-                child_nodes.append(child)
-            positive = sum(child["positiveCents"] for child in child_nodes)
-            adjustment = sum(child["adjustmentCents"] for child in child_nodes)
-        else:
-            positive = int((amounts or {}).get("positiveCents") or 0)
-            adjustment = int((amounts or {}).get("adjustmentCents") or 0)
-        net = positive + adjustment
-        full_path = path + ((label,) if level else ())
-        area = (sum(child["areaCents"] for child in child_nodes)
-                if child_nodes else max(net, 0))
-        node = {
-            "id": "n%d" % node_id[0], "label": label, "level": level,
-            "positiveCents": positive, "adjustmentCents": adjustment,
-            "netCents": net, "areaCents": area,
-        }
-        if child_nodes:
-            child_nodes.sort(key=lambda child: (-child["areaCents"], child["label"]))
-            node["children"] = child_nodes
-        if level and net <= 0:
-            negative_only.append({"path": list(full_path), "netCents": net})
-        return node
-
-    root = build("家庭支出", 0, children=expense.get("hierarchy") or {})
-    return {
-        "schema": "family-tracker/expense-treemap", "version": 1,
-        "year": int(year), "currency": "CNY", "unit": "cent",
-        "root": root, "negativeOnly": negative_only,
-    }
 
 
 def generate_prose(year, current, previous, api_key, model):
@@ -886,14 +939,14 @@ def generate_prose(year, current, previous, api_key, model):
             quarter_notes.append("第%d季度没有可用的双周总结记录。" % quarter)
     evidence = json.dumps(_annual_ai_evidence(current), ensure_ascii=False, default=str)
     previous_evidence = json.dumps(_annual_ai_evidence(previous), ensure_ascii=False, default=str)
-    system = "你是家庭年度报告编辑。必须使用事实准确、克制自然的中文，不得虚构材料中没有的人物、事件、原因、情绪或结论；金额和数量不得自行改写。金额绝对值达到1万元时统一写成‘48.6万（486,200元）’，不足1万元只写精确元，负数保留负号。"
+    system = "你是家庭年度报告编辑。必须使用事实准确、克制自然的中文，不得虚构材料中没有的人物、事件、原因、情绪或结论；金额和数量不得自行改写。金额绝对值达到1万元时统一写成‘48.6万（486,200元）’，不足1万元只写精确元，负数保留负号。除年度概览、生活长文和结语外，每个短章节必须输出4至8条以‘- ’开头的简洁项目符号，不写表格、不写标题、不写连续长段落。"
     prompts = {
         "overview": "写4句年度概览，覆盖收支、投资、生活和健康。",
-        "支出与收入": "写一段支出与收入说明，使用名称‘家庭税前总收入（含投资收益）’和‘家庭税后总收入（含投资收益）’。income.by_title 是按收入类型汇总的税后/实际收入；分析税后收入构成、一级与二级支出中最明显的同比增减，以及正净支出最大的四个一级分类及其二级构成。结余基于税后总收入。负值是退款或亏损调整，不得改写成正值。",
-        "投资（股票 / 理财）": "写一段股票已实现盈亏、年末持仓与理财收益说明；明确这些投资收益已包含在收入中，此处只作分析、不再次加总。",
-        "Celine 存钱罐": "写一段存钱罐存取、净变化和年末余额说明。",
-        "播客": "写一段播客收听、节目和评价回顾。",
-        "看病与健康（含孩子成长）": "写一段看病、健康记录和孩子年度成长说明。",
+        "支出与收入": "用项目符号说明支出与收入，使用完整名称‘家庭税前总收入（含投资收益）’和‘家庭税后总收入（含投资收益）’。income.by_title 是按收入类型汇总的税后/实际收入；分析税后收入构成、一级与二级支出中最明显的同比增减，以及正净支出最大的四个一级分类及其二级构成。结余基于税后总收入。负值是退款或亏损调整，不得改写成正值。",
+        "投资（股票 / 理财）": "用项目符号说明股票已实现盈亏、账户表现、年末持仓项数与理财收益；明确这些投资收益已包含在收入中，此处只作分析、不再次加总。不要输出买入总金额、卖出总金额、理财本金或成本。",
+        "Celine 存钱罐": "用项目符号说明存钱罐存入、取出、净变化和年末余额。",
+        "播客": "用项目符号回顾播客收听、总时长、节目主题和评价。",
+        "看病与健康（含孩子成长）": "用项目符号说明看病费用、健康记录和孩子年度成长，不作医学判断。",
         "ending": "写3句温暖但不夸张的年度结语，不添加事实。",
     }
     target_context = "目标年数据：%s" % evidence[:30000]
@@ -930,10 +983,6 @@ def generate_charts(year, current, previous):
         name = "annual-%d-%s.png" % (year, slug)
         result.setdefault(section, []).append((name, content))
     if current["expense"]["count"] or current["income"]["count"]:
-        treemap = charts.expense_treemap(
-            build_expense_treemap_payload(year, current["expense"]))
-        if treemap:
-            add(FOLDS[0], "expense-treemap", treemap)
         income, expense = current["income"]["monthly"], current["expense"]["monthly"]
         add(FOLDS[0], "cashflow", charts.income_expense_net(range(1, 13), income, expense, [a - b for a, b in zip(income, expense)]))
         add(FOLDS[0], "expense-monthly", charts.expense_monthly(
@@ -1086,7 +1135,7 @@ def _put(token, base, path, body, content_type, etag=None, create=False):
     return requests.put("%s:/%s:/content" % (base, path), headers=headers, data=body, timeout=120)
 
 
-def publish(token, blog_base, year, markdown, chart_data, data_files=None, force=False):
+def publish(token, blog_base, year, markdown, chart_data, force=False):
     date, post_id = "%d-01-10" % (year + 1), "%d-01-10-01" % (year + 1)
     raw, etag = _graph_get(token, blog_base, "blog-index.json")
     index = _json_text(raw) or {"posts": []}
@@ -1106,10 +1155,6 @@ def publish(token, blog_base, year, markdown, chart_data, data_files=None, force
         for name, content in files:
             response = _put(token, blog_base, "images/" + name, content, "image/png")
             response.raise_for_status()
-    for path, content in (data_files or {}).items():
-        response = _put(token, blog_base, path, content,
-                        "application/json; charset=utf-8")
-        response.raise_for_status()
     post_response = _put(token, blog_base, "posts/%s.md" % post_id,
                           markdown.encode("utf-8"), "text/markdown; charset=utf-8",
                           create=not existing)
@@ -1177,24 +1222,14 @@ def run(args):
     prose = generate_prose(year, current, previous, api_key, model)
     chart_data = generate_charts(year, current, previous)
     chart_names = {section: [name for name, _content in files] for section, files in chart_data.items()}
-    treemap_payload = build_expense_treemap_payload(year, current["expense"])
-    treemap_path = "posts/%s.expense-treemap.json" % post_id
-    has_treemap = any(name.endswith("-expense-treemap.png")
-                      for names in chart_names.values() for name in names)
-    markdown = render_markdown(
-        year, current, previous, prose, chart_names,
-        treemap_data_path=treemap_path if has_treemap else None)
-    data_files = ({treemap_path: json.dumps(
-        treemap_payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8")}
-                  if has_treemap else {})
+    markdown = render_markdown(year, current, previous, prose, chart_names)
     if args.dry_run:
         print("DRY RUN: %d annual summary, %d chars, %d charts; no OneDrive files written." %
               (year, len(markdown), sum(len(files) for files in chart_data.values())))
         print(markdown[:1200] + ("\n..." if len(markdown) > 1200 else ""))
         _github_output("result", "dry_run")
         return 0
-    published = publish(token, blog_base, year, markdown, chart_data,
-                        data_files=data_files, force=args.force)
+    published = publish(token, blog_base, year, markdown, chart_data, force=args.force)
     _github_output("result", "published" if published else "skipped")
     return 0
 

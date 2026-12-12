@@ -15,7 +15,6 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib import font_manager  # noqa: E402
-from matplotlib.patches import Rectangle  # noqa: E402
 
 # Consistent palette (this year = green accent blue-ish; last year = gray).
 THIS_COLOR = "#2f6f4e"
@@ -174,7 +173,7 @@ def category_pie(values_by_name, title):
         colors=colors,
         startangle=90,
         counterclock=False,
-        textprops={"fontsize": 10, "fontweight": "bold", "color": "#1f2937"},
+        textprops={"fontsize": 10, "fontweight": "normal", "color": "#1f2937"},
         wedgeprops={"linewidth": 1, "edgecolor": "white"},
     )
     legend = []
@@ -183,7 +182,7 @@ def category_pie(values_by_name, title):
         legend.append("%d  %s  %s  %.1f%%" %
                       (index, wrapped, _money(value), value / total * 100))
     ax.legend(wedges, legend, loc="center left", bbox_to_anchor=(1.02, 0.5),
-              frameon=False, fontsize=9, labelspacing=1.0, handlelength=1.2)
+              frameon=False, fontsize=10, labelspacing=1.0, handlelength=1.2)
     ax.set_title(title, fontsize=14, pad=12)
     ax.axis("equal")
     if negative:
@@ -192,78 +191,6 @@ def category_pie(values_by_name, title):
         fig.text(0.02, 0.02, "\n".join(textwrap.wrap(note, width=85)),
                  ha="left", va="bottom", fontsize=9, color=LOSS)
     fig.subplots_adjust(right=0.62, bottom=0.13 if negative else 0.06)
-    return _finish(fig)
-
-
-def _slice_layout(nodes, x, y, width, height, vertical=True):
-    visible = [node for node in nodes if float(node.get("areaCents") or 0) > 0]
-    total = sum(float(node.get("areaCents") or 0) for node in visible)
-    output, cursor = [], (x if vertical else y)
-    for index, node in enumerate(visible):
-        ratio = float(node.get("areaCents") or 0) / total if total else 0
-        if vertical:
-            size = x + width - cursor if index == len(visible) - 1 else width * ratio
-            rect = (cursor, y, size, height)
-        else:
-            size = y + height - cursor if index == len(visible) - 1 else height * ratio
-            rect = (x, cursor, width, size)
-        output.append((node, rect))
-        cursor += size
-    return output
-
-
-def expense_treemap(payload, title="年度三级支出总览"):
-    """Render a deterministic three-level rectangle treemap fallback PNG."""
-    _apply_font()
-    root = (payload or {}).get("root") or {}
-    if not any(node.get("areaCents", 0) > 0 for node in root.get("children") or []):
-        return None
-    fig, ax = plt.subplots(figsize=(13, 7.4))
-    ax.set_xlim(0, 100)
-    ax.set_ylim(0, 60)
-    ax.axis("off")
-    palette = plt.get_cmap("tab20")
-
-    def draw(nodes, bounds, level, base_index=0):
-        x, y, width, height = bounds
-        for index, (node, rect) in enumerate(_slice_layout(
-                nodes, x, y, width, height, vertical=(level % 2 == 1))):
-            rx, ry, rw, rh = rect
-            color_index = base_index if level > 1 else index
-            base = palette((color_index * 2) % 20)
-            lighten = min(0.55, 0.16 * max(0, level - 1))
-            color = tuple(channel + (1 - channel) * lighten for channel in base[:3])
-            ax.add_patch(Rectangle((rx, ry), rw, rh, facecolor=color,
-                                   edgecolor="white", linewidth=max(0.8, 3.2 - level)))
-            area = rw * rh
-            label = str(node.get("label") or "未分类")
-            if area > 45 and rw > 5 and rh > 3:
-                text = label
-                if area > 120:
-                    text += "\n" + _money(float(node.get("netCents") or 0) / 100)
-                ax.text(rx + 0.7, ry + rh - 0.8, text, ha="left", va="top",
-                        fontsize=max(7, 11 - level), fontweight="bold" if level == 1 else "normal",
-                        color="#172033", clip_on=True)
-            children = node.get("children") or []
-            if children and rw > 3 and rh > 3:
-                pad = 0.6
-                header = min(4.5, max(1.0, rh * 0.13)) if level <= 2 else 0
-                child_bounds = (rx + pad, ry + pad, max(0, rw - 2 * pad),
-                                max(0, rh - 2 * pad - header))
-                if child_bounds[2] > 0 and child_bounds[3] > 0:
-                    draw(children, child_bounds, level + 1, color_index)
-
-    draw(root.get("children") or [], (0, 0, 100, 60), 1)
-    ax.set_title(title, fontsize=15, pad=12)
-    negative = payload.get("negativeOnly") or []
-    if negative:
-        note = "负值调整（不占面积）：" + "；".join(
-            "%s %s" % (" › ".join(item.get("path") or []),
-                        _money(float(item.get("netCents") or 0) / 100))
-            for item in negative[:8])
-        fig.text(0.02, 0.015, "\n".join(textwrap.wrap(note, width=100)),
-                 ha="left", va="bottom", fontsize=8.5, color=LOSS)
-    fig.subplots_adjust(bottom=0.11 if negative else 0.04)
     return _finish(fig)
 
 
