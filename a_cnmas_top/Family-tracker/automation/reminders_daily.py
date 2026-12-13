@@ -287,6 +287,10 @@ def important_countdown_key(today):
     return "%s|%s|wecom" % (IMPORTANT_DATE_KEY_PREFIX, today.isoformat())
 
 
+def should_send_important_countdown(today):
+    return today.weekday() == 5
+
+
 def build_important_block(today):
     holidays, special = important_dates(today)
     lines = ["### 重要日期摘要 · %s" % today.isoformat(), ""]
@@ -600,7 +604,10 @@ def run(args):
     sent = load_sent(token, folder, summarize)
     entries = due_entries(records, today, sent)
     fixed_key = important_countdown_key(today)
-    include_important = fixed_key not in sent.get("sent", {})
+    include_important = (
+        should_send_important_countdown(today)
+        and fixed_key not in sent.get("sent", {})
+    )
     if not entries and not include_important:
         print("No reminders due on %s." % today.isoformat())
         return 0

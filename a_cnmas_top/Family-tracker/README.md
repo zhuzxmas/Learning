@@ -137,8 +137,8 @@ folder (same folder as invest/cards/etc.) and supports:
 There is no in-app bell or browser popup. A daily GitHub Actions job
 (`.github/workflows/Reminder-Daily.yml`) runs at **04:00 Beijing**, reads
 `reminders.json`, computes due items, and sends one WeCom digest plus one email
-digest per recipient. The WeCom digest always includes the important-date
-countdown, even when no ordinary reminder is due; important dates are not added
+digest per recipient. On Saturdays, the WeCom digest includes the important-date
+countdown even when no ordinary reminder is due; important dates are not added
 to email. `reminders-sent.json` in the extra folder prevents duplicate sends.
 See `DEPLOY.md` for the required secrets and test steps.
 

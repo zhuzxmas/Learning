@@ -55,7 +55,7 @@ assert.ok(html.indexOf("solarlunar.min.js") < html.indexOf("reminder-dates.js"))
 assert.ok(html.indexOf("reminder-dates.js") < html.lastIndexOf("app.js?v="));
 assert.ok(html.indexOf('id="remTable"') < html.indexOf('id="remImportantTitle"'), "important dates follow reminder table card");
 assert.match(html, /id="remImportantDates"/);
-assert.match(html, /每天北京时间 04:00 通知/);
+assert.match(html, /每周六北京时间 04:00 通知/);
 assert.match(html, /按节日本身日期计算，不含调休/);
 assert.match(html, /2027-04-30、2028-04-30、2029-04-30/);
 assert.match(app, /ReminderDates\.importantDates\(\)/);

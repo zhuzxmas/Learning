@@ -10,6 +10,7 @@ except ModuleNotFoundError:
 
 
 TODAY = dt.date(2026, 12, 3)
+SATURDAY = dt.date(2026, 12, 5)
 
 
 class ReminderDateTests(unittest.TestCase):
@@ -96,6 +97,8 @@ class ReminderDateTests(unittest.TestCase):
             r.important_countdown_key(today),
             "important-countdown-v1|2027-04-30|wecom",
         )
+        self.assertFalse(r.should_send_important_countdown(TODAY))
+        self.assertTrue(r.should_send_important_countdown(SATURDAY))
 
 
 class ReminderDeliveryTests(unittest.TestCase):
@@ -202,7 +205,7 @@ class ReminderDeliveryTests(unittest.TestCase):
                 return None
 
         sent = {"sent": {}}
-        args = SimpleNamespace(test_email=None, today=TODAY.isoformat(), dry_run=False)
+        args = SimpleNamespace(test_email=None, today=SATURDAY.isoformat(), dry_run=False)
         with mock.patch.object(r, "authenticate", return_value=("token", "folder", Summary())), \
                 mock.patch.object(r, "load_sent", return_value=sent), \
                 mock.patch.object(r, "send_wecom") as send_wecom, \
@@ -210,7 +213,7 @@ class ReminderDeliveryTests(unittest.TestCase):
                 mock.patch("builtins.print"):
             self.assertEqual(r.run(args), 0)
             send_wecom.assert_called_once()
-            self.assertIn(r.important_countdown_key(TODAY), sent["sent"])
+            self.assertIn(r.important_countdown_key(SATURDAY), sent["sent"])
             put_json.assert_called_once()
 
             send_wecom.reset_mock()
@@ -225,14 +228,29 @@ class ReminderDeliveryTests(unittest.TestCase):
                 return None
 
         sent = {"sent": {}}
-        args = SimpleNamespace(test_email=None, today=TODAY.isoformat(), dry_run=False)
+        args = SimpleNamespace(test_email=None, today=SATURDAY.isoformat(), dry_run=False)
         with mock.patch.object(r, "authenticate", return_value=("token", "folder", Summary())), \
                 mock.patch.object(r, "load_sent", return_value=sent), \
                 mock.patch.object(r, "send_wecom", side_effect=RuntimeError("failed")), \
                 mock.patch.object(r, "put_json"), \
                 mock.patch("builtins.print"):
             self.assertEqual(r.run(args), 1)
-        self.assertNotIn(r.important_countdown_key(TODAY), sent["sent"])
+        self.assertNotIn(r.important_countdown_key(SATURDAY), sent["sent"])
+
+    def test_non_saturday_without_due_reminders_does_not_send_important_summary(self):
+        class Summary:
+            def get_text(self, token, folder, name):
+                return None
+
+        args = SimpleNamespace(test_email=None, today=TODAY.isoformat(), dry_run=False)
+        with mock.patch.object(r, "authenticate", return_value=("token", "folder", Summary())), \
+                mock.patch.object(r, "load_sent", return_value={"sent": {}}), \
+                mock.patch.object(r, "send_wecom") as send_wecom, \
+                mock.patch.object(r, "put_json") as put_json, \
+                mock.patch("builtins.print"):
+            self.assertEqual(r.run(args), 0)
+        send_wecom.assert_not_called()
+        put_json.assert_not_called()
 
     def test_resend_important_only_skips_reminders_email_and_idempotency(self):
         class Summary:
