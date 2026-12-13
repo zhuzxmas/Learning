@@ -26,6 +26,10 @@ assert.match(app, /status: "done"/);
 assert.match(app, /travelRecordId: rec\.id/);
 assert.match(css, /\.travel-wish-list/);
 assert.match(css, /\.travel-wish-status-planned/);
+assert.match(app, /remarkText\.className = "travel-remark-text"/);
+assert.match(app, /remarkText\.title = remark/);
+assert.match(css, /\.travel-remark-text\s*\{[^}]*text-overflow:\s*ellipsis/s);
+assert.match(css, /#travelTable td:nth-child\(6\)\s*\{[^}]*white-space:\s*nowrap/s);
 
 const context = vm.createContext({});
 for (const name of ["travelWishStatus", "travelWishStatusLabel", "travelWishPriority", "travelWishCmp"]) {

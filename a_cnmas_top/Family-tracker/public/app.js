@@ -15212,7 +15212,14 @@ function travelRenderList() {
     tr.appendChild(td(r.longitude != null ? String(r.longitude) : ""));
     tr.appendChild(td(r.latitude != null ? String(r.latitude) : ""));
     tr.appendChild(td(travelPeopleOf(r).join(", ")));
-    tr.appendChild(td(r.remark || ""));
+    const remark = r.remark || "";
+    const remarkCell = document.createElement("td");
+    const remarkText = document.createElement("span");
+    remarkText.className = "travel-remark-text";
+    remarkText.textContent = remark;
+    remarkText.title = remark;
+    remarkCell.appendChild(remarkText);
+    tr.appendChild(remarkCell);
     const ops = document.createElement("td");
     const editBtn = document.createElement("button");
     editBtn.type = "button"; editBtn.className = "btn btn-ghost btn-mini";

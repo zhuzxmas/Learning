@@ -525,11 +525,23 @@ td:nth-child(6) {
   max-width: 220px;
   word-break: break-word;
 }
+#travelTable td:nth-child(6) {
+  white-space: nowrap;
+  word-break: normal;
+}
+.travel-remark-text {
+  display: block;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 @media (max-width: 720px) {
   .record-form { grid-template-columns: 1fr 1fr; }
   .field-wide { grid-column: span 2; }
   td:nth-child(6) { max-width: 170px; }
+  .travel-remark-text { max-width: 170px; }
 }
 @media (max-width: 480px) {
   .record-form { grid-template-columns: 1fr; }
