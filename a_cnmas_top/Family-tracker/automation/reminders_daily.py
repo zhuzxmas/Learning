@@ -585,6 +585,15 @@ def run(args):
         raise RuntimeError("invalid --today; expected YYYY-MM-DD")
 
     token, folder, summarize = authenticate()
+    if getattr(args, "resend_important_only", False):
+        content = build_important_block(today)
+        if args.dry_run:
+            print("\n--- WeCom important-date resend ---\n" + content)
+        else:
+            send_wecom(content)
+            print("WeCom important-date summary resent; idempotency log unchanged.")
+        return 0
+
     text = summarize.get_text(token, folder, REMINDERS_FILE)
     data = json.loads(text) if text else {}
     records = data.get("records", []) if isinstance(data, dict) else []
@@ -657,6 +666,11 @@ def main():
     parser.add_argument("--dry-run", action="store_true", help="print messages without sending")
     parser.add_argument("--today", help="override today's date (YYYY-MM-DD), for testing")
     parser.add_argument("--test-email", help="send a test email to this address and exit")
+    parser.add_argument(
+        "--resend-important-only",
+        action="store_true",
+        help="resend only the important-date WeCom summary without updating idempotency",
+    )
     args = parser.parse_args()
     try:
         return run(args)

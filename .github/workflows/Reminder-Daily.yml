@@ -16,6 +16,10 @@ on:
         description: "Override today (YYYY-MM-DD), for testing"
         required: false
         type: string
+      resend_important_only:
+        description: "Resend only important dates to WeCom; do not update idempotency"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -64,11 +68,13 @@ jobs:
           REMINDER_SMTP_PORT: ${{ secrets.REMINDER_SMTP_PORT }}
           INPUT_DRY_RUN: ${{ inputs.dry_run }}
           INPUT_TODAY: ${{ inputs.today }}
+          INPUT_RESEND_IMPORTANT_ONLY: ${{ inputs.resend_important_only }}
           PAYLOAD_DRY_RUN: ${{ github.event.client_payload.dry_run }}
           PAYLOAD_TODAY: ${{ github.event.client_payload.today }}
         run: |
           extra=""
           if [ "$INPUT_DRY_RUN" = "true" ] || [ "$PAYLOAD_DRY_RUN" = "true" ]; then extra="$extra --dry-run"; fi
+          if [ "$INPUT_RESEND_IMPORTANT_ONLY" = "true" ]; then extra="$extra --resend-important-only"; fi
           today="$INPUT_TODAY"; [ -z "$today" ] && today="$PAYLOAD_TODAY"
           if [ -n "$today" ]; then extra="$extra --today $today"; fi
           python "${{ steps.locate.outputs.dir }}/reminders_daily.py" $extra

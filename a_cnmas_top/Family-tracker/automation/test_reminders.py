@@ -234,6 +234,34 @@ class ReminderDeliveryTests(unittest.TestCase):
             self.assertEqual(r.run(args), 1)
         self.assertNotIn(r.important_countdown_key(TODAY), sent["sent"])
 
+    def test_resend_important_only_skips_reminders_email_and_idempotency(self):
+        class Summary:
+            def get_text(self, token, folder, name):
+                self.fail("resend should not read reminder files")
+
+        summary = Summary()
+        sent = {"sent": {r.important_countdown_key(TODAY): "already"}}
+        args = SimpleNamespace(
+            test_email=None,
+            today=TODAY.isoformat(),
+            dry_run=False,
+            resend_important_only=True,
+        )
+        with mock.patch.object(r, "authenticate", return_value=("token", "folder", summary)), \
+                mock.patch.object(r, "load_sent") as load_sent, \
+                mock.patch.object(r, "send_wecom") as send_wecom, \
+                mock.patch.object(r, "send_email") as send_email, \
+                mock.patch.object(r, "put_json") as put_json, \
+                mock.patch("builtins.print"):
+            self.assertEqual(r.run(args), 0)
+        send_wecom.assert_called_once()
+        self.assertIn("重要日期摘要", send_wecom.call_args.args[0])
+        self.assertNotIn("生活提醒", send_wecom.call_args.args[0])
+        load_sent.assert_not_called()
+        send_email.assert_not_called()
+        put_json.assert_not_called()
+        self.assertEqual(sent["sent"], {r.important_countdown_key(TODAY): "already"})
+
     def test_only_packed_wecom_entries_are_marked_email_still_sends(self):
         records = [
             self.make_record(id="small", title="短提醒", note="简短"),
