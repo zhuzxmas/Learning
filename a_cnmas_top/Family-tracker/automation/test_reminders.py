@@ -1,7 +1,12 @@
 import datetime as dt
 import unittest
+from types import SimpleNamespace
+from unittest import mock
 
-import reminders_daily as r
+try:
+    import reminders_daily as r
+except ModuleNotFoundError:
+    from automation import reminders_daily as r
 
 
 TODAY = dt.date(2026, 12, 3)
@@ -48,6 +53,47 @@ class ReminderDateTests(unittest.TestCase):
         self.assertEqual(r.format_countdown(-2), "已过期 2 天")
         self.assertEqual(r.parse_advance_days("30,7,1,0"), [30, 7, 1, 0])
         self.assertEqual(r.parse_advance_days(None), [7, 1, 0])
+
+    def test_week_day_countdown(self):
+        self.assertEqual(r.format_weeks_days(0), "今天")
+        self.assertEqual(r.format_weeks_days(6), "还有 6 天")
+        self.assertEqual(r.format_weeks_days(7), "还有 1 周")
+        self.assertEqual(r.format_weeks_days(9), "还有 1 周 2 天")
+
+    def test_qingming_formula_known_dates(self):
+        expected = {
+            2024: "2024-04-04",
+            2025: "2025-04-04",
+            2026: "2026-04-05",
+            2027: "2027-04-05",
+            2028: "2028-04-04",
+        }
+        for year, date in expected.items():
+            with self.subTest(year=year):
+                self.assertEqual(r.qingming_date(year).isoformat(), date)
+
+    def test_important_dates_include_today_merge_and_expiry(self):
+        holidays, special = r.important_dates(dt.date(2020, 10, 1))
+        names = next(names for date, names in holidays if date == dt.date(2020, 10, 1))
+        self.assertEqual(set(names), {"中秋节（农历八月十五）", "国庆节"})
+        self.assertEqual(len(holidays), 1)
+        self.assertEqual(special, list(r.SPECIAL_DATES))
+
+        _, on_date = r.important_dates(dt.date(2027, 4, 30))
+        self.assertEqual(on_date[0], dt.date(2027, 4, 30))
+        _, after_date = r.important_dates(dt.date(2027, 5, 1))
+        self.assertNotIn(dt.date(2027, 4, 30), after_date)
+
+    def test_important_summary_and_daily_key(self):
+        today = dt.date(2027, 4, 30)
+        block = r.build_important_block(today)
+        self.assertIn("下一个法定节日", block)
+        self.assertIn("固定重要日期", block)
+        self.assertIn("2027-04-30 · 今天", block)
+        self.assertEqual(
+            r.important_countdown_key(today),
+            "important-countdown-v1|2027-04-30|wecom",
+        )
 
 
 class ReminderDeliveryTests(unittest.TestCase):
@@ -113,6 +159,7 @@ class ReminderDeliveryTests(unittest.TestCase):
         record = self.make_record()
         entries = r.due_entries([record], TODAY, {"sent": {}})
         wecom = r.build_wecom_message([e for e in entries if e["channel"] == "wecom"], TODAY)
+        self.assertIn("重要日期摘要", wecom)
         self.assertIn("生活提醒 · 2026-12-03", wecom)
         self.assertIn("妈妈生日", wecom)
         self.assertIn("还有 7 天", wecom)
@@ -122,7 +169,96 @@ class ReminderDeliveryTests(unittest.TestCase):
         subject, text, html_body = r.build_email(groups["a@example.com"], TODAY)
         self.assertIn("生活提醒", subject)
         self.assertIn("还有 7 天", text)
+        self.assertNotIn("重要日期摘要", text)
         self.assertIn("记得订蛋糕", html_body)
+
+    def test_wecom_packing_uses_utf8_bytes_and_whole_items(self):
+        entries = []
+        for index in range(3):
+            record = self.make_record(id="r%d" % index, title="提醒%d" % index, note="中" * 500)
+            entries.extend(e for e in r.due_entries([record], TODAY, {"sent": {}}) if e["channel"] == "wecom")
+        fixed = r.build_important_block(TODAY)
+        content, included = r.pack_wecom_message(entries, TODAY, True, len(fixed.encode("utf-8")) + 1700)
+        self.assertLessEqual(len(content.encode("utf-8")), len(fixed.encode("utf-8")) + 1700)
+        self.assertIn(fixed, content)
+        self.assertGreater(len(included), 0)
+        self.assertLess(len(included), len(entries))
+        for entry in included:
+            self.assertIn(r.item_title(entry["record"]), content)
+        omitted_titles = [r.item_title(e["record"]) for e in entries if e not in included]
+        self.assertTrue(all(title not in content for title in omitted_titles))
+
+    def test_send_wecom_rejects_oversize_utf8_without_truncating(self):
+        with mock.patch.dict("os.environ", {"QY_WECHAT_API_KEY": "key"}):
+            with self.assertRaises(ValueError):
+                r.send_wecom("中" * 1366)
+
+    def test_run_without_reminders_sends_fixed_summary_and_is_idempotent(self):
+        class Summary:
+            def get_text(self, token, folder, name):
+                return None
+
+        sent = {"sent": {}}
+        args = SimpleNamespace(test_email=None, today=TODAY.isoformat(), dry_run=False)
+        with mock.patch.object(r, "authenticate", return_value=("token", "folder", Summary())), \
+                mock.patch.object(r, "load_sent", return_value=sent), \
+                mock.patch.object(r, "send_wecom") as send_wecom, \
+                mock.patch.object(r, "put_json") as put_json, \
+                mock.patch("builtins.print"):
+            self.assertEqual(r.run(args), 0)
+            send_wecom.assert_called_once()
+            self.assertIn(r.important_countdown_key(TODAY), sent["sent"])
+            put_json.assert_called_once()
+
+            send_wecom.reset_mock()
+            put_json.reset_mock()
+            self.assertEqual(r.run(args), 0)
+            send_wecom.assert_not_called()
+            put_json.assert_not_called()
+
+    def test_run_failure_does_not_mark_fixed_summary(self):
+        class Summary:
+            def get_text(self, token, folder, name):
+                return None
+
+        sent = {"sent": {}}
+        args = SimpleNamespace(test_email=None, today=TODAY.isoformat(), dry_run=False)
+        with mock.patch.object(r, "authenticate", return_value=("token", "folder", Summary())), \
+                mock.patch.object(r, "load_sent", return_value=sent), \
+                mock.patch.object(r, "send_wecom", side_effect=RuntimeError("failed")), \
+                mock.patch.object(r, "put_json"), \
+                mock.patch("builtins.print"):
+            self.assertEqual(r.run(args), 1)
+        self.assertNotIn(r.important_countdown_key(TODAY), sent["sent"])
+
+    def test_only_packed_wecom_entries_are_marked_email_still_sends(self):
+        records = [
+            self.make_record(id="small", title="短提醒", note="简短"),
+            self.make_record(id="large", title="长提醒", note="中" * 1400),
+        ]
+        data = {"records": records}
+
+        class Summary:
+            def get_text(self, token, folder, name):
+                return __import__("json").dumps(data) if name == r.REMINDERS_FILE else None
+
+        sent = {"sent": {r.important_countdown_key(TODAY): "already"}}
+        args = SimpleNamespace(test_email=None, today=TODAY.isoformat(), dry_run=False)
+        with mock.patch.object(r, "authenticate", return_value=("token", "folder", Summary())), \
+                mock.patch.object(r, "load_sent", return_value=sent), \
+                mock.patch.object(r, "send_wecom") as send_wecom, \
+                mock.patch.object(r, "send_email") as send_email, \
+                mock.patch.object(r, "put_json"), \
+                mock.patch("builtins.print"):
+            self.assertEqual(r.run(args), 0)
+        send_wecom.assert_called_once()
+        self.assertIn("短提醒", send_wecom.call_args.args[0])
+        self.assertNotIn("长提醒", send_wecom.call_args.args[0])
+        self.assertEqual(send_email.call_count, 2)
+        wecom_keys = [key for key in sent["sent"] if key.endswith("|wecom") and key != r.important_countdown_key(TODAY)]
+        self.assertEqual(len(wecom_keys), 1)
+        self.assertTrue(wecom_keys[0].startswith("small|"))
+        self.assertEqual(len([key for key in sent["sent"] if "|email|" in key]), 4)
 
     def test_sent_log_pruning(self):
         sent = {"sent": {"old": "2024-01-01T00:00:00+08:00", "new": "2026-12-03T00:00:00+08:00"}}

@@ -303,6 +303,73 @@
     return `已过期 ${-n} 天`;
   }
 
+  function formatWeeksDays(days) {
+    const n = Math.trunc(Number(days));
+    if (!Number.isFinite(n) || n < 0) return "";
+    if (n === 0) return "今天";
+    const weeks = Math.floor(n / 7);
+    const rest = n % 7;
+    const parts = [];
+    if (weeks) parts.push(`${weeks} 周`);
+    if (rest) parts.push(`${rest} 天`);
+    return `还有 ${parts.join(" ")}`;
+  }
+
+  function qingmingDate(year) {
+    if (!SL || typeof SL.getTerm !== "function") return null;
+    const day = Number(SL.getTerm(year, 7));
+    return Number.isFinite(day) && day > 0 ? ymd(year, 4, day) : null;
+  }
+
+  function lunarFestivalDate(year, month, day) {
+    const solar = lunarToSolar(year, month, day, false);
+    return solar ? ymd(solar.y, solar.m, solar.d) : null;
+  }
+
+  function chinaHolidayDates(year) {
+    return [
+      { name: "元旦", date: ymd(year, 1, 1) },
+      { name: "春节（正月初一）", date: lunarFestivalDate(year, 1, 1) },
+      { name: "清明节（清明节气日）", date: qingmingDate(year) },
+      { name: "劳动节", date: ymd(year, 5, 1) },
+      { name: "端午节（农历五月初五）", date: lunarFestivalDate(year, 5, 5) },
+      { name: "中秋节（农历八月十五）", date: lunarFestivalDate(year, 8, 15) },
+      { name: "国庆节", date: ymd(year, 10, 1) },
+    ].filter((item) => item.date);
+  }
+
+  function importantDates(todayInput) {
+    const today = todayYmd(todayInput);
+    const parsed = parseYmd(today);
+    if (!parsed) return [];
+
+    const holidayByDate = new Map();
+    for (let year = parsed.y; year <= parsed.y + 1; year++) {
+      for (const holiday of chinaHolidayDates(year)) {
+        if (holiday.date < today) continue;
+        const names = holidayByDate.get(holiday.date) || [];
+        names.push(holiday.name);
+        holidayByDate.set(holiday.date, names);
+      }
+    }
+    const nextHolidayDate = Array.from(holidayByDate.keys()).sort()[0];
+    const nextHoliday = nextHolidayDate ? [{
+      date: nextHolidayDate,
+      names: holidayByDate.get(nextHolidayDate),
+      kind: "holiday",
+    }] : [];
+
+    const fixed = ["2027-04-30", "2028-04-30", "2029-04-30"]
+      .filter((date) => date >= today)
+      .map((date) => ({ date, names: [`固定日期 ${date}`], kind: "fixed" }));
+
+    return nextHoliday.concat(fixed).map((item) => ({
+      ...item,
+      name: item.names.join("、"),
+      daysUntil: daysBetween(today, item.date),
+    })).sort((a, b) => a.date.localeCompare(b.date) || a.name.localeCompare(b.name, "zh"));
+  }
+
   function parseAdvanceDays(value) {
     const fallback = [7, 1, 0];
     let list = [];
@@ -331,6 +398,10 @@
     lunarLabel,
     nextOccurrence,
     formatCountdown,
+    formatWeeksDays,
+    qingmingDate,
+    chinaHolidayDates,
+    importantDates,
     parseAdvanceDays,
   };
 });

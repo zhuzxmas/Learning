@@ -53,6 +53,14 @@ assert.match(css, /::-webkit-date-and-time-value/);
 assert.match(css, /text-align-last: center/);
 assert.ok(html.indexOf("solarlunar.min.js") < html.indexOf("reminder-dates.js"));
 assert.ok(html.indexOf("reminder-dates.js") < html.lastIndexOf("app.js?v="));
+assert.ok(html.indexOf('id="remTable"') < html.indexOf('id="remImportantTitle"'), "important dates follow reminder table card");
+assert.match(html, /id="remImportantDates"/);
+assert.match(html, /每天北京时间 04:00 通知/);
+assert.match(html, /按节日本身日期计算，不含调休/);
+assert.match(html, /2027-04-30、2028-04-30、2029-04-30/);
+assert.match(app, /ReminderDates\.importantDates\(\)/);
+assert.doesNotMatch(app, /REMINDERS_FILE[^\n]*importantDates/);
+assert.match(css, /\.rem-important-grid/);
 
 function occ(record, today) {
   const n = R.nextOccurrence(record, today);
@@ -64,6 +72,7 @@ assert.equal(R.todayYmd("2026-12-03T12:00:00+08:00"), "2026-12-03");
 assert.equal(R.addDays("2026-12-03", 1), "2026-12-04");
 assert.equal(R.daysBetween("2026-12-03", "2026-12-04"), 1);
 assert.equal(R.daysInMonth(2024, 2), 29);
+assert.equal(R.todayYmd("2026-12-31T16:00:00.000Z"), "2027-01-01");
 
 // --- solar recurrence ---
 assert.equal(occ({ date: "1990-12-04", repeat: "yearly" }, "2026-12-03"), "2026-12-04");
@@ -113,5 +122,40 @@ assert.equal(R.formatCountdown(-2), "已过期 2 天");
 assert.deepEqual(R.parseAdvanceDays("7,1,0"), [7, 1, 0]);
 assert.deepEqual(R.parseAdvanceDays(""), [7, 1, 0]);
 assert.deepEqual(R.parseAdvanceDays("30 7 1 0"), [30, 7, 1, 0]);
+
+// --- built-in important dates (independent of reminders.json) ---
+assert.equal(R.qingmingDate(2027), "2027-04-05");
+const holidays2027 = R.chinaHolidayDates(2027);
+assert.equal(holidays2027.length, 7);
+assert.deepEqual(holidays2027.map((item) => item.name), [
+  "元旦", "春节（正月初一）", "清明节（清明节气日）", "劳动节",
+  "端午节（农历五月初五）", "中秋节（农历八月十五）", "国庆节",
+]);
+assert.deepEqual(holidays2027.find((item) => item.name.startsWith("春节")), {
+  name: "春节（正月初一）", date: "2027-02-06",
+});
+assert.deepEqual(holidays2027.find((item) => item.name.startsWith("端午")), {
+  name: "端午节（农历五月初五）", date: "2027-06-09",
+});
+assert.deepEqual(holidays2027.find((item) => item.name.startsWith("中秋")), {
+  name: "中秋节（农历八月十五）", date: "2027-09-15",
+});
+
+const importantOnFixedDate = R.importantDates("2027-04-30T12:00:00+08:00");
+assert.deepEqual(importantOnFixedDate.filter((item) => item.kind === "holiday").map((item) => item.name), ["劳动节"]);
+assert.ok(importantOnFixedDate.some((item) => item.date === "2027-04-30" && item.kind === "fixed" && item.daysUntil === 0));
+assert.ok(importantOnFixedDate.some((item) => item.date === "2028-04-30" && item.kind === "fixed"));
+assert.ok(importantOnFixedDate.some((item) => item.date === "2029-04-30" && item.kind === "fixed"));
+const importantNextDay = R.importantDates("2027-05-01T00:00:00+08:00");
+assert.ok(!importantNextDay.some((item) => item.date === "2027-04-30"));
+assert.ok(importantNextDay.some((item) => item.name === "劳动节" && item.date === "2027-05-01" && item.daysUntil === 0));
+const nationalDay = R.importantDates("2031-10-01T00:00:00+08:00")
+  .find((item) => item.date === "2031-10-01" && item.kind === "holiday");
+assert.deepEqual(nationalDay.names, ["中秋节（农历八月十五）", "国庆节"]);
+assert.equal(nationalDay.name, "中秋节（农历八月十五）、国庆节");
+assert.equal(R.formatWeeksDays(0), "今天");
+assert.equal(R.formatWeeksDays(6), "还有 6 天");
+assert.equal(R.formatWeeksDays(7), "还有 1 周");
+assert.equal(R.formatWeeksDays(15), "还有 2 周 1 天");
 
 console.log("reminder date tests passed");

@@ -130,13 +130,17 @@ folder (same folder as invest/cards/etc.) and supports:
 - lunar birthdays and anniversaries, with leap-month fallback;
 - per-item email recipients plus an optional Enterprise WeChat switch;
 - advance reminders such as 30 / 7 / 1 / 0 days before;
-- an optional expiry date; reminders stop after that date.
+- an optional expiry date; reminders stop after that date;
+- a read-only important-date panel after the reminder table, showing the next
+  nominal Chinese statutory holiday and unexpired 2027/2028/2029 April 30 dates.
 
 There is no in-app bell or browser popup. A daily GitHub Actions job
 (`.github/workflows/Reminder-Daily.yml`) runs at **04:00 Beijing**, reads
 `reminders.json`, computes due items, and sends one WeCom digest plus one email
-digest per recipient. `reminders-sent.json` in the extra folder prevents
-duplicate sends. See `DEPLOY.md` for the required secrets and test steps.
+digest per recipient. The WeCom digest always includes the important-date
+countdown, even when no ordinary reminder is due; important dates are not added
+to email. `reminders-sent.json` in the extra folder prevents duplicate sends.
+See `DEPLOY.md` for the required secrets and test steps.
 
 ## Notes / limitations
 - No client secret — safe for a public SPA. Only your Microsoft accounts can sign in.

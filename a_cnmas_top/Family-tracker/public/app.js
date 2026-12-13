@@ -787,6 +787,7 @@ const els = {
   remBody: $("remBody"),
   remRecordCount: $("remRecordCount"),
   remEmptyHint: $("remEmptyHint"),
+  remImportantDates: $("remImportantDates"),
   remSearchInput: $("remSearchInput"),
   remShowDone: $("remShowDone"),
   // --- stored-value cards mode ---
@@ -8598,7 +8599,10 @@ function remApplyOp(list, op) {
 }
 
 async function remLoad() {
-  if (remindersLoaded) return;
+  if (remindersLoaded) {
+    remRenderImportantDates();
+    return;
+  }
   setStatus("正在载入提醒…");
   const token = await getToken();
   await xtResolveFolder(token);
@@ -8978,9 +8982,25 @@ function remRender() {
   }
 }
 
+function remRenderImportantDates() {
+  if (!els.remImportantDates) return;
+  const dates = ReminderDates.importantDates();
+  els.remImportantDates.innerHTML = "";
+  for (const item of dates) {
+    const row = document.createElement("article");
+    row.className = `rem-important-item rem-important-${item.kind}`;
+    row.innerHTML = `
+      <div class="rem-important-date">${escapeHtml(item.date)}</div>
+      <div class="rem-important-name">${escapeHtml(item.name)}</div>
+      <div class="rem-important-countdown">${escapeHtml(ReminderDates.formatWeeksDays(item.daysUntil))}</div>`;
+    els.remImportantDates.appendChild(row);
+  }
+}
+
 function remWireEvents() {
   remFillLunarSelects();
-  els.remTabListBtn.onclick = () => remSwitchTab("list");
+  remRenderImportantDates();
+  els.remTabListBtn.onclick = () => { remRenderImportantDates(); remSwitchTab("list"); };
   els.remTabAddBtn.onclick = () => { remResetForm(); remSwitchTab("add"); };
   els.remTabSettingsBtn.onclick = () => remSwitchTab("settings");
   els.remForm.addEventListener("submit", remOnSubmit);

@@ -38,6 +38,9 @@ OTHER_TRACKER_FOLDER_SHARE_URL = (
     "IgCbS1q24rUkSajMLkNxkDtLAcWbFicegxxe-3yOfzGATqc"
 )
 DEFAULT_ADVANCE_DAYS = [7, 1, 0]
+WECOM_MAX_BYTES = 4096
+IMPORTANT_DATE_KEY_PREFIX = "important-countdown-v1"
+SPECIAL_DATES = (dt.date(2027, 4, 30), dt.date(2028, 4, 30), dt.date(2029, 4, 30))
 MONTH_NAMES = ["正", "二", "三", "四", "五", "六", "七", "八", "九", "十", "冬", "腊"]
 DAY_NAMES = [
     "初一", "初二", "初三", "初四", "初五", "初六", "初七", "初八", "初九", "初十",
@@ -227,6 +230,77 @@ def format_countdown(days):
     return "已过期 %d 天" % (-days)
 
 
+def format_weeks_days(days):
+    """Format a non-negative countdown in natural weeks and days."""
+    if days <= 0:
+        return "今天"
+    weeks, remainder = divmod(days, 7)
+    if not weeks:
+        return "还有 %d 天" % remainder
+    if not remainder:
+        return "还有 %d 周" % weeks
+    return "还有 %d 周 %d 天" % (weeks, remainder)
+
+
+def qingming_date(year):
+    """Return Qingming using the standard 20th/21st-century solar-term formula.
+
+    The formula is defined for 1900-2099. Qingming falls in Beijing on the
+    integer day produced by [last two year digits * 0.2422 + C] - leap years.
+    """
+    if year < 1900 or year > 2099:
+        raise ValueError("Qingming formula supports years 1900-2099")
+    short_year = year % 100
+    constant = 5.59 if year < 2000 else 4.81
+    day = int(short_year * 0.2422 + constant) - int(short_year / 4)
+    return dt.date(year, 4, day)
+
+
+def holiday_dates(year):
+    holidays = [
+        ("元旦", dt.date(year, 1, 1)),
+        ("春节（正月初一）", lunar_to_solar(year, 1, 1, False)),
+        ("清明节（清明节气日）", qingming_date(year)),
+        ("劳动节", dt.date(year, 5, 1)),
+        ("端午节（农历五月初五）", lunar_to_solar(year, 5, 5, False)),
+        ("中秋节（农历八月十五）", lunar_to_solar(year, 8, 15, False)),
+        ("国庆节", dt.date(year, 10, 1)),
+    ]
+    return [(name, date) for name, date in holidays if date]
+
+
+def important_dates(today):
+    """Return the next nominal holiday and unexpired fixed important dates."""
+    upcoming = []
+    for year in range(today.year, min(2099, today.year + 1) + 1):
+        for name, date in holiday_dates(year):
+            if date >= today:
+                upcoming.append((date, name))
+    next_date = min((date for date, _ in upcoming), default=None)
+    names = [name for date, name in upcoming if date == next_date]
+    holidays = [(next_date, names)] if next_date else []
+    special = [date for date in SPECIAL_DATES if date >= today]
+    return holidays, special
+
+
+def important_countdown_key(today):
+    return "%s|%s|wecom" % (IMPORTANT_DATE_KEY_PREFIX, today.isoformat())
+
+
+def build_important_block(today):
+    holidays, special = important_dates(today)
+    lines = ["### 重要日期摘要 · %s" % today.isoformat(), "", "#### 下一个法定节日"]
+    for date, names in holidays:
+        lines.append("- %s · %s · %s" % ("、".join(names), date.isoformat(), format_weeks_days((date - today).days)))
+    lines.extend(["", "#### 固定重要日期"])
+    if special:
+        for date in special:
+            lines.append("- %s · %s" % (date.isoformat(), format_weeks_days((date - today).days)))
+    else:
+        lines.append("- 无尚未过期日期")
+    return "\n".join(lines)
+
+
 def parse_advance_days(value):
     if value is None:
         return list(DEFAULT_ADVANCE_DAYS)
@@ -324,11 +398,32 @@ def item_line(record, nxt):
     return line
 
 
-def build_wecom_message(entries, today):
-    lines = ["### 生活提醒 · %s" % today.isoformat(), ""]
+def pack_wecom_message(entries, today, include_important=True, max_bytes=WECOM_MAX_BYTES):
+    """Build one message without splitting ordinary reminder items."""
+    sections = []
+    if include_important:
+        sections.append(build_important_block(today))
+    ordinary_header = "### 生活提醒 · %s" % today.isoformat()
+    included = []
     for entry in entries:
-        lines.append("- " + item_line(entry["record"], entry["next"]))
-    return "\n".join(lines)
+        item = "- " + item_line(entry["record"], entry["next"])
+        candidate_sections = sections + [ordinary_header + "\n\n" + "\n".join(
+            ["- " + item_line(e["record"], e["next"]) for e in included] + [item]
+        )]
+        if len("\n\n".join(candidate_sections).encode("utf-8")) <= max_bytes:
+            included.append(entry)
+    if included:
+        sections.append(ordinary_header + "\n\n" + "\n".join(
+            "- " + item_line(entry["record"], entry["next"]) for entry in included
+        ))
+    content = "\n\n".join(sections)
+    if len(content.encode("utf-8")) > max_bytes:
+        raise ValueError("fixed WeCom summary exceeds %d UTF-8 bytes" % max_bytes)
+    return content, included
+
+
+def build_wecom_message(entries, today, include_important=True):
+    return pack_wecom_message(entries, today, include_important)[0]
 
 
 def build_email(entries, today):
@@ -397,8 +492,8 @@ def send_wecom(content):
     key = os.environ.get("QY_WECHAT_API_KEY", "").strip()
     if not key:
         raise RuntimeError("QY_WECHAT_API_KEY is not configured")
-    if len(content) > 3500:
-        content = content[:3500] + "\n\n…（内容过长已截断）"
+    if len(content.encode("utf-8")) > WECOM_MAX_BYTES:
+        raise ValueError("WeCom markdown exceeds %d UTF-8 bytes" % WECOM_MAX_BYTES)
     response = requests.post(
         "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=" + key,
         json={"msgtype": "markdown", "markdown": {"content": content}},
@@ -486,14 +581,13 @@ def run(args):
 
     token, folder, summarize = authenticate()
     text = summarize.get_text(token, folder, REMINDERS_FILE)
-    if not text:
-        print("No reminders.json found; nothing to send.")
-        return 0
-    data = json.loads(text)
+    data = json.loads(text) if text else {}
     records = data.get("records", []) if isinstance(data, dict) else []
     sent = load_sent(token, folder, summarize)
     entries = due_entries(records, today, sent)
-    if not entries:
+    fixed_key = important_countdown_key(today)
+    include_important = fixed_key not in sent.get("sent", {})
+    if not entries and not include_important:
         print("No reminders due on %s." % today.isoformat())
         return 0
 
@@ -503,8 +597,11 @@ def run(args):
 
     if args.dry_run:
         wecom_entries = [e for e in entries if e["channel"] == "wecom"]
-        if wecom_entries:
-            print("\n--- WeCom ---\n" + build_wecom_message(wecom_entries, today))
+        if include_important or wecom_entries:
+            content, included = pack_wecom_message(wecom_entries, today, include_important)
+            print("\n--- WeCom ---\n" + content)
+            if len(included) < len(wecom_entries):
+                print("\n%d WeCom item(s) omitted by the byte limit." % (len(wecom_entries) - len(included)))
         for email, group in group_email_entries([e for e in entries if e["channel"] == "email"]).items():
             subject, body, _ = build_email(group, today)
             print("\n--- Email to %s ---\nSubject: %s\n%s" % (mask_email(email), subject, body))
@@ -513,11 +610,18 @@ def run(args):
     errors = []
     now_iso = dt.datetime.now(BEIJING).isoformat(timespec="seconds")
     wecom_entries = [e for e in entries if e["channel"] == "wecom"]
-    if wecom_entries:
+    if include_important or wecom_entries:
         try:
-            send_wecom(build_wecom_message(wecom_entries, today))
-            mark_sent(sent, wecom_entries, now_iso)
-            print("WeCom sent (%d items)." % len(wecom_entries))
+            content, included = pack_wecom_message(wecom_entries, today, include_important)
+            if content:
+                send_wecom(content)
+                mark_sent(sent, included, now_iso)
+                if include_important:
+                    sent["sent"][fixed_key] = now_iso
+            omitted = len(wecom_entries) - len(included)
+            print("WeCom sent (%d reminder items%s)." % (
+                len(included), ", %d omitted by byte limit" % omitted if omitted else ""
+            ))
         except Exception as exc:  # noqa: BLE001 - keep email delivery alive
             errors.append("WeCom: %s" % exc)
             print("WARN: WeCom failed: %s" % exc)
