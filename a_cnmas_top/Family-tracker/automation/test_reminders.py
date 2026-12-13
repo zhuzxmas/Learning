@@ -56,9 +56,9 @@ class ReminderDateTests(unittest.TestCase):
 
     def test_week_day_countdown(self):
         self.assertEqual(r.format_weeks_days(0), "今天")
-        self.assertEqual(r.format_weeks_days(6), "还有 6 天")
-        self.assertEqual(r.format_weeks_days(7), "还有 1 周")
-        self.assertEqual(r.format_weeks_days(9), "还有 1 周 2 天")
+        self.assertEqual(r.format_weeks_days(6), "剩 6 天")
+        self.assertEqual(r.format_weeks_days(7), "剩 1 周")
+        self.assertEqual(r.format_weeks_days(9), "剩 1 周 2 天")
 
     def test_qingming_formula_known_dates(self):
         expected = {
@@ -87,9 +87,11 @@ class ReminderDateTests(unittest.TestCase):
     def test_important_summary_and_daily_key(self):
         today = dt.date(2027, 4, 30)
         block = r.build_important_block(today)
-        self.assertIn("下一个法定节日", block)
+        self.assertIn("#### 下一个法定节假日 劳动节\n- 2027-05-01 剩 1 天", block)
         self.assertIn("固定重要日期", block)
         self.assertIn("2027-04-30 · 今天", block)
+        holiday_today = r.build_important_block(dt.date(2027, 1, 1))
+        self.assertIn("#### 下一个法定节假日 元旦\n- 2027-01-01 今天", holiday_today)
         self.assertEqual(
             r.important_countdown_key(today),
             "important-countdown-v1|2027-04-30|wecom",
@@ -162,7 +164,8 @@ class ReminderDeliveryTests(unittest.TestCase):
         self.assertIn("重要日期摘要", wecom)
         self.assertIn("生活提醒 · 2026-12-03", wecom)
         self.assertIn("妈妈生日", wecom)
-        self.assertIn("还有 7 天", wecom)
+        self.assertIn("剩 7 天", wecom)
+        self.assertNotIn("还有 7 天", wecom)
         self.assertIn("记得订蛋糕", wecom)
         groups = r.group_email_entries([e for e in entries if e["channel"] == "email"])
         self.assertEqual(set(groups), {"a@example.com", "b@example.com"})

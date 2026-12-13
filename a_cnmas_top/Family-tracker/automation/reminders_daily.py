@@ -236,10 +236,10 @@ def format_weeks_days(days):
         return "今天"
     weeks, remainder = divmod(days, 7)
     if not weeks:
-        return "还有 %d 天" % remainder
+        return "剩 %d 天" % remainder
     if not remainder:
-        return "还有 %d 周" % weeks
-    return "还有 %d 周 %d 天" % (weeks, remainder)
+        return "剩 %d 周" % weeks
+    return "剩 %d 周 %d 天" % (weeks, remainder)
 
 
 def qingming_date(year):
@@ -289,9 +289,10 @@ def important_countdown_key(today):
 
 def build_important_block(today):
     holidays, special = important_dates(today)
-    lines = ["### 重要日期摘要 · %s" % today.isoformat(), "", "#### 下一个法定节日"]
+    lines = ["### 重要日期摘要 · %s" % today.isoformat(), ""]
     for date, names in holidays:
-        lines.append("- %s · %s · %s" % ("、".join(names), date.isoformat(), format_weeks_days((date - today).days)))
+        lines.append("#### 下一个法定节假日 %s" % "、".join(names))
+        lines.append("- %s %s" % (date.isoformat(), format_weeks_days((date - today).days)))
     lines.extend(["", "#### 固定重要日期"])
     if special:
         for date in special:
@@ -398,6 +399,10 @@ def item_line(record, nxt):
     return line
 
 
+def wecom_item_line(record, nxt):
+    return item_line(record, nxt).replace("还有 ", "剩 ")
+
+
 def pack_wecom_message(entries, today, include_important=True, max_bytes=WECOM_MAX_BYTES):
     """Build one message without splitting ordinary reminder items."""
     sections = []
@@ -406,15 +411,15 @@ def pack_wecom_message(entries, today, include_important=True, max_bytes=WECOM_M
     ordinary_header = "### 生活提醒 · %s" % today.isoformat()
     included = []
     for entry in entries:
-        item = "- " + item_line(entry["record"], entry["next"])
+        item = "- " + wecom_item_line(entry["record"], entry["next"])
         candidate_sections = sections + [ordinary_header + "\n\n" + "\n".join(
-            ["- " + item_line(e["record"], e["next"]) for e in included] + [item]
+            ["- " + wecom_item_line(e["record"], e["next"]) for e in included] + [item]
         )]
         if len("\n\n".join(candidate_sections).encode("utf-8")) <= max_bytes:
             included.append(entry)
     if included:
         sections.append(ordinary_header + "\n\n" + "\n".join(
-            "- " + item_line(entry["record"], entry["next"]) for entry in included
+            "- " + wecom_item_line(entry["record"], entry["next"]) for entry in included
         ))
     content = "\n\n".join(sections)
     if len(content.encode("utf-8")) > max_bytes:
