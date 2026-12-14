@@ -6,8 +6,10 @@ from unittest import mock
 
 try:
     import onedrive_token as ot
+    import rotate_token_key as rtk
 except ModuleNotFoundError:
     from automation import onedrive_token as ot
+    from automation import rotate_token_key as rtk
 
 try:
     from cryptography.fernet import Fernet
@@ -188,6 +190,42 @@ class SecretWriteTests(unittest.TestCase):
         self.assertTrue(puts[2][0].endswith("/" + ot.SECRET_NAME))
         self.assertEqual(
             Fernet(old_key.encode()).decrypt(decrypt_payload(puts[2][1]).encode()), b"live-token")
+
+
+class LegacyHistoryTests(unittest.TestCase):
+    def test_recovers_deleted_rt_enc_from_history(self):
+        import shutil
+        import subprocess
+
+        if shutil.which("git") is None:
+            self.skipTest("git is not available")
+        rel = "a_cnmas_top/Family-tracker/automation/rt.enc"
+        with tempfile.TemporaryDirectory() as tmp:
+            def git(*args):
+                subprocess.run(["git", *args], cwd=tmp, check=True, capture_output=True)
+
+            git("init", "-q")
+            git("config", "user.email", "test@example.com")
+            git("config", "user.name", "test")
+            target = os.path.join(tmp, *rel.split("/"))
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            with open(target, "wb") as handle:
+                handle.write(b"ciphertext")
+            git("add", "a_cnmas_top")
+            git("commit", "-qm", "add")
+            os.remove(target)
+            git("add", "a_cnmas_top")
+            git("commit", "-qm", "remove")
+
+            dest = os.path.join(tmp, "recovered.enc")
+            previous = os.getcwd()
+            try:
+                os.chdir(tmp)
+                self.assertTrue(rtk.legacy_from_history(dest))
+            finally:
+                os.chdir(previous)
+            with open(dest, "rb") as handle:
+                self.assertEqual(handle.read(), b"ciphertext")
 
 
 if __name__ == "__main__":

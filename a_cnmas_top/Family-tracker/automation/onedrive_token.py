@@ -149,7 +149,7 @@ def persist_refresh_token(refresh_token, cipher=None):
     return True
 
 
-def rotate_key(old_key=None):
+def rotate_key(old_key=None, legacy_path=None):
     """Re-encrypt the current token under a fresh Fernet key and update Secrets.
 
     Writes ONEDRIVE_REFRESH_TOKEN_ENC first, then TOKEN_ENC_KEY. If the key
@@ -158,7 +158,7 @@ def rotate_key(old_key=None):
     from cryptography.fernet import Fernet
 
     old_cipher = fernet(old_key)
-    token = load_refresh_token(old_cipher)
+    token = load_refresh_token(old_cipher, legacy_path=legacy_path)
     old_encrypted = old_cipher.encrypt(token.encode("utf-8")).decode("ascii")
     new_key = Fernet.generate_key().decode("ascii")
     new_encrypted = Fernet(new_key.encode("ascii")).encrypt(
