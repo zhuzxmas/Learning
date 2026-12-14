@@ -186,7 +186,7 @@ const PODCAST_HISTORY_FILE = "podcast-history.json";
 /* --------------------------- BLOG CONFIG -------------------------------- */
 // The blog/life-journal lives in its OWN dedicated OneDrive shared folder.
 // Structure inside it:  blog-index.json  +  posts/<id>.md  +  images/<file>
-const BLOG_FOLDER_SHARE_URL = "https://1drv.ms/f/c/7f804b34b24d36bb/IgD_C9X6ML7pSIzB8ZAu2f_4AcwVLgqme1RgJDphTWTghrM";
+const BLOG_FOLDER_SHARE_URL = "https://1drv.ms/f/c/7f804b34b24d36bb/IgD_C9X6ML7pSIzB8ZAu2f_4ARA-fo_-qD1BfUXva3Tcegg";
 const BLOG_INDEX_FILE = "blog-index.json";
 const BLOG_TAGS_FILE = "blog-tags.json";
 const SUMMARY_SETTINGS_FILE = "summary-settings.json";

@@ -23,7 +23,7 @@ TOKEN_URL = "https://login.microsoftonline.com/consumers/oauth2/v2.0/token"
 SCOPES = "offline_access Files.ReadWrite.All User.Read"
 BLOG_FOLDER_SHARE_URL = (
     "https://1drv.ms/f/c/7f804b34b24d36bb/"
-    "IgD_C9X6ML7pSIzB8ZAu2f_4AcwVLgqme1RgJDphTWTghrM"
+    "IgD_C9X6ML7pSIzB8ZAu2f_4ARA-fo_-qD1BfUXva3Tcegg"
 )
 HERE = os.path.dirname(os.path.abspath(__file__))
 RT_ENC_PATH = os.path.join(HERE, "rt.enc")

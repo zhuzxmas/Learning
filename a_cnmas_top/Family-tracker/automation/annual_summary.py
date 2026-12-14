@@ -23,7 +23,7 @@ INCOME_FOLDER_SHARE_URL = "https://1drv.ms/f/c/7f804b34b24d36bb/IgDkv42DfbuDTJfM
 MEDICAL_FOLDER_SHARE_URL = "https://1drv.ms/f/c/7f804b34b24d36bb/IgBiVoPS0SYBSbfbXr-vtMdnAUqsXIOMJFgfPigTUBFY4Ok"
 EXTRA_FOLDER_SHARE_URL = "https://1drv.ms/f/c/7f804b34b24d36bb/IgCbS1q24rUkSajMLkNxkDtLAcWbFicegxxe-3yOfzGATqc"
 PODCAST_FOLDER_SHARE_URL = os.environ.get("PODCAST_FOLDER_SHARE_URL", "").strip() or "https://1drv.ms/f/c/7f804b34b24d36bb/IgAJ-dsthXBsT5hnIGnbNL-CAcBnA74C_DXvRDqm14gQ7wI?e=YMq36B"
-BLOG_FOLDER_SHARE_URL = "https://1drv.ms/f/c/7f804b34b24d36bb/IgD_C9X6ML7pSIzB8ZAu2f_4AcwVLgqme1RgJDphTWTghrM"
+BLOG_FOLDER_SHARE_URL = "https://1drv.ms/f/c/7f804b34b24d36bb/IgD_C9X6ML7pSIzB8ZAu2f_4ARA-fo_-qD1BfUXva3Tcegg"
 
 FOLDS = ["支出与收入", "投资（股票 / 理财）", "Celine 存钱罐", "生活记录（双周总结 + 旅行）", "播客", "看病与健康（含孩子成长）"]
 PODCAST_STOPWORDS = {
