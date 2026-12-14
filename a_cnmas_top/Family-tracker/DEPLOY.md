@@ -300,6 +300,12 @@ Required GitHub secrets (most already exist for the digest / stock mail):
 Optional: `REMINDER_SMTP_HOST` (default `smtp.exmail.qq.com`) and
 `REMINDER_SMTP_PORT` (default `465`).
 
+After the repository became public, run the manual **Rotate token key** workflow
+(`.github/workflows/rotate-token-key.yml`) once: it re-encrypts the refresh
+token under a new `TOKEN_ENC_KEY`, updating both `ONEDRIVE_REFRESH_TOKEN_ENC`
+and `TOKEN_ENC_KEY` through the Secrets API so the ciphertext in earlier public
+commits is useless. It restores the previous ciphertext if the key update fails.
+
 `automation/requirements.txt` includes `lunardate` for lunar birthdays. Test
 locally with a dry run, or trigger the workflow manually with `dry_run=true`
 and an optional `today=YYYY-MM-DD`. The dry run prints the WeCom and email

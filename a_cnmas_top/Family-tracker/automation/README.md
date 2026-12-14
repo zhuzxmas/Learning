@@ -86,6 +86,9 @@ python bootstrap.py <你的 client_id>
 
 3. 工作流权限保持默认的 **Read repository contents** 即可：轮换通过 Secrets API
    写回 `ONEDRIVE_REFRESH_TOKEN_ENC`，不再需要向仓库 push 提交。
+4. 仓库转公开后执行一次 **Rotate token key** 工作流（`.github/workflows/rotate-token-key.yml`，
+   仅手动触发）：它用新 `TOKEN_ENC_KEY` 重新加密 token 并更新两个 Secret，
+   使历史提交中的旧密文失效。日志只会打印成功/失败，不打印密钥。
 
 ## 四、验证
 

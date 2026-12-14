@@ -114,5 +114,81 @@ class TokenPersistTests(unittest.TestCase):
         self.assertEqual(cipher.decrypt(opened.encode("utf-8")), b"rotated")
 
 
+class SecretWriteTests(unittest.TestCase):
+    def _fake_transport(self, fail_name=None):
+        repo_key = nacl_public.PrivateKey.generate()
+        public_b64 = repo_key.public_key.encode(nacl_encoding.Base64Encoder()).decode("ascii")
+        puts = []
+
+        class Response:
+            ok = True
+            status_code = 200
+            def __init__(self, data, status=200):
+                self._data = data
+                self.status_code = status
+            def json(self):
+                return self._data
+
+        def fake_get(url, headers=None, timeout=None):
+            return Response({"key": public_b64, "key_id": "kid-1"})
+
+        def fake_put(url, headers=None, json=None, timeout=None):
+            puts.append((url, json))
+            status = 500 if fail_name and url.endswith("/" + fail_name) else 201
+            return Response({}, status)
+
+        def decrypt_payload(payload):
+            sealed = base64.b64decode(payload["encrypted_value"])
+            return nacl_public.SealedBox(repo_key).decrypt(sealed).decode("utf-8")
+
+        return fake_get, fake_put, puts, decrypt_payload
+
+    @unittest.skipUnless(nacl_public is not None and Fernet is not None,
+                         "cryptography and PyNaCl are required")
+    def test_rotate_key_writes_both_secrets(self):
+        old_key = Fernet.generate_key().decode("ascii")
+        fake_get, fake_put, puts, decrypt_payload = self._fake_transport()
+        env = {
+            ot.KEY_ENV: old_key,
+            ot.ENC_ENV: Fernet(old_key.encode()).encrypt(b"live-token").decode("ascii"),
+            ot.PAT_ENV: "pat-value",
+            "GITHUB_REPOSITORY": "owner/repo",
+        }
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(ot.requests, "get", side_effect=fake_get), \
+                mock.patch.object(ot.requests, "put", side_effect=fake_put):
+            self.assertTrue(ot.rotate_key())
+
+        self.assertEqual(len(puts), 2)
+        self.assertTrue(puts[0][0].endswith("/" + ot.SECRET_NAME))
+        self.assertTrue(puts[1][0].endswith("/" + ot.KEY_ENV))
+        new_key = decrypt_payload(puts[1][1])
+        self.assertNotEqual(new_key, old_key)
+        self.assertEqual(
+            Fernet(new_key.encode()).decrypt(decrypt_payload(puts[0][1]).encode()), b"live-token")
+
+    @unittest.skipUnless(nacl_public is not None and Fernet is not None,
+                         "cryptography and PyNaCl are required")
+    def test_rotate_key_restores_ciphertext_when_key_write_fails(self):
+        old_key = Fernet.generate_key().decode("ascii")
+        fake_get, fake_put, puts, decrypt_payload = self._fake_transport(fail_name=ot.KEY_ENV)
+        env = {
+            ot.KEY_ENV: old_key,
+            ot.ENC_ENV: Fernet(old_key.encode()).encrypt(b"live-token").decode("ascii"),
+            ot.PAT_ENV: "pat-value",
+            "GITHUB_REPOSITORY": "owner/repo",
+        }
+        with mock.patch.dict(os.environ, env, clear=True), \
+                mock.patch.object(ot.requests, "get", side_effect=fake_get), \
+                mock.patch.object(ot.requests, "put", side_effect=fake_put):
+            with self.assertRaises(RuntimeError):
+                ot.rotate_key()
+
+        self.assertEqual(len(puts), 3)
+        self.assertTrue(puts[2][0].endswith("/" + ot.SECRET_NAME))
+        self.assertEqual(
+            Fernet(old_key.encode()).decrypt(decrypt_payload(puts[2][1]).encode()), b"live-token")
+
+
 if __name__ == "__main__":
     unittest.main()

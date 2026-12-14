@@ -89,24 +89,18 @@ def redeem(client_id, refresh_token, scopes=None, proxies=None, timeout=30):
     return data["access_token"], data.get("refresh_token") or refresh_token
 
 
-def persist_refresh_token(refresh_token, cipher=None):
-    """Write the rotated token into the GitHub Secret. Returns True on success."""
-    if not refresh_token:
-        return False
-    if readonly():
-        print("ONEDRIVE_RT_READONLY set - not updating the %s Secret." % SECRET_NAME)
-        return False
-    repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
-    pat = os.environ.get(PAT_ENV, "").strip()
+def write_secret(name, value, pat=None, repo=None):
+    """Create or update an Actions Secret. Returns True on success."""
+    repo = (repo or os.environ.get("GITHUB_REPOSITORY", "")).strip()
+    pat = (pat or os.environ.get(PAT_ENV, "")).strip()
     if not repo or not pat:
-        print("WARN: GITHUB_REPOSITORY / %s not set - rotating token not persisted."
-              % PAT_ENV)
+        print("WARN: GITHUB_REPOSITORY / %s not set - %s Secret not persisted."
+              % (PAT_ENV, name))
         return False
     if _nacl_public is None:
-        print("WARN: PyNaCl not installed - rotating token not persisted.")
+        print("WARN: PyNaCl not installed - %s Secret not persisted." % name)
         return False
     try:
-        encrypted_value = (cipher or fernet()).encrypt(refresh_token.encode("utf-8")).decode("ascii")
         api = "https://api.github.com"
         headers = {
             "Authorization": "Bearer " + pat,
@@ -117,15 +111,15 @@ def persist_refresh_token(refresh_token, cipher=None):
             "%s/repos/%s/actions/secrets/public-key" % (api, repo),
             headers=headers, timeout=30)
         if not key_response.ok:
-            print("WARN: cannot read repository public key (HTTP %s); token not persisted."
-                  % key_response.status_code)
+            print("WARN: cannot read repository public key (HTTP %s); %s Secret not persisted."
+                  % (key_response.status_code, name))
             return False
         key_data = key_response.json()
         public_key = _nacl_public.PublicKey(
             key_data["key"].encode("utf-8"), _nacl_encoding.Base64Encoder())
-        sealed = _nacl_public.SealedBox(public_key).encrypt(encrypted_value.encode("utf-8"))
+        sealed = _nacl_public.SealedBox(public_key).encrypt(value.encode("utf-8"))
         put_response = requests.put(
-            "%s/repos/%s/actions/secrets/%s" % (api, repo, SECRET_NAME),
+            "%s/repos/%s/actions/secrets/%s" % (api, repo, name),
             headers=headers,
             json={
                 "encrypted_value": base64.b64encode(sealed).decode("ascii"),
@@ -133,10 +127,48 @@ def persist_refresh_token(refresh_token, cipher=None):
             },
             timeout=30)
     except Exception as exc:  # noqa: BLE001
-        print("WARN: persisting rotated token failed (%s)." % type(exc).__name__)
+        print("WARN: persisting %s Secret failed (%s)." % (name, type(exc).__name__))
         return False
     if put_response.status_code in (201, 204):
-        print("Rotated refresh token (%s Secret updated)." % SECRET_NAME)
         return True
-    print("WARN: updating %s Secret failed (HTTP %s)." % (SECRET_NAME, put_response.status_code))
+    print("WARN: updating %s Secret failed (HTTP %s)." % (name, put_response.status_code))
     return False
+
+
+def persist_refresh_token(refresh_token, cipher=None):
+    """Write the rotated token into the GitHub Secret. Returns True on success."""
+    if not refresh_token:
+        return False
+    if readonly():
+        print("ONEDRIVE_RT_READONLY set - not updating the %s Secret." % SECRET_NAME)
+        return False
+    encrypted_value = (cipher or fernet()).encrypt(refresh_token.encode("utf-8")).decode("ascii")
+    if not write_secret(SECRET_NAME, encrypted_value):
+        return False
+    print("Rotated refresh token (%s Secret updated)." % SECRET_NAME)
+    return True
+
+
+def rotate_key(old_key=None):
+    """Re-encrypt the current token under a fresh Fernet key and update Secrets.
+
+    Writes ONEDRIVE_REFRESH_TOKEN_ENC first, then TOKEN_ENC_KEY. If the key
+    update fails, the old ciphertext is restored so existing runs keep working.
+    """
+    from cryptography.fernet import Fernet
+
+    old_cipher = fernet(old_key)
+    token = load_refresh_token(old_cipher)
+    old_encrypted = old_cipher.encrypt(token.encode("utf-8")).decode("ascii")
+    new_key = Fernet.generate_key().decode("ascii")
+    new_encrypted = Fernet(new_key.encode("ascii")).encrypt(
+        token.encode("utf-8")).decode("ascii")
+
+    if not write_secret(SECRET_NAME, new_encrypted):
+        raise RuntimeError("could not update the %s Secret" % SECRET_NAME)
+    if not write_secret(KEY_ENV, new_key):
+        write_secret(SECRET_NAME, old_encrypted)
+        raise RuntimeError(
+            "could not update the %s Secret; restored the previous ciphertext" % KEY_ENV)
+    print("Rotated encryption key (%s and %s Secrets updated)." % (KEY_ENV, SECRET_NAME))
+    return True

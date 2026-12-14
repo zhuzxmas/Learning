@@ -1,0 +1,40 @@
+name: Rotate token key
+
+# One-shot, manual only: re-encrypt ONEDRIVE_REFRESH_TOKEN_ENC under a fresh
+# TOKEN_ENC_KEY so ciphertext left in the public git history becomes useless.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: onedrive-token
+  cancel-in-progress: false
+
+jobs:
+  rotate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: a_cnmas_top/Family-tracker/automation/requirements.txt
+
+      - name: Install dependencies
+        run: python -m pip install -r a_cnmas_top/Family-tracker/automation/requirements.txt
+
+      - name: Rotate token encryption key
+        shell: bash
+        env:
+          TOKEN_ENC_KEY: ${{ secrets.TOKEN_ENC_KEY }}
+          ONEDRIVE_REFRESH_TOKEN: ${{ secrets.ONEDRIVE_REFRESH_TOKEN }}
+          ONEDRIVE_REFRESH_TOKEN_ENC: ${{ secrets.ONEDRIVE_REFRESH_TOKEN_ENC }}
+          GH_PAT_SECRETS: ${{ secrets.GH_PAT_SECRETS }}
+        run: |
+          set -euo pipefail
+          python a_cnmas_top/Family-tracker/automation/rotate_token_key.py
