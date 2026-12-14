@@ -258,8 +258,8 @@ def main():
 
     done_ids = set()
     with tempfile.TemporaryDirectory() as tmp:
-        for p in new_pdfs:
-            print("Processing:", p["name"], "in", p["parent_path"])
+        for index, p in enumerate(new_pdfs, 1):
+            print("Processing PDF %d/%d." % (index, len(new_pdfs)))
             try:
                 pdf_bytes = g.download(p["id"])
                 imgs = pdf_to_pngs(pdf_bytes, p["name"], tmp, RENDER_DPI)
@@ -268,14 +268,14 @@ def main():
                         data = fh.read()
                     dest = "%s/%s" % (p["parent_path"], os.path.basename(img))
                     g.upload_to_path(dest, data, "image/png")
-                    print("  uploaded:", dest)
                     os.remove(img)
+                print("  uploaded %d image(s)." % len(imgs))
                 done_ids.add(p["id"])
             except SystemExit:
                 raise
             except Exception as e:  # noqa: BLE001
                 # Don't mark as done so it retries next run.
-                print("  FAILED %s: %s" % (p["name"], e))
+                print("  FAILED (%s)." % type(e).__name__)
 
     # New processed set = still-present ids that are either previously processed
     # or just finished. Pruned to current folder contents to stay small.

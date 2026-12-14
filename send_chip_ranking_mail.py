@@ -280,7 +280,7 @@ def send_mail(html, subject, sender, recipient):
         print("Mail send FAILED: {} (code {}).".format(
             type(exc).__name__, getattr(exc, "smtp_code", "unavailable")))
         return False
-    print("Mail accepted by SMTP to {} from {}.".format(recipient, sender))
+    print("Mail accepted by SMTP.")
     return True
 
 

@@ -1,6 +1,8 @@
+import io
 import smtplib
 import ssl
 import unittest
+from contextlib import redirect_stdout
 from email import policy
 from email.parser import BytesParser
 from unittest import mock
@@ -177,6 +179,14 @@ class SmtpMailTests(unittest.TestCase):
         self.assertIsNotNone(message['Message-ID'])
         self.assertIn('HTML', message.get_body(preferencelist=('plain',)).get_content())
         self.assertIn('<p>股票详情：中文</p>', message.get_body(preferencelist=('html',)).get_content())
+
+    def test_success_log_does_not_leak_addresses(self):
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.assertTrue(self.send())
+        logged = output.getvalue()
+        self.assertIn('Mail accepted by SMTP.', logged)
+        self.assertNotIn('@', logged)
 
     def test_display_name_override_preserves_login_and_envelope(self):
         with mock.patch.dict('os.environ', {'STOCK_MAIL_FROM_NAME': '朱先生, Nathan'}):
