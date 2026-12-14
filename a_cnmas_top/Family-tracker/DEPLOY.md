@@ -309,3 +309,37 @@ python automation/reminders_daily.py --test-email you@example.com
 
 The first real run creates `reminders-sent.json` in the extra folder; it is
 the idempotency log and should not be edited manually.
+
+## MOV video transcoding
+
+MOV uploads in blog posts, comments, forum topics, and replies are converted
+asynchronously. The browser uploads the source to OneDrive, publishes a unique
+pending marker, and calls `POST https://api.cnmas.top/video-transcode`. The
+Worker validates the signed-in Microsoft account and dispatches
+`video-transcode-event`; `.github/workflows/video-transcode.yml` then runs
+FFmpeg and replaces that exact marker with the generated MP4 reference.
+
+Deployment requirements:
+
+1. Push `.github/workflows/video-transcode.yml` and
+   `automation/video_transcode.py` to the default branch.
+2. Ensure these existing GitHub Actions secrets are configured:
+   `ONEDRIVE_CLIENT_ID`, `ONEDRIVE_REFRESH_TOKEN`, `TOKEN_ENC_KEY`, and
+   `QY_Wechat_API_Key`.
+3. Replace the code in the `api.cnmas.top` Cloudflare Worker with the latest
+   `tools/deepseek-worker.js` and deploy it. The route reuses
+   `ALLOWED_EMAILS` and the existing `GH_DISPATCH_TOKEN`; no browser-visible
+   GitHub credential is added.
+4. Rebuild and upload `spending-tracker-public.zip` to Cloudflare Pages.
+
+The Action converts MOV to H.264/AAC MP4 with `faststart`, keeps the original
+frame rate, limits output to 1080p, and accepts at most 200 MiB / 60 minutes.
+The saved content is available immediately and shows a processing placeholder
+until the Action replaces it. Successful source MOV files are retained for
+seven days and then deleted through Microsoft Graph into the OneDrive recycle
+bin. Failed jobs retain the MOV for diagnosis and retry. Job manifests remain
+for a 30-day audit window after successful cleanup.
+
+To retry a specific job manually, run the **Video transcode** workflow with its
+UUID. Leaving the UUID empty runs cleanup. Videos are never stored as GitHub
+Artifacts.

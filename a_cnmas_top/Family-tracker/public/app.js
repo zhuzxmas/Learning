@@ -13507,9 +13507,10 @@ function updateBlogCommentSubmitState() {
   const content = els.blogCommentInput.value.trim();
   const editId = els.blogEditCommentId.value;
   const unchanged = !!editId && content === blogCommentOriginalContent.trim();
-  els.blogCommentSubmitBtn.disabled = blogCommentSaving || !content || unchanged;
+  els.blogCommentSubmitBtn.disabled = blogCommentSaving || pendingVideoUploads.has(els.blogCommentInput) || !content || unchanged;
 }
 async function blogSaveComment() {
+  await waitForPendingVideoUploads(els.blogCommentInput);
   const content = els.blogCommentInput.value.trim(), editId = els.blogEditCommentId.value;
   if (!content || !blogViewId) return;
   const actor = blogCurrentActor(), now = new Date().toISOString();
@@ -13521,9 +13522,19 @@ async function blogSaveComment() {
       if (editId) return comments.map((c) => c.id === editId && blogOwnComment(c) ? Object.assign({}, c, { content, modified: now }) : c);
       comments.push({ id: targetId, authorId: actor.id, author: actor.name, content, created: now }); return comments;
     });
+    let videoSubmitFailed = false;
+    try {
+      await bindAndDispatchVideoJobs(token, content, {
+        kind: "blog-comment", path: blogCommentPath(blogViewId), articleId: blogViewId, id: targetId,
+      });
+    } catch (e) {
+      videoSubmitFailed = true;
+      console.warn("video job submit:", e);
+    }
     blogResetCommentEditor(); await blogRenderComments(token);
     scrollToRenderedItem(`[data-comment-id="${CSS.escape(targetId)}"]`);
-    await blogLoadUnreadComments(token); setStatus(editId ? "评论已更新。" : "评论已发表。", "ok", 2000);
+    await blogLoadUnreadComments(token);
+    setStatus(videoSubmitFailed ? "内容已保存，但视频转码任务提交失败，请稍后重试保存。" : (editId ? "评论已更新。" : "评论已发表。"), videoSubmitFailed ? "warn" : "ok", videoSubmitFailed ? 6000 : 2000);
   } catch (e) {
     blogCommentSaving = false; updateBlogCommentSubmitState();
     setStatus("保存评论失败：" + (e.message || e), "error");
@@ -13633,6 +13644,8 @@ function blogEsc(s) {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 function blogInline(s) {
+  s = s.replace(/@\[video-pending\]\(([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\)/g,
+    '<span class="video-pending-card" role="status">视频正在后台转码，完成后刷新即可播放</span>');
   s = s.replace(/@\[video\]\(([^)]+)\)/g,
     (m, u) => '<video controls playsinline preload="metadata" data-src="' + u + '"></video>');
   s = s.replace(/@\[audio\]\(([^)]+)\)/g,
@@ -13796,7 +13809,7 @@ function blogResetForm() {
   els.blogVideoInput.value = "";
   els.blogImageHint.textContent = "选择图片后会上传，并在正文光标处插入引用。";
   els.blogAudioHint.textContent = "支持 iPhone 语音备忘录导出的 M4A，以及 MP3、WAV、AAC；单文件不超过 50MB。";
-  els.blogVideoHint.textContent = "支持 MP4 / MOV，单文件不超过 200MB。云端位置：OneDrive / Apps / BlogTracker / video/";
+  els.blogVideoHint.textContent = "支持 MP4 / MOV，单文件不超过 200MB；MOV 保存后会在后台转换为 MP4。";
   els.blogImgPicker.classList.add("hidden");
   els.blogEditFormTitle.textContent = "写博文";
 }
@@ -13837,7 +13850,7 @@ function blogNextId(date) {
 }
 
 function blogMakeExcerpt(md) {
-  const s = md.replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+  const s = blogStripVideoPendingMarkers(md).replace(/!\[[^\]]*\]\([^)]*\)/g, "")
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/[#>*`_|\-]+/g, " ").replace(/<[^>]+>/g, " ")
     .replace(/\s+/g, " ").trim();
@@ -13845,6 +13858,7 @@ function blogMakeExcerpt(md) {
 }
 
 async function blogSave() {
+  await waitForPendingVideoUploads(els.blogBodyInput);
   const title = els.blogTitleInput.value.trim();
   const date = els.blogDateInput.value || todayStr();
   const body = els.blogBodyInput.value;
@@ -13873,7 +13887,14 @@ async function blogSave() {
     blogPosts.sort(blogCmp);
     blogRenderTagOptions();
     await blogWriteIndex(token);
-    setStatus("已保存。", "ok", 2500);
+    let videoSubmitFailed = false;
+    try {
+      await bindAndDispatchVideoJobs(token, body, { kind: "blog-post", path: "posts/" + id + ".md", id });
+    } catch (e) {
+      videoSubmitFailed = true;
+      console.warn("video job submit:", e);
+    }
+    setStatus(videoSubmitFailed ? "内容已保存，但视频转码任务提交失败，请稍后重试保存。" : "已保存。", videoSubmitFailed ? "warn" : "ok", videoSubmitFailed ? 6000 : 2500);
     blogViewId = id;
     blogRenderList();
     blogOpen(id);
@@ -14033,8 +14054,14 @@ async function openAudioPicker(target) {
 }
 
 const VIDEO_EXT = /\.(mp4|mov)$/i;
+const VIDEO_PICKER_EXT = /\.mp4$/i;
 const VIDEO_MAX_BYTES = 200 * 1024 * 1024;
+const VIDEO_UPLOAD_CHUNK_BYTES = 5 * 1024 * 1024;
+const VIDEO_UPLOAD_MAX_RETRIES = 4;
+const VIDEO_PENDING_RE = /@\[video-pending\]\(([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\)/g;
+const pendingVideoUploads = new WeakMap();
 let videoFolderReady = false;
+let videoJobFoldersReady = false;
 async function ensureVideoFolder(token) {
   if (videoFolderReady) return;
   const check = await fetch(`${blogDriveBase}:/video`, { headers: { Authorization: "Bearer " + token } });
@@ -14044,25 +14071,266 @@ async function ensureVideoFolder(token) {
   if (!create.ok && create.status !== 409) throw new Error("创建 video 文件夹失败：" + create.status);
   videoFolderReady = true;
 }
-async function uploadVideoFiles(files, target, input, hint) {
-  if (!files || !files.length) return; input.disabled = true;
-  try {
-    const token = await getToken(); await blogResolveFolder(token); await ensureVideoFolder(token);
-    const refs = [];
-    for (const f of files) {
-      if (f.size > VIDEO_MAX_BYTES) throw new Error(f.name + " 超过 200MB");
-      const ext = blogSlugExt(f.name); if (!VIDEO_EXT.test("." + ext)) throw new Error("不支持的视频格式：" + f.name);
-      const name = "video" + Date.now() + Math.floor(Math.random() * 1000) + "." + ext;
-      hint.textContent = "正在上传 " + name + " …";
-      const res = await fetch(blogContentUrl("video/" + name), { method: "PUT", headers: { Authorization: "Bearer " + token, "Content-Type": f.type || "application/octet-stream" }, body: await f.arrayBuffer() });
-      if (!res.ok) throw new Error("上传失败(" + name + ")：" + res.status);
-      refs.push("@[video](video/" + name + ")");
+async function ensureVideoJobFolders(token) {
+  if (videoJobFoldersReady) return;
+  await ensureVideoFolder(token);
+  for (const spec of [
+    { path: "video/source", parent: "video", name: "source" },
+    { path: "video-jobs", parent: "", name: "video-jobs" },
+  ]) {
+    const check = await fetch(`${blogDriveBase}:/${blogEncPath(spec.path)}`, { headers: { Authorization: "Bearer " + token } });
+    if (check.ok) continue;
+    if (check.status !== 404) throw new Error("检查 " + spec.path + " 文件夹失败：" + check.status);
+    const parent = spec.parent ? `${blogDriveBase}:/${blogEncPath(spec.parent)}:` : blogDriveBase;
+    const create = await fetch(parent + "/children", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({ name: spec.name, folder: {}, "@microsoft.graph.conflictBehavior": "fail" }),
+    });
+    if (!create.ok && create.status !== 409) throw new Error("创建 " + spec.path + " 文件夹失败：" + create.status);
+  }
+  videoJobFoldersReady = true;
+}
+function blogVideoPendingIds(markdown) {
+  return [...new Set(Array.from(String(markdown || "").matchAll(VIDEO_PENDING_RE), (match) => match[1]))];
+}
+function blogStripVideoPendingMarkers(markdown) {
+  return String(markdown || "").replace(VIDEO_PENDING_RE, " ");
+}
+function blogVideoNextOffset(ranges, fallback) {
+  const match = String(Array.isArray(ranges) && ranges[0] || "").match(/^(\d+)-/);
+  return match ? Number(match[1]) : fallback;
+}
+function videoUploadRetryDelay(response, attempt) {
+  const value = response && response.headers && response.headers.get("Retry-After");
+  if (value) {
+    const seconds = Number(value);
+    if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000);
+    const date = Date.parse(value);
+    if (Number.isFinite(date)) return Math.max(0, date - Date.now());
+  }
+  return Math.min(8000, 500 * Math.pow(2, attempt));
+}
+function videoUploadRetryableStatus(status) {
+  return status === 429 || status >= 500 && status <= 599;
+}
+function videoSaveButtonForTarget(target) {
+  if (target === els.blogBodyInput) return els.blogSaveBtn;
+  if (target === els.blogCommentInput) return els.blogCommentSubmitBtn;
+  if (target === els.forumBodyInput) return els.forumSaveBtn;
+  if (target === els.forumReplyInput) return els.forumReplyBtn;
+  return null;
+}
+function registerPendingVideoUpload(target, operation) {
+  let state = pendingVideoUploads.get(target);
+  if (!state) {
+    const button = videoSaveButtonForTarget(target);
+    state = { count: 0, promise: Promise.resolve(), wasReadOnly: !!target.readOnly, wasButtonDisabled: !!(button && button.disabled) };
+    pendingVideoUploads.set(target, state);
+  }
+  state.count++;
+  target.readOnly = true;
+  const button = videoSaveButtonForTarget(target);
+  if (button) button.disabled = true;
+  const promise = Promise.resolve().then(operation);
+  state.promise = Promise.allSettled([state.promise, promise]).then(() => undefined);
+  const finalize = () => {
+    state.count--;
+    if (state.count > 0) return;
+    target.readOnly = state.wasReadOnly;
+    pendingVideoUploads.delete(target);
+    if (target === els.blogCommentInput) updateBlogCommentSubmitState();
+    else if (button) button.disabled = state.wasButtonDisabled;
+  };
+  promise.then(finalize, finalize);
+  return promise;
+}
+async function waitForPendingVideoUploads(target) {
+  let state = pendingVideoUploads.get(target);
+  while (state && state.count > 0) {
+    await state.promise;
+    state = pendingVideoUploads.get(target);
+  }
+}
+function videoTargetsEqual(left, right) {
+  if (left === right) return true;
+  if (!left || !right || typeof left !== "object" || typeof right !== "object" || Array.isArray(left) !== Array.isArray(right)) return false;
+  const leftKeys = Object.keys(left).sort();
+  const rightKeys = Object.keys(right).sort();
+  return leftKeys.length === rightKeys.length &&
+    leftKeys.every((key, index) => key === rightKeys[index] && videoTargetsEqual(left[key], right[key]));
+}
+function videoSleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+async function graphUploadSessionOffset(uploadUrl, fallback) {
+  const response = await fetch(uploadUrl, { method: "GET" });
+  if (!response.ok) throw new Error("查询视频上传会话失败：" + response.status);
+  const state = await response.json();
+  return blogVideoNextOffset(state.nextExpectedRanges, fallback);
+}
+async function graphUploadSessionFile(token, path, file, onProgress) {
+  const create = await fetch(`${blogDriveBase}:/${blogEncPath(path)}:/createUploadSession`, {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ item: { "@microsoft.graph.conflictBehavior": "replace", name: path.split("/").pop() } }),
+  });
+  if (!create.ok) throw new Error("创建视频上传会话失败：" + create.status + " " + (await create.text()));
+  const session = await create.json();
+  if (!session.uploadUrl) throw new Error("视频上传会话缺少 uploadUrl");
+  let offset = 0;
+  while (offset < file.size) {
+    const end = Math.min(offset + VIDEO_UPLOAD_CHUNK_BYTES, file.size);
+    let res;
+    let resumeOffset = null;
+    for (let attempt = 0; attempt <= VIDEO_UPLOAD_MAX_RETRIES; attempt++) {
+      try {
+        res = await fetch(session.uploadUrl, {
+          method: "PUT",
+          headers: {
+            "Content-Length": String(end - offset),
+            "Content-Range": "bytes " + offset + "-" + (end - 1) + "/" + file.size,
+          },
+          body: file.slice(offset, end),
+        });
+        if (!videoUploadRetryableStatus(res.status)) break;
+      } catch (error) {
+        if (attempt === VIDEO_UPLOAD_MAX_RETRIES) throw error;
+        res = null;
+      }
+      if (attempt === VIDEO_UPLOAD_MAX_RETRIES) break;
+      await videoSleep(videoUploadRetryDelay(res, attempt));
+      try {
+        resumeOffset = await graphUploadSessionOffset(session.uploadUrl, offset);
+      } catch (error) {
+        if (attempt === VIDEO_UPLOAD_MAX_RETRIES - 1) throw error;
+        continue;
+      }
+      if (!Number.isSafeInteger(resumeOffset) || resumeOffset < 0 || resumeOffset > file.size) throw new Error("视频上传会话返回了无效的续传位置");
+      if (resumeOffset !== offset) break;
     }
-    blogInsertAtCursor(target, "\n\n" + refs.join("\n\n") + "\n\n");
-    if (target !== els.blogBodyInput) forumAutoGrowEditor(target);
-    hint.textContent = "已插入 " + refs.length + " 段视频。"; input.value = "";
-  } catch (e) { setStatus("视频上传失败：" + (e.message || e), "error"); }
-  finally { input.disabled = false; }
+    if (resumeOffset !== null && resumeOffset !== offset) {
+      offset = resumeOffset;
+      if (offset >= file.size) return null;
+      if (onProgress) onProgress(offset, file.size);
+      continue;
+    }
+    if (!res) throw new Error("视频分块上传网络错误");
+    if (res.status === 200 || res.status === 201) {
+      if (onProgress) onProgress(file.size, file.size);
+      return await res.json();
+    }
+    if (res.status !== 202) throw new Error("视频分块上传失败：" + res.status + " " + (await res.text()));
+    const state = await res.json();
+    const next = blogVideoNextOffset(state.nextExpectedRanges, end);
+    if (!Number.isSafeInteger(next) || next < 0 || next > file.size || next === offset) throw new Error("视频上传会话返回了无效的续传位置");
+    offset = next;
+    if (onProgress) onProgress(offset, file.size);
+  }
+  throw new Error("视频上传未返回完成状态");
+}
+async function createVideoManifest(token, jobId, file, uploadedItem) {
+  const now = new Date().toISOString();
+  if (!uploadedItem || !uploadedItem.id || !uploadedItem.eTag || Number(uploadedItem.size) !== file.size) {
+    throw new Error("视频上传结果缺少文件身份信息");
+  }
+  const manifest = {
+    version: 1, jobId, status: "uploaded",
+    source: {
+      path: "video/source/" + jobId + ".mov",
+      size: file.size,
+      originalName: file.name,
+      contentType: file.type || "video/quicktime",
+      id: uploadedItem.id,
+      eTag: uploadedItem.eTag,
+    },
+    output: { path: "video/" + jobId + ".mp4" },
+    createdAt: now, actor: blogCurrentActor(),
+  };
+  const res = await fetch(blogContentUrl("video-jobs/" + jobId + ".json"), {
+    method: "PUT",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json", "If-None-Match": "*" },
+    body: JSON.stringify(manifest),
+  });
+  if (!res.ok) throw new Error("创建视频转码任务失败：" + res.status + " " + (await res.text()));
+}
+async function bindVideoManifest(token, jobId, target) {
+  const marker = "@[video-pending](" + jobId + ")";
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const get = await fetch(blogContentUrl("video-jobs/" + jobId + ".json"), {
+      cache: "no-store", headers: { Authorization: "Bearer " + token, "Cache-Control": "no-cache" },
+    });
+    if (!get.ok) throw new Error("读取视频任务失败(" + jobId + ")：" + get.status);
+    const manifest = await get.json();
+    if (manifest.status === "bound") {
+      if (!videoTargetsEqual(manifest.target, target)) throw new Error("视频任务已绑定到其他内容：" + jobId);
+      return true;
+    }
+    if (manifest.status !== "uploaded") return false;
+    const headers = { Authorization: "Bearer " + token, "Content-Type": "application/json" };
+    const etag = get.headers.get("ETag");
+    if (!etag) throw new Error("视频任务缺少 ETag：" + jobId);
+    headers["If-Match"] = etag;
+    const put = await fetch(blogContentUrl("video-jobs/" + jobId + ".json"), {
+      method: "PUT", headers,
+      body: JSON.stringify(Object.assign({}, manifest, {
+        status: "bound", target, marker,
+        finalRef: "@[video](video/" + jobId + ".mp4)",
+        boundAt: new Date().toISOString(), actor: blogCurrentActor(),
+      })),
+    });
+    if (put.ok) return true;
+    if (put.status === 409 || put.status === 412) continue;
+    throw new Error("绑定视频任务失败(" + jobId + ")：" + put.status + " " + (await put.text()));
+  }
+  throw new Error("绑定视频任务冲突，重试多次仍失败：" + jobId);
+}
+async function bindAndDispatchVideoJobs(token, markdown, target) {
+  const jobIds = blogVideoPendingIds(markdown);
+  for (const jobId of jobIds) {
+    const bound = await bindVideoManifest(token, jobId, target);
+    if (!bound) continue;
+    const res = await fetch(CHAT_API_URL + "/video-transcode", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({ schema: 1, job_id: jobId }),
+    });
+    if (!res.ok) throw new Error("提交视频转码任务失败(" + jobId + ")：" + res.status + " " + (await res.text()));
+  }
+}
+function uploadVideoFiles(files, target, input, hint) {
+  if (!files || !files.length) return Promise.resolve();
+  const selection = { start: target.selectionStart || 0, end: target.selectionEnd || 0 };
+  return registerPendingVideoUpload(target, async () => {
+    input.disabled = true;
+    let inserted = 0;
+    try {
+      const token = await getToken(); await blogResolveFolder(token); await ensureVideoJobFolders(token);
+      for (const f of files) {
+        if (f.size > VIDEO_MAX_BYTES) throw new Error(f.name + " 超过 200MB");
+        const ext = blogSlugExt(f.name); if (!VIDEO_EXT.test("." + ext)) throw new Error("不支持的视频格式：" + f.name);
+        const jobId = uuid().toLowerCase();
+        const isMov = ext === "mov";
+        const path = isMov ? "video/source/" + jobId + ".mov" : "video/" + jobId + ".mp4";
+        hint.textContent = "正在上传 " + f.name + "：0%";
+        const uploadedItem = await graphUploadSessionFile(token, path, f, (sent, total) => {
+          hint.textContent = "正在上传 " + f.name + "：" + Math.floor(sent * 100 / total) + "%";
+        });
+        if (isMov) await createVideoManifest(token, jobId, f, uploadedItem);
+        const ref = isMov ? "@[video-pending](" + jobId + ")" : "@[video](" + path + ")";
+        const text = "\n\n" + ref + "\n\n";
+        blogInsertAtSelection(target, text, selection);
+        selection.start += text.length;
+        selection.end = selection.start;
+        inserted++;
+        if (target !== els.blogBodyInput) forumAutoGrowEditor(target);
+      }
+      hint.textContent = "已上传并插入 " + inserted + " 段视频；MOV 将在保存后后台转为 MP4。"; input.value = "";
+    } catch (e) {
+      if (inserted) hint.textContent = "已插入 " + inserted + " 段视频，后续文件上传失败。";
+      setStatus("视频上传失败：" + (e.message || e), "error");
+    } finally { input.disabled = false; }
+  });
 }
 async function openVideoPicker(target) {
   els.videoPicker.classList.remove("hidden"); els.videoPickerCount.textContent = "正在载入…"; els.videoPickerList.innerHTML = "";
@@ -14071,7 +14339,7 @@ async function openVideoPicker(target) {
     const res = await fetch(`${blogDriveBase}:/video:/children?$select=name,file,size,lastModifiedDateTime&$top=200`, { headers: { Authorization: "Bearer " + token } });
     if (res.status === 404) { els.videoPickerCount.textContent = "video/ 文件夹暂无视频。"; return; }
     if (!res.ok) throw new Error(String(res.status));
-    const items = ((await res.json()).value || []).filter((it) => it.file && VIDEO_EXT.test(it.name || ""));
+    const items = ((await res.json()).value || []).filter((it) => it.file && VIDEO_PICKER_EXT.test(it.name || ""));
     els.videoPickerCount.textContent = "共 " + items.length + " 段视频（点击插入）";
     items.forEach((it) => { const btn = document.createElement("button"); btn.type = "button"; btn.className = "audio-picker-item"; btn.textContent = it.name + (it.size ? "（" + (it.size/1024/1024).toFixed(1) + "MB）" : ""); btn.onclick = () => { blogInsertAtCursor(target, "\n\n@[video](video/" + it.name + ")\n\n"); if (target !== els.blogBodyInput) forumAutoGrowEditor(target); }; els.videoPickerList.appendChild(btn); });
   } catch (e) { setStatus("载入已有视频失败：" + (e.message || e), "error"); }
@@ -14081,6 +14349,14 @@ function blogInsertAtCursor(ta, text) {
   ta.value = ta.value.slice(0, s) + text + ta.value.slice(e);
   const pos = s + text.length;
   ta.selectionStart = ta.selectionEnd = pos;
+  ta.focus();
+  ta.dispatchEvent(new Event("input", { bubbles: true }));
+}
+function blogInsertAtSelection(ta, text, selection) {
+  const s = Math.max(0, Math.min(ta.value.length, selection.start));
+  const e = Math.max(s, Math.min(ta.value.length, selection.end));
+  ta.value = ta.value.slice(0, s) + text + ta.value.slice(e);
+  ta.selectionStart = ta.selectionEnd = s + text.length;
   ta.focus();
   ta.dispatchEvent(new Event("input", { bubbles: true }));
 }
@@ -14712,6 +14988,7 @@ function forumNextTopicId() {
   return id;
 }
 async function forumSaveTopic() {
+  await waitForPendingVideoUploads(els.forumBodyInput);
   const title = els.forumTitleInput.value.trim();
   const content = els.forumBodyInput.value.trim();
   if (!title) { setStatus("请填写主题标题。", "warn"); els.forumTitleInput.focus(); return; }
@@ -14726,24 +15003,38 @@ async function forumSaveTopic() {
     const created = new Date().toISOString();
     const author = forumCurrentAuthor();
     let topic;
+    let postId;
     if (editId) {
       topic = forumTopics.find((t) => t.id === editId);
       if (!topic || forumIsProtectedTopic(topic) || !forumIsAuthor(topic.author)) throw new Error("无权编辑该主题。");
       const updated = new Date().toISOString();
       topic.title = title; topic.lastUpdated = updated;
-      await forumMutateTopic(token, topic, (posts) => posts.map((p, i) =>
-        i === 0 ? Object.assign({}, p, { content, modified: updated }) : p));
+      await forumMutateTopic(token, topic, (posts) => posts.map((p, i) => {
+        if (i !== 0) return p;
+        postId = p.id;
+        return Object.assign({}, p, { content, modified: updated });
+      }));
     } else {
       topic = { id, title, author, created, postCount: 1, lastUpdated: created };
+      postId = "p1";
       forumCurEtag = null;
-      await forumWriteTopic(token, topic, [{ id: "p1", author, content, created }]);
+      await forumWriteTopic(token, topic, [{ id: postId, author, content, created }]);
       forumTopics.push(topic);
     }
     forumTopics.sort(forumCmp);
     await forumWriteIndex(token);
+    let videoSubmitFailed = false;
+    try {
+      await bindAndDispatchVideoJobs(token, content, {
+        kind: "forum-post", path: "forum/" + id + ".json", topicId: id, id: postId,
+      });
+    } catch (e) {
+      videoSubmitFailed = true;
+      console.warn("video job submit:", e);
+    }
     forumRenderList();
     await forumOpenTopic(id);
-    setStatus(editId ? "主题已更新。" : "主题已发布。", "ok", 2500);
+    setStatus(videoSubmitFailed ? "内容已保存，但视频转码任务提交失败，请稍后重试保存。" : (editId ? "主题已更新。" : "主题已发布。"), videoSubmitFailed ? "warn" : "ok", videoSubmitFailed ? 6000 : 2500);
   } catch (e) {
     setStatus("发布失败：" + (e.message || e), "error");
   } finally {
@@ -14873,6 +15164,7 @@ async function forumDeletePost(id) {
 
 // ---- reply ---------------------------------------------------------------
 async function forumReply() {
+  await waitForPendingVideoUploads(els.forumReplyInput);
   const content = els.forumReplyInput.value.trim();
   if (!content) { setStatus("请填写回复内容。", "warn"); els.forumReplyInput.focus(); return; }
   const topicId = forumCurTopicId;
@@ -14905,15 +15197,24 @@ async function forumReply() {
     }
     forumTopics.sort(forumCmp);
     await forumWriteIndex(token);
+    const targetId = editId || post.id;
+    let videoSubmitFailed = false;
+    try {
+      await bindAndDispatchVideoJobs(token, content, {
+        kind: "forum-post", path: "forum/" + topicId + ".json", topicId, id: targetId,
+      });
+    } catch (e) {
+      videoSubmitFailed = true;
+      console.warn("video job submit:", e);
+    }
     if (forumCurTopicId !== topicId) return;
     history.replaceState(null, "", deepLinkUrl("forum", topicId));
     forumResetReplyEditor();
-    const targetId = editId || post.id;
     forumPostPage = forumPageForPost(targetId);
     await forumRenderPosts(token);
     scrollToRenderedItem(`[data-post-id="${CSS.escape(targetId)}"]`);
     forumRenderList();
-    setStatus(editId ? "回复已更新。" : "已回复。", "ok", 2000);
+    setStatus(videoSubmitFailed ? "内容已保存，但视频转码任务提交失败，请稍后重试保存。" : (editId ? "回复已更新。" : "已回复。"), videoSubmitFailed ? "warn" : "ok", videoSubmitFailed ? 6000 : 2000);
   } catch (e) {
     if (post) forumCurPosts = forumCurPosts.filter((p) => p.id !== post.id);
     setStatus("回复失败：" + (e.message || e), "error");

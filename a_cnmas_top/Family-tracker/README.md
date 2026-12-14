@@ -149,4 +149,15 @@ See `DEPLOY.md` for the required secrets and test steps.
   two people editing the *exact same existing row* at the same instant.
 - **Append-oriented:** normal adds rewrite only the small current-month file.
   Editing/deleting an old record rewrites the larger archive (rare).
+
+## MOV video transcoding
+
+Blog and forum MP4 files are uploaded directly. MOV files are uploaded to the
+BlogTracker OneDrive folder and published immediately with a pending marker.
+The authenticated `api.cnmas.top` Worker dispatches the `Video transcode`
+GitHub Action, which converts the file to an H.264/AAC, fast-start MP4 (maximum
+1080p), uploads it, and replaces only the exact pending marker in the saved
+blog post, comment, forum topic, or reply. Completion and failure are reported
+to Enterprise WeChat. A daily cleanup keeps a successful source MOV for seven
+days before moving it to the OneDrive recycle bin; failed jobs keep the source.
 - OneDrive keeps its own file version history.

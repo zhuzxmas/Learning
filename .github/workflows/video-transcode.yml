@@ -1,0 +1,93 @@
+name: Video transcode
+
+on:
+  repository_dispatch:
+    types: [video-transcode-event]
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: Video job UUID (leave empty to run cleanup)
+        required: false
+        type: string
+  schedule:
+    - cron: "23 18 * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: onedrive-token
+  cancel-in-progress: false
+
+jobs:
+  transcode:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: a_cnmas_top/Family-tracker/automation/requirements.txt
+
+      - name: Ensure ffmpeg and ffprobe
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          ffmpeg -version
+          ffprobe -version
+
+      - name: Install dependencies
+        run: python -m pip install -r a_cnmas_top/Family-tracker/automation/requirements.txt
+
+      - name: Run video worker
+        shell: bash
+        env:
+          ONEDRIVE_CLIENT_ID: ${{ secrets.ONEDRIVE_CLIENT_ID }}
+          ONEDRIVE_REFRESH_TOKEN: ${{ secrets.ONEDRIVE_REFRESH_TOKEN }}
+          TOKEN_ENC_KEY: ${{ secrets.TOKEN_ENC_KEY }}
+          QY_WECHAT_API_KEY: ${{ secrets.QY_Wechat_API_Key }}
+          DISPATCH_JOB_ID: ${{ github.event.client_payload.job_id }}
+          MANUAL_JOB_ID: ${{ inputs.job_id }}
+        run: |
+          set -euo pipefail
+          job_id="${MANUAL_JOB_ID:-${DISPATCH_JOB_ID:-}}"
+          if [[ "${{ github.event_name }}" == "schedule" || -z "$job_id" ]]; then
+            python a_cnmas_top/Family-tracker/automation/video_transcode.py --cleanup
+          else
+            python a_cnmas_top/Family-tracker/automation/video_transcode.py --job-id "$job_id"
+          fi
+
+      - name: Safely persist rotated refresh token
+        if: always() && github.ref_type == 'branch'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          file="a_cnmas_top/Family-tracker/automation/rt.enc"
+          [[ -f "$file" ]] || exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- "$file"
+          if git diff --cached --quiet -- "$file"; then exit 0; fi
+          git commit -m "chore: rotate OneDrive refresh token [skip ci]" -- "$file"
+          auth="AUTHORIZATION: bearer ${GH_TOKEN}"
+          for attempt in 1 2 3; do
+            if git -c http.https://github.com/.extraheader="$auth" fetch origin "${GITHUB_REF_NAME}" && \
+               git rebase "origin/${GITHUB_REF_NAME}" && \
+               git -c http.https://github.com/.extraheader="$auth" push origin "HEAD:${GITHUB_REF_NAME}"; then
+              exit 0
+            fi
+            git rebase --abort >/dev/null 2>&1 || true
+            sleep $((attempt * 2))
+          done
+          echo "Failed to persist rotated refresh token after 3 attempts" >&2
+          exit 1

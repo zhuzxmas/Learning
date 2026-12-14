@@ -83,6 +83,7 @@ const GH_SCHEDULE_DISPATCH_EVENT = "finance-batch-scheduled-event";
 const GH_DETAIL_MAIL_EVENT = "stock-detail-mail-event";
 const GH_WALLPAPER_DISPATCH_EVENT = "ms-power-automate-event";
 const GH_PODCAST_EVENT = "podcast-completed-event";
+const GH_VIDEO_TRANSCODE_EVENT = "video-transcode-event";
 // Life reminders: the Cloudflare cron below fires this every day so the GitHub
 // workflow starts immediately instead of waiting in GitHub's schedule queue.
 const GH_REMINDER_DISPATCH_EVENT = "reminder-daily";
@@ -115,9 +116,13 @@ function beijingWeekday(scheduledTime) {
 }
 
 const PODCAST_PATH = "/podcast";
+const VIDEO_TRANSCODE_PATH = "/video-transcode";
 const DEEPSEEK_CHAT_PATH = "/deepseek-chat";
 const DEEPSEEK_ANTHROPIC_PATH = "/deepseek-anthropic";
 const PODCAST_MAX_BODY_BYTES = 8192;
+const VIDEO_TRANSCODE_MAX_BODY_BYTES = 8192;
+const VIDEO_TRANSCODE_DEDUPE_SECONDS = 60;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 const WECOM_BOT_PATH = "/wecom-bot";
 const WECOM_WEBHOOK_URL = "https://qyapi.weixin.qq.com/cgi-bin/webhook/send";
@@ -443,6 +448,9 @@ function dispatchLogFields(eventType, payload) {
       source: payload.source,
     };
   }
+  if (eventType === GH_VIDEO_TRANSCODE_EVENT) {
+    return { dispatch_type: "video_transcode" };
+  }
   if (eventType === GH_STOCK_DISPATCH_EVENT || eventType === GH_DETAIL_MAIL_EVENT) {
     return {
       dispatch_type: eventType === GH_DETAIL_MAIL_EVENT ? "stock_detail_mail" : "stock",
@@ -674,6 +682,55 @@ async function readPodcastBody(request) {
     return { error: "请求体必须是 JSON 对象。", status: 400 };
   }
   return { body };
+}
+
+async function readVideoTranscodeBody(request) {
+  const declared = Number(request.headers.get("Content-Length") || 0);
+  if (declared > VIDEO_TRANSCODE_MAX_BODY_BYTES) {
+    return { error: "请求体过大。", status: 413 };
+  }
+  let text;
+  try { text = await request.text(); } catch { return { error: "无法读取请求体。", status: 400 }; }
+  if (new TextEncoder().encode(text).length > VIDEO_TRANSCODE_MAX_BODY_BYTES) {
+    return { error: "请求体过大。", status: 413 };
+  }
+  let body;
+  try { body = JSON.parse(text); } catch { return { error: "请求体不是合法 JSON。", status: 400 }; }
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return { error: "请求体必须是 JSON 对象。", status: 400 };
+  }
+  const keys = Object.keys(body);
+  if (keys.length !== 2 || !keys.includes("job_id") || !keys.includes("schema") ||
+      body.schema !== 1) {
+    return { error: "请求字段不合法。", status: 400 };
+  }
+  if (typeof body.job_id !== "string" || !UUID_RE.test(body.job_id)) {
+    return { error: "job_id 必须是规范小写 UUID。", status: 400 };
+  }
+  return { jobId: body.job_id };
+}
+
+function videoTranscodeDedupeKey(jobId) {
+  return new Request("https://video-transcode-dedupe.internal/" + jobId);
+}
+
+async function reserveVideoTranscodeJob(jobId) {
+  if (typeof caches === "undefined" || !caches.default) return false;
+  try {
+    const key = videoTranscodeDedupeKey(jobId);
+    if (await caches.default.match(key)) return true;
+    await caches.default.put(key, new Response("1", {
+      headers: { "Cache-Control": "max-age=" + VIDEO_TRANSCODE_DEDUPE_SECONDS },
+    }));
+  } catch {
+    // Cache is only a best-effort abuse guard; dispatch remains available.
+  }
+  return false;
+}
+
+async function releaseVideoTranscodeJob(jobId) {
+  if (typeof caches === "undefined" || !caches.default) return;
+  try { await caches.default.delete(videoTranscodeDedupeKey(jobId)); } catch {}
 }
 
 async function authorizePodcast(request, env) {
@@ -973,8 +1030,34 @@ export default {
 
     if (pathname !== DEEPSEEK_CHAT_PATH && pathname !== "/" &&
         pathname !== "/trigger-stock" && pathname !== "/send-stock-detail-email" &&
-        pathname !== "/notify-stock-trade") {
+        pathname !== "/notify-stock-trade" && pathname !== VIDEO_TRANSCODE_PATH) {
       return jsonError(404, "Not found", origin);
+    }
+
+    if (pathname === VIDEO_TRANSCODE_PATH) {
+      const parsedBody = await readVideoTranscodeBody(request);
+      if (parsedBody.error) {
+        return jsonError(parsedBody.status, parsedBody.error, origin);
+      }
+      if (await reserveVideoTranscodeJob(parsedBody.jobId)) {
+        return new Response(JSON.stringify({ ok: true }), {
+          status: 202,
+          headers: { "Content-Type": "application/json", ...corsHeaders(origin) },
+        });
+      }
+      try {
+        await dispatchGitHub(env, GH_VIDEO_TRANSCODE_EVENT, {
+          schema: 1,
+          job_id: parsedBody.jobId,
+        });
+      } catch {
+        await releaseVideoTranscodeJob(parsedBody.jobId);
+        return jsonError(502, "GitHub 触发失败。", origin);
+      }
+      return new Response(JSON.stringify({ ok: true }), {
+        status: 202,
+        headers: { "Content-Type": "application/json", ...corsHeaders(origin) },
+      });
     }
 
     // -------- Single-stock finance-batch trigger (GitHub repository_dispatch) --------

@@ -1706,6 +1706,12 @@ button.blog-tag:hover { background: #dbeafe; }
 .blog-body img { max-width: 100%; height: auto; border-radius: 8px; margin: .5em 0; display: block; }
 .blog-body audio { display: block; width: min(100%, 520px); margin: .7em 0; }
 .blog-body video { display: block; width: min(100%, 720px); max-height: 70vh; margin: .7em 0; background: #000; border-radius: 8px; }
+.video-pending-card {
+  display: block;
+  width: min(100%, 720px); margin: .7em 0; padding: 14px 16px;
+  border: 1px solid #9ab88e; border-left: 4px solid #26890D; border-radius: 8px;
+  background: #f4f8f2; color: #23451a; font-weight: 600;
+}
 .blog-body blockquote {
   margin: .7em 0; padding: .3em .9em;
   border-left: 4px solid #26890D; background: #f4f8f2; color: #444;
