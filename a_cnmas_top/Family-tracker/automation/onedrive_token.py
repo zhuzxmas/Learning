@@ -6,10 +6,10 @@ Fernet-encrypted GitHub Actions Secret (``ONEDRIVE_REFRESH_TOKEN_ENC``) and the
 rotated value is written back through the GitHub Secrets API using the
 ``GH_PAT_SECRETS`` PAT (the same PAT the PDF scan workflow already uses).
 
-Load order while migrating:
+Load order:
   1. ``ONEDRIVE_REFRESH_TOKEN_ENC`` (encrypted with ``TOKEN_ENC_KEY``)
   2. legacy ``rt.enc`` file, if it still exists in a working copy
-  3. plaintext ``ONEDRIVE_REFRESH_TOKEN`` (bootstrap fallback)
+  3. plaintext ``ONEDRIVE_REFRESH_TOKEN`` (deprecated; Secret was deleted)
 
 Local runs should set ``ONEDRIVE_RT_READONLY=1`` so they never touch the Secret.
 """

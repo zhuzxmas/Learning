@@ -52,7 +52,6 @@ jobs:
         aliyun_SECRET : ${{ secrets.ALIYUN_SECRET }}
         ONEDRIVE_CLIENT_ID: ${{ secrets.ONEDRIVE_CLIENT_ID }}
         TOKEN_ENC_KEY: ${{ secrets.TOKEN_ENC_KEY }}
-        ONEDRIVE_REFRESH_TOKEN: ${{ secrets.ONEDRIVE_REFRESH_TOKEN }}
         ONEDRIVE_REFRESH_TOKEN_ENC: ${{ secrets.ONEDRIVE_REFRESH_TOKEN_ENC }}
         GH_PAT_SECRETS: ${{ secrets.GH_PAT_SECRETS }}
 

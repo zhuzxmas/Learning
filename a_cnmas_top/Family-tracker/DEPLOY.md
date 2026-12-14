@@ -99,8 +99,9 @@ proxy configuration does not apply to SMTP. SMTP sends are not automatically
 retried, to avoid duplicate delivery after an ambiguous connection failure.
 
 The original personal OneDrive Secrets (`ONEDRIVE_CLIENT_ID`, `TOKEN_ENC_KEY`,
-`ONEDRIVE_REFRESH_TOKEN_ENC`, `GH_PAT_SECRETS`, with plaintext
-`ONEDRIVE_REFRESH_TOKEN` as fallback) are still required for reading stock data. Enterprise
+`ONEDRIVE_REFRESH_TOKEN_ENC`, `GH_PAT_SECRETS`) are still required for reading
+stock data. The plaintext `ONEDRIVE_REFRESH_TOKEN` Secret was deleted after
+migration. Enterprise
 `CLIENT_ID`, `CLIENT_SECRET`, and `TENANT_ID` are no longer injected into these
 mail steps, but other repository workflows still reference them.
 
@@ -278,7 +279,7 @@ Use the workflow's manual inputs to validate or regenerate:
   an existing post is skipped so manual edits are preserved.
 
 The workflow reuses `ONEDRIVE_CLIENT_ID`, `ONEDRIVE_REFRESH_TOKEN_ENC`,
-`ONEDRIVE_REFRESH_TOKEN`, `TOKEN_ENC_KEY`, `GH_PAT_SECRETS`, `DEEPSEEK_API_KEY`,
+`TOKEN_ENC_KEY`, `GH_PAT_SECRETS`, `DEEPSEEK_API_KEY`,
 `PODCAST_FOLDER_SHARE_URL`, and `QY_Wechat_API_Key`. It shares the
 `onedrive-token` concurrency group and writes a rotated token back to the
 `ONEDRIVE_REFRESH_TOKEN_ENC` Secret instead of committing `rt.enc`.
@@ -292,7 +293,7 @@ Required GitHub secrets (most already exist for the digest / stock mail):
 | Secret | Use |
 | --- | --- |
 | `ONEDRIVE_CLIENT_ID` | Same Entra app as the digest |
-| `ONEDRIVE_REFRESH_TOKEN_ENC` / `TOKEN_ENC_KEY` / `GH_PAT_SECRETS` | OneDrive auth + Secret rotation (plaintext `ONEDRIVE_REFRESH_TOKEN` is the bootstrap fallback) |
+| `ONEDRIVE_REFRESH_TOKEN_ENC` / `TOKEN_ENC_KEY` / `GH_PAT_SECRETS` | OneDrive auth + Secret rotation (plaintext `ONEDRIVE_REFRESH_TOKEN` has been removed) |
 | `QY_Wechat_API_Key` | Enterprise WeChat group robot webhook |
 | `STOCK_MAIL_FROM` | SMTP sender (cnmas.top) |
 | `STOCK_MAIL_SMTP_PASSWORD` | SMTP password |
@@ -333,8 +334,8 @@ Deployment requirements:
    `automation/video_transcode.py` to the default branch.
 2. Ensure these existing GitHub Actions secrets are configured:
    `ONEDRIVE_CLIENT_ID`, `ONEDRIVE_REFRESH_TOKEN_ENC`, `TOKEN_ENC_KEY`,
-   `GH_PAT_SECRETS`, and `QY_Wechat_API_Key` (plaintext `ONEDRIVE_REFRESH_TOKEN`
-   remains as a fallback until migration completes).
+   `GH_PAT_SECRETS`, and `QY_Wechat_API_Key`. The plaintext
+   `ONEDRIVE_REFRESH_TOKEN` fallback has been removed.
 3. Replace the code in the `api.cnmas.top` Cloudflare Worker with the latest
    `tools/deepseek-worker.js` and deploy it. The route reuses
    `ALLOWED_EMAILS` and the existing `GH_DISPATCH_TOKEN`; no browser-visible

@@ -10,15 +10,15 @@ Auth (personal OneDrive, no repo commit):
     Fernet-encrypted with TOKEN_ENC_KEY. We decrypt it, redeem it for an access
     token + a NEW refresh token, then re-encrypt and write it back to the same
     Secret via the GitHub Secrets API (GH_PAT_SECRETS PAT).
-  - A legacy local rt.enc, then the plaintext ONEDRIVE_REFRESH_TOKEN Secret,
-    are used as fallbacks while migrating.
+  - A legacy local rt.enc is still accepted as a fallback. The plaintext
+    ONEDRIVE_REFRESH_TOKEN Secret has been deleted.
 
 Required environment variables (from GitHub Secrets):
   ONEDRIVE_CLIENT_ID           Entra app (client) id
   TOKEN_ENC_KEY                Fernet key used to encrypt the token
   ONEDRIVE_REFRESH_TOKEN_ENC   encrypted rolling refresh token (preferred)
   GH_PAT_SECRETS               PAT with Secrets write (rotation)
-  ONEDRIVE_REFRESH_TOKEN       initial refresh token (first-run fallback)
+  ONEDRIVE_REFRESH_TOKEN       deprecated (Secret deleted; legacy fallback only)
   DEEPSEEK_API_KEY         DeepSeek API key
 Optional:
   SUMMARY_DAYS             look-back window in days (default 14; also used for

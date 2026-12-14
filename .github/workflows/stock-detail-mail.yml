@@ -29,7 +29,7 @@ jobs:
       env:
         ONEDRIVE_CLIENT_ID: ${{ secrets.ONEDRIVE_CLIENT_ID }}
         TOKEN_ENC_KEY: ${{ secrets.TOKEN_ENC_KEY }}
-        ONEDRIVE_REFRESH_TOKEN: ${{ secrets.ONEDRIVE_REFRESH_TOKEN }}
+        ONEDRIVE_REFRESH_TOKEN_ENC: ${{ secrets.ONEDRIVE_REFRESH_TOKEN_ENC }}
         ONEDRIVE_RT_READONLY: '1'
         STOCK_MAIL_SMTP_PASSWORD: ${{ secrets.STOCK_MAIL_SMTP_PASSWORD }}
         STOCK_MAIL_FROM: ${{ secrets.STOCK_MAIL_FROM }}

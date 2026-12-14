@@ -7,7 +7,7 @@ permissions:
   contents: read
 
 # Share the OneDrive concurrency group so it never overlaps a run that
-# might rotate/replace the shared rt.enc.
+# rotates the shared refresh token Secret.
 concurrency:
   group: onedrive-token
   cancel-in-progress: false
@@ -33,7 +33,7 @@ jobs:
       env:
         ONEDRIVE_CLIENT_ID: ${{ secrets.ONEDRIVE_CLIENT_ID }}
         TOKEN_ENC_KEY: ${{ secrets.TOKEN_ENC_KEY }}
-        ONEDRIVE_REFRESH_TOKEN: ${{ secrets.ONEDRIVE_REFRESH_TOKEN }}
+        ONEDRIVE_REFRESH_TOKEN_ENC: ${{ secrets.ONEDRIVE_REFRESH_TOKEN_ENC }}
         STOCK_MAIL_SMTP_PASSWORD: ${{ secrets.STOCK_MAIL_SMTP_PASSWORD }}
         STOCK_MAIL_FROM: ${{ secrets.STOCK_MAIL_FROM }}
         STOCK_MAIL_FROM_NAME: ${{ vars.STOCK_MAIL_FROM_NAME }}

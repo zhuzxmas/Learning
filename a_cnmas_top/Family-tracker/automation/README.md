@@ -47,7 +47,7 @@ python bootstrap.py <你的 client_id>
 
 按提示打开链接、输入设备码、用**个人 Microsoft 账号**登录授权。成功后脚本会：
 - 打印要配置的值（client id / `TOKEN_ENC_KEY` / `ONEDRIVE_REFRESH_TOKEN_ENC` 密文 /
-  `ONEDRIVE_REFRESH_TOKEN` 明文兜底 / DeepSeek key），不再写任何 token 文件。
+  DeepSeek key），不再写任何 token 文件。
 
 > 需要读取邮件时，授权会请求 `Mail.Read`（收件箱 + 已发送）。若密文是在加入
 > `Mail.Read` 之前生成的，请**重新运行一次 `bootstrap.py`** 完成授权，并更新
@@ -67,13 +67,15 @@ python bootstrap.py <你的 client_id>
    |---|---|
    | `ONEDRIVE_CLIENT_ID` | 你的 client id |
    | `TOKEN_ENC_KEY` | bootstrap 打印的 Fernet 密钥 |
-   | `ONEDRIVE_REFRESH_TOKEN_ENC` | bootstrap 打印的 Fernet 密文（运行时首选） |
-   | `ONEDRIVE_REFRESH_TOKEN` | bootstrap 打印的 refresh token（首次兜底） |
+   | `ONEDRIVE_REFRESH_TOKEN_ENC` | bootstrap 打印的 Fernet 密文（运行时使用） |
    | `GH_PAT_SECRETS` | 细粒度 PAT，仓库权限 `Secrets: Read and write`（轮换写回） |
    | `DEEPSEEK_API_KEY` | 你的 DeepSeek key |
    | `PODCAST_FOLDER_SHARE_URL` | 可选：播客文件夹分享链接；留空则用 `/Apps/PodcastTracker` |
    | `STOCK_MAIL_FROM` | cnmas.top 企业邮箱地址（同时也是 IMAP 登录名）|
    | `STOCK_MAIL_SMTP_PASSWORD` | 该企业邮箱的客户端专用密码（同时用于 IMAP 收信）|
+
+   > 迁移完成后已删除明文 `ONEDRIVE_REFRESH_TOKEN` Secret；`bootstrap.py` 仍会打印它，
+   > 只在新环境首次搭建时临时使用，不要长期保留。
 
    > cnmas.top 是腾讯企业邮箱（`imap.exmail.qq.com:993`），不走 Microsoft Graph；
    > 该企业邮箱的别名共用同一个邮箱，登录一次即可读取别名邮件。

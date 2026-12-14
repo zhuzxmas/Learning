@@ -11,7 +11,7 @@ Env / secrets:
   STOCK_MAIL_TO     recipient address
   STOCK_MAIL_SMTP_PASSWORD   mailbox client-specific password
   STOCK_MAIL_SMTP_HOST / STOCK_MAIL_SMTP_PORT   optional (smtp.exmail.qq.com / 465)
-  ONEDRIVE_CLIENT_ID / TOKEN_ENC_KEY / ONEDRIVE_REFRESH_TOKEN  (OneDrive read)
+  ONEDRIVE_CLIENT_ID / TOKEN_ENC_KEY / ONEDRIVE_REFRESH_TOKEN_ENC  (OneDrive read)
 
 Failure is non-fatal to the batch: this runs as its own workflow step and only
 warns on error (the workflow uses continue-on-error).
@@ -295,7 +295,7 @@ def main():
     proxy = op.load_config_cfg_env() if hasattr(op, "load_config_cfg_env") else None
     proxies = {"http": proxy, "https": proxy} if proxy else None
 
-    # Read-only OneDrive access — never rewrite the shared rt.enc.
+    # Read-only OneDrive access — never update the shared token Secret.
     os.environ.setdefault("ONEDRIVE_RT_READONLY", "1")
     od = op.OneDrivePersonal(proxies=proxies, rt_readonly=True)
 

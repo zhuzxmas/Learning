@@ -10,17 +10,18 @@ encrypted ``rt.enc`` -> redeem for access token + rotated refresh token), but:
   * files are addressed by **root-relative path** under
     ``/me/drive/root:/Apps/StockBatchTracker/...`` (no 1drv.ms share links).
 
-The refresh token is shared with the summarizer (same ``rt.enc``); to avoid
-desyncing that shared token during local experiments, set the environment
-variable ``ONEDRIVE_RT_READONLY=1`` (or pass ``rt_readonly=True``) and this
-module will redeem for an access token but never rewrite ``rt.enc``.
+The refresh token is shared with the summarizer through the
+``ONEDRIVE_REFRESH_TOKEN_ENC`` GitHub Secret; to avoid rotating that shared
+token during local experiments, set the environment variable
+``ONEDRIVE_RT_READONLY=1`` (or pass ``rt_readonly=True``) and this module will
+redeem for an access token but never update the Secret.
 
 Auth inputs (env vars, mirrors the summarizer):
-  ONEDRIVE_CLIENT_ID       Entra app (client) id
-  TOKEN_ENC_KEY            Fernet key used to encrypt/decrypt rt.enc
-  ONEDRIVE_REFRESH_TOKEN   initial refresh token (first-run fallback)
+  ONEDRIVE_CLIENT_ID           Entra app (client) id
+  TOKEN_ENC_KEY                Fernet key used to encrypt the token
+  ONEDRIVE_REFRESH_TOKEN_ENC   encrypted rolling refresh token
 Optional:
-  ONEDRIVE_RT_READONLY     "1"/"true"/"yes" -> never rewrite rt.enc
+  ONEDRIVE_RT_READONLY     "1"/"true"/"yes" -> never update the token Secret
   ONEDRIVE_APP_ROOT        override the root folder (default Apps/StockBatchTracker)
 """
 

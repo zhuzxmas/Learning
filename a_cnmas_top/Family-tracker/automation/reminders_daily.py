@@ -7,7 +7,7 @@ The file is written by the SPA (More -> Life reminders). This job is the only
 writer of reminders-sent.json, which provides idempotency per channel.
 
 Environment (GitHub Secrets):
-  ONEDRIVE_CLIENT_ID, ONEDRIVE_REFRESH_TOKEN, TOKEN_ENC_KEY
+  ONEDRIVE_CLIENT_ID, ONEDRIVE_REFRESH_TOKEN_ENC, TOKEN_ENC_KEY
   QY_WECHAT_API_KEY
   STOCK_MAIL_FROM, STOCK_MAIL_SMTP_PASSWORD
 Optional:
