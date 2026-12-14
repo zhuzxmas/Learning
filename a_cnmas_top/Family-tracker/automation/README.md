@@ -8,9 +8,10 @@ Outlook 邮件与 cnmas.top 企业邮箱（收件箱 + 已发送）以及听完�
 AI 对话按每条消息的发表时间筛选，仅纳入窗口内新增且带时间戳的消息，并保留对话标题；
 旧版无逐条时间戳的历史消息不会再次纳入。
 
-个人 OneDrive 无法用 app-only，只能用委托授权 + refresh token。为免 PAT，滚动的
-refresh token 加密存在 `rt.enc`（提交进仓库），每次运行自动刷新并用内置
-`GITHUB_TOKEN` 提交回仓库。
+个人 OneDrive 无法用 app-only，只能用委托授权 + refresh token。滚动的 refresh token
+不再提交进仓库：首次由 `bootstrap.py` 输出 Fernet 密文，运行时通过
+`ONEDRIVE_REFRESH_TOKEN_ENC` Secret 注入；轮换后用 `GH_PAT_SECRETS` PAT 调用 GitHub
+Secrets API 写回同名 Secret（仓库已公开，日志只打印状态，不打印 token）。
 
 ---
 
@@ -18,10 +19,11 @@ refresh token 加密存在 `rt.enc`（提交进仓库），每次运行自动刷
 
 | 文件 | 说明 |
 |---|---|
-| `bootstrap.py` | **本地一次性**：登录拿首个 refresh token + 生成加密密钥和 `rt.enc` |
+| `bootstrap.py` | **本地一次性**：登录拿首个 refresh token + 生成加密密钥和密文 |
+| `onedrive_token.py` | 共享模块：读取/刷新 refresh token、读 Secret、把轮换值写回 Secret |
 | `summarize.py` | 主脚本：认证+轮换 → 读近 14 天 → DeepSeek → 写回 `summaries/` |
-| `requirements.txt` | 依赖：`requests`、`cryptography` |
-| `rt.enc` | 加密的滚动 refresh token（由脚本维护，可提交） |
+| `requirements.txt` | 依赖：`requests`、`cryptography`、`pynacl` |
+| `rt.enc` | **已废弃**：旧版加密文件，仅本地遗留工作副本兜底，不再提交 |
 | `../../.github/workflows/summarize.yml` | 定时 + 手动触发的工作流 |
 
 ---
@@ -44,12 +46,12 @@ python bootstrap.py <你的 client_id>
 ```
 
 按提示打开链接、输入设备码、用**个人 Microsoft 账号**登录授权。成功后脚本会：
-- 写出 `automation/rt.enc`；
-- 打印要配置的 4 个值（client id / TOKEN_ENC_KEY / refresh token / DeepSeek key）。
+- 打印要配置的值（client id / `TOKEN_ENC_KEY` / `ONEDRIVE_REFRESH_TOKEN_ENC` 密文 /
+  `ONEDRIVE_REFRESH_TOKEN` 明文兜底 / DeepSeek key），不再写任何 token 文件。
 
-> 需要读取邮件时，授权会请求 `Mail.Read`（收件箱 + 已发送）。若 `rt.enc` 是在加入
+> 需要读取邮件时，授权会请求 `Mail.Read`（收件箱 + 已发送）。若密文是在加入
 > `Mail.Read` 之前生成的，请**重新运行一次 `bootstrap.py`** 完成授权，并更新
-> `rt.enc`、`ONEDRIVE_REFRESH_TOKEN`、`TOKEN_ENC_KEY`。运行日志会打印 `Mailbox: ...`
+> `ONEDRIVE_REFRESH_TOKEN_ENC`、`ONEDRIVE_REFRESH_TOKEN`、`TOKEN_ENC_KEY`。运行日志会打印 `Mailbox: ...`
 > 及其别名，便于确认读取的是哪个邮箱。
 
 > 公司电脑因 SSL 拦截可能登录失败，请用家庭网络或手机热点。
@@ -58,14 +60,16 @@ python bootstrap.py <你的 client_id>
 
 1. 新建/选一个仓库，把 **`spending-tracker/` 目录**和 **`.github/workflows/summarize.yml`**
    一起提交（保持本仓库现有的目录结构，即仓库根目录下有 `spending-tracker/` 和
-   `.github/`）。**把 `automation/rt.enc` 也提交进去。**
+   `.github/`）。**不要提交 `rt.enc` 或任何 token 文件。**
 2. 仓库 **Settings → Secrets and variables → Actions** 加以下 Secret：
 
    | Secret | 值 |
    |---|---|
    | `ONEDRIVE_CLIENT_ID` | 你的 client id |
    | `TOKEN_ENC_KEY` | bootstrap 打印的 Fernet 密钥 |
-   | `ONEDRIVE_REFRESH_TOKEN` | bootstrap 打印的 refresh token（仅首次兜底） |
+   | `ONEDRIVE_REFRESH_TOKEN_ENC` | bootstrap 打印的 Fernet 密文（运行时首选） |
+   | `ONEDRIVE_REFRESH_TOKEN` | bootstrap 打印的 refresh token（首次兜底） |
+   | `GH_PAT_SECRETS` | 细粒度 PAT，仓库权限 `Secrets: Read and write`（轮换写回） |
    | `DEEPSEEK_API_KEY` | 你的 DeepSeek key |
    | `PODCAST_FOLDER_SHARE_URL` | 可选：播客文件夹分享链接；留空则用 `/Apps/PodcastTracker` |
    | `STOCK_MAIL_FROM` | cnmas.top 企业邮箱地址（同时也是 IMAP 登录名）|
@@ -78,11 +82,10 @@ python bootstrap.py <你的 client_id>
    > 需在腾讯企业邮箱设置中开启 IMAP/客户端服务。可用 `CNMAS_IMAP_HOST` /
    > `CNMAS_IMAP_PORT` / `CNMAS_IMAP_USER` / `CNMAS_IMAP_PASSWORD` 覆盖默认值。
 
-   > `TOKEN_ENC_KEY` 和明文 refresh token **绝不要**写进代码/仓库文件，只放 Secrets。
-   > `rt.enc` 因为已用 `TOKEN_ENC_KEY` 加密，才可以安全提交。
+   > `TOKEN_ENC_KEY`、密文和明文 refresh token **绝不要**写进代码/仓库文件，只放 Secrets。
 
-3. **Settings → Actions → General → Workflow permissions** 设为
-   **Read and write permissions**（让 `GITHUB_TOKEN` 能 push 回 `rt.enc`）。
+3. 工作流权限保持默认的 **Read repository contents** 即可：轮换通过 Secrets API
+   写回 `ONEDRIVE_REFRESH_TOKEN_ENC`，不再需要向仓库 push 提交。
 
 ## 四、验证
 
@@ -90,8 +93,8 @@ python bootstrap.py <你的 client_id>
 - 日志应显示找到的博客、贴吧、旅行、对话、日历、邮件和播客数量，调用 DeepSeek，并写回
   `summaries/summary-YYYY-MM-DD.md`。
 - 去 OneDrive 博客文件夹的 `summaries/` 看是否生成了摘要 `.md`。
-- 仓库应出现一个 `chore: rotate OneDrive refresh token [skip ci]` 的自动提交
-  （说明 `rt.enc` 已滚动）。
+- 若 token 发生轮换，日志会出现
+  `Rotated refresh token (ONEDRIVE_REFRESH_TOKEN_ENC Secret updated).`，仓库不会再多出提交。
 
 之后由 `api.cnmas.top` Cloudflare Worker 在北京时间每个偶数 ISO 周的周六 06:00
 发送 `biweekly-summary-event`，GitHub workflow 本身不再使用 `schedule`。Worker 固定传入
@@ -163,7 +166,7 @@ python automation/reminders_daily.py --test-email you@example.com
 ```
 
 工作流：`.github/workflows/Reminder-Daily.yml`，与 `summarize` 共用
-`onedrive-token` 并发组和 `rt.enc`。依赖 `lunardate`（见 `requirements.txt`）。
+`onedrive-token` 并发组和 `ONEDRIVE_REFRESH_TOKEN_ENC` Secret。依赖 `lunardate`（见 `requirements.txt`）。
 
 ---
 

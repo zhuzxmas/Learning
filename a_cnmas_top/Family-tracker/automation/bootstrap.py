@@ -9,11 +9,11 @@ inspection -- e.g. home wifi or phone hotspot):
      "device code" flow (no browser redirect / no localhost needed).
   2. Obtains a long-lived *refresh token* (thanks to the offline_access scope).
   3. Generates a symmetric encryption key (Fernet) = TOKEN_ENC_KEY.
-  4. Encrypts the refresh token and writes it to  automation/rt.enc .
+  4. Encrypts the refresh token (no file is written).
   5. Prints the values you must paste into GitHub repo Secrets.
 
-Afterwards the scheduled Action self-maintains the rolling refresh token inside
-rt.enc (committed back to the repo with the built-in GITHUB_TOKEN, no PAT).
+Afterwards the scheduled Action self-maintains the rolling refresh token in the
+ONEDRIVE_REFRESH_TOKEN_ENC Secret (no repo commit, no rt.enc file).
 
 USAGE:
     pip install requests cryptography
@@ -30,7 +30,6 @@ The Application (client) ID comes from your Entra app registration
 
 import sys
 import time
-import os
 import requests
 from cryptography.fernet import Fernet
 
@@ -43,9 +42,6 @@ TOKEN_URL = AUTHORITY + "/oauth2/v2.0/token"
 # Calendars.Read lets the summarizer read calendar events, Mail.Read lets it
 # read the personal inbox and sent items for the digest.
 SCOPES = "offline_access Files.ReadWrite.All User.Read Calendars.Read Mail.Read"
-
-HERE = os.path.dirname(os.path.abspath(__file__))
-RT_ENC_PATH = os.path.join(HERE, "rt.enc")
 
 
 def main():
@@ -107,27 +103,23 @@ def main():
               "personal accounts + public client flows.")
         sys.exit(1)
 
-    # 3. Generate the encryption key and 4. encrypt the refresh token to rt.enc.
+    # 3. Generate the encryption key and 4. encrypt the refresh token.
     enc_key = Fernet.generate_key()          # bytes, url-safe base64
     f = Fernet(enc_key)
-    token_blob = f.encrypt(refresh_token.encode("utf-8"))
-    with open(RT_ENC_PATH, "wb") as fh:
-        fh.write(token_blob)
+    token_blob = f.encrypt(refresh_token.encode("utf-8")).decode("ascii")
 
-    # 5. Tell the user what to configure.
-    print("\nSUCCESS. Wrote encrypted refresh token to:")
-    print("   ", RT_ENC_PATH)
+    # 5. Tell the user what to configure. The token is never written to disk.
+    print("\nSUCCESS. Nothing was written to the repository.")
     print("\nNow set these GitHub repository Secrets "
           "(Settings -> Secrets and variables -> Actions):\n")
-    print("  ONEDRIVE_CLIENT_ID     =", client_id)
-    print("  TOKEN_ENC_KEY          =", enc_key.decode("utf-8"))
-    print("  ONEDRIVE_REFRESH_TOKEN =", refresh_token)
-    print("  DEEPSEEK_API_KEY       = <your DeepSeek API key>")
-    print("\nThen commit automation/rt.enc to the repo. The Action will keep it "
-          "rotated from then on.")
-    print("\nIMPORTANT: rt.enc is only safe to commit because it is encrypted "
-          "with TOKEN_ENC_KEY, which lives ONLY in Secrets. Never commit "
-          "TOKEN_ENC_KEY or the plaintext refresh token.")
+    print("  ONEDRIVE_CLIENT_ID         =", client_id)
+    print("  TOKEN_ENC_KEY              =", enc_key.decode("utf-8"))
+    print("  ONEDRIVE_REFRESH_TOKEN_ENC =", token_blob)
+    print("  DEEPSEEK_API_KEY           = <your DeepSeek API key>")
+    print("\nThe Action rotates ONEDRIVE_REFRESH_TOKEN_ENC in place using "
+          "GH_PAT_SECRETS; no rt.enc file is committed any more.")
+    print("\nIMPORTANT: never commit TOKEN_ENC_KEY or the plaintext refresh "
+          "token. The encrypted value belongs in GitHub Secrets only.")
 
 
 if __name__ == "__main__":

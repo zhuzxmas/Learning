@@ -99,7 +99,8 @@ proxy configuration does not apply to SMTP. SMTP sends are not automatically
 retried, to avoid duplicate delivery after an ambiguous connection failure.
 
 The original personal OneDrive Secrets (`ONEDRIVE_CLIENT_ID`, `TOKEN_ENC_KEY`,
-`ONEDRIVE_REFRESH_TOKEN`) are still required for reading stock data. Enterprise
+`ONEDRIVE_REFRESH_TOKEN_ENC`, `GH_PAT_SECRETS`, with plaintext
+`ONEDRIVE_REFRESH_TOKEN` as fallback) are still required for reading stock data. Enterprise
 `CLIENT_ID`, `CLIENT_SECRET`, and `TENANT_ID` are no longer injected into these
 mail steps, but other repository workflows still reference them.
 
@@ -276,10 +277,11 @@ Use the workflow's manual inputs to validate or regenerate:
 - `force`: replace the deterministic post if it already exists. Without this,
   an existing post is skipped so manual edits are preserved.
 
-The workflow reuses `ONEDRIVE_CLIENT_ID`, `ONEDRIVE_REFRESH_TOKEN`,
-`TOKEN_ENC_KEY`, `DEEPSEEK_API_KEY`, `PODCAST_FOLDER_SHARE_URL`, and
-`QY_Wechat_API_Key`. It shares the `onedrive-token` concurrency group and
-commits a rotated `automation/rt.enc` in the same way as the other automations.
+The workflow reuses `ONEDRIVE_CLIENT_ID`, `ONEDRIVE_REFRESH_TOKEN_ENC`,
+`ONEDRIVE_REFRESH_TOKEN`, `TOKEN_ENC_KEY`, `GH_PAT_SECRETS`, `DEEPSEEK_API_KEY`,
+`PODCAST_FOLDER_SHARE_URL`, and `QY_Wechat_API_Key`. It shares the
+`onedrive-token` concurrency group and writes a rotated token back to the
+`ONEDRIVE_REFRESH_TOKEN_ENC` Secret instead of committing `rt.enc`.
 Enterprise WeChat receives a result-specific message for published, skipped,
 dry-run, and failed executions; published/skipped messages link directly to the
 editable annual blog post. If `QY_Wechat_API_Key` is absent, notification steps
@@ -290,7 +292,7 @@ Required GitHub secrets (most already exist for the digest / stock mail):
 | Secret | Use |
 | --- | --- |
 | `ONEDRIVE_CLIENT_ID` | Same Entra app as the digest |
-| `ONEDRIVE_REFRESH_TOKEN` / `TOKEN_ENC_KEY` | OneDrive auth + `rt.enc` rotation |
+| `ONEDRIVE_REFRESH_TOKEN_ENC` / `TOKEN_ENC_KEY` / `GH_PAT_SECRETS` | OneDrive auth + Secret rotation (plaintext `ONEDRIVE_REFRESH_TOKEN` is the bootstrap fallback) |
 | `QY_Wechat_API_Key` | Enterprise WeChat group robot webhook |
 | `STOCK_MAIL_FROM` | SMTP sender (cnmas.top) |
 | `STOCK_MAIL_SMTP_PASSWORD` | SMTP password |
@@ -324,8 +326,9 @@ Deployment requirements:
 1. Push `.github/workflows/video-transcode.yml` and
    `automation/video_transcode.py` to the default branch.
 2. Ensure these existing GitHub Actions secrets are configured:
-   `ONEDRIVE_CLIENT_ID`, `ONEDRIVE_REFRESH_TOKEN`, `TOKEN_ENC_KEY`, and
-   `QY_Wechat_API_Key`.
+   `ONEDRIVE_CLIENT_ID`, `ONEDRIVE_REFRESH_TOKEN_ENC`, `TOKEN_ENC_KEY`,
+   `GH_PAT_SECRETS`, and `QY_Wechat_API_Key` (plaintext `ONEDRIVE_REFRESH_TOKEN`
+   remains as a fallback until migration completes).
 3. Replace the code in the `api.cnmas.top` Cloudflare Worker with the latest
    `tools/deepseek-worker.js` and deploy it. The route reuses
    `ALLOWED_EMAILS` and the existing `GH_DISPATCH_TOKEN`; no browser-visible
@@ -348,3 +351,9 @@ January 10 it also dispatches the annual summary; both workflows share the
 To retry a specific job manually, run the **Video transcode** workflow with its
 UUID. Leaving the UUID empty runs cleanup. Videos are never stored as GitHub
 Artifacts.
+
+Because the repository is public, the worker runs with `--quiet` by default:
+logs print one summary line per run (and only a failure stage, not the Graph
+response body) instead of the manifest paths, file names, or per-job detail.
+Enable the workflow's `verbose` input to restore detailed logs for a single
+debugging run.

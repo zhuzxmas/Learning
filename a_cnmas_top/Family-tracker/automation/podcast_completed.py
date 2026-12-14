@@ -452,9 +452,6 @@ def authenticate():
     access_token, new_token = summarize.redeem(client_id, refresh_token)
     if new_token and new_token != refresh_token:
         summarize.save_refresh_token(fernet, new_token)
-        print("Rotated refresh token (rt.enc updated).")
-    else:
-        summarize.save_refresh_token(fernet, new_token or refresh_token)
     return access_token
 
 
@@ -483,7 +480,7 @@ def main():
     current, _ = read_history(token, base)
 
     metadata = collect_metadata(episode)
-    print("Metadata:", metadata.get("showTitle") or "-", "/", metadata.get("title") or "-")
+    print("Metadata: fetched")
     record = {
         "id": "apple:" + episode["episode_id"],
         "source": "apple-podcasts",

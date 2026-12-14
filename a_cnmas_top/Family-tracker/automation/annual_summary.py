@@ -1105,9 +1105,8 @@ def authenticate():
     fernet = Fernet(key.encode("utf-8"))
     refresh = summarize.load_refresh_token(fernet)
     token, new_refresh = summarize.redeem(client_id, refresh)
-    summarize.save_refresh_token(fernet, new_refresh or refresh)
     if new_refresh and new_refresh != refresh:
-        print("Rotated OneDrive refresh token (rt.enc updated).")
+        summarize.save_refresh_token(fernet, new_refresh)
     return token
 
 

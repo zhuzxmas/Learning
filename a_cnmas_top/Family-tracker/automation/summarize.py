@@ -5,17 +5,20 @@ travel records, AI-chat logs, and calendar events from personal OneDrive, asks
 DeepSeek to write a combined Chinese Markdown summary, and writes it back to
 the blog folder's summaries/ subfolder.
 
-Auth (personal OneDrive, no PAT):
-  - The rolling refresh token lives encrypted in  automation/rt.enc  (committed
-    to the repo). We decrypt it with TOKEN_ENC_KEY (a GitHub Secret), redeem it
-    for an access token + a NEW refresh token, then re-encrypt and overwrite
-    rt.enc. The workflow commits the updated rt.enc back with GITHUB_TOKEN.
-  - First run (no rt.enc) falls back to the ONEDRIVE_REFRESH_TOKEN Secret.
+Auth (personal OneDrive, no repo commit):
+  - The rolling refresh token lives in the ONEDRIVE_REFRESH_TOKEN_ENC Secret,
+    Fernet-encrypted with TOKEN_ENC_KEY. We decrypt it, redeem it for an access
+    token + a NEW refresh token, then re-encrypt and write it back to the same
+    Secret via the GitHub Secrets API (GH_PAT_SECRETS PAT).
+  - A legacy local rt.enc, then the plaintext ONEDRIVE_REFRESH_TOKEN Secret,
+    are used as fallbacks while migrating.
 
 Required environment variables (from GitHub Secrets):
-  ONEDRIVE_CLIENT_ID       Entra app (client) id
-  TOKEN_ENC_KEY            Fernet key used to encrypt rt.enc
-  ONEDRIVE_REFRESH_TOKEN   initial refresh token (first-run fallback)
+  ONEDRIVE_CLIENT_ID           Entra app (client) id
+  TOKEN_ENC_KEY                Fernet key used to encrypt the token
+  ONEDRIVE_REFRESH_TOKEN_ENC   encrypted rolling refresh token (preferred)
+  GH_PAT_SECRETS               PAT with Secrets write (rotation)
+  ONEDRIVE_REFRESH_TOKEN       initial refresh token (first-run fallback)
   DEEPSEEK_API_KEY         DeepSeek API key
 Optional:
   SUMMARY_DAYS             look-back window in days (default 14; also used for
@@ -167,35 +170,27 @@ def fail(msg, code=1):
 
 
 # ---- auth -----------------------------------------------------------------
+# The rolling refresh token lives in the ONEDRIVE_REFRESH_TOKEN_ENC GitHub
+# Secret (Fernet-encrypted with TOKEN_ENC_KEY); see onedrive_token.py.
 def load_refresh_token(fernet):
-    if os.path.exists(RT_ENC_PATH):
-        try:
-            with open(RT_ENC_PATH, "rb") as fh:
-                return fernet.decrypt(fh.read()).decode("utf-8")
-        except Exception as e:
-            print("WARN: could not decrypt rt.enc (%s); falling back to secret." % e)
-    rt = os.environ.get("ONEDRIVE_REFRESH_TOKEN", "").strip()
-    if not rt:
-        fail("No rt.enc and no ONEDRIVE_REFRESH_TOKEN secret — cannot authenticate.")
-    return rt
+    import onedrive_token
+
+    try:
+        return onedrive_token.load_refresh_token(fernet, legacy_path=RT_ENC_PATH)
+    except RuntimeError as exc:
+        fail(str(exc))
 
 
 def save_refresh_token(fernet, refresh_token):
-    with open(RT_ENC_PATH, "wb") as fh:
-        fh.write(fernet.encrypt(refresh_token.encode("utf-8")))
+    import onedrive_token
+
+    onedrive_token.persist_refresh_token(refresh_token, cipher=fernet)
 
 
 def redeem(client_id, refresh_token):
-    r = requests.post(TOKEN_URL, data={
-        "grant_type": "refresh_token",
-        "client_id": client_id,
-        "refresh_token": refresh_token,
-        "scope": SCOPES,
-    })
-    if not r.ok:
-        fail("token refresh failed: %s %s" % (r.status_code, r.text))
-    d = r.json()
-    return d["access_token"], d.get("refresh_token", refresh_token)
+    import onedrive_token
+
+    return onedrive_token.redeem(client_id, refresh_token, scopes=SCOPES)
 
 
 # ---- Graph helpers --------------------------------------------------------
@@ -1545,10 +1540,6 @@ def run_summary():
     access_token, new_rt = redeem(client_id, refresh_token)
     if new_rt and new_rt != refresh_token:
         save_refresh_token(fernet, new_rt)
-        print("Rotated refresh token (rt.enc updated).")
-    else:
-        # Ensure rt.enc exists even on the very first (secret-based) run.
-        save_refresh_token(fernet, new_rt or refresh_token)
 
     window = beijing_window(configured_beijing_now())
     cutoff = window["start_utc"].strftime("%Y-%m-%dT%H:%M:%SZ")

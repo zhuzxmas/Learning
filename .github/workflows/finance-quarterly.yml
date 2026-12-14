@@ -13,12 +13,13 @@ on:
   repository_dispatch:
     types: [finance-batch-stock-event, finance-batch-scheduled-event]
 
-# Allow the rotated rt.enc to be committed back to the repo.
+# The rotated refresh token is written to the ONEDRIVE_REFRESH_TOKEN_ENC
+# Secret, so repository write access is no longer needed.
 permissions:
-  contents: write
+  contents: read
 
-# Share a single concurrency group with the OneDrive summarizer so the two
-# workflows can never run at the same time and clobber the shared rt.enc.
+# Share a single concurrency group with the other OneDrive jobs so two runs
+# never rotate the shared refresh token simultaneously.
 concurrency:
   group: onedrive-token
   cancel-in-progress: false
@@ -46,6 +47,8 @@ jobs:
         ONEDRIVE_CLIENT_ID: ${{ secrets.ONEDRIVE_CLIENT_ID }}
         TOKEN_ENC_KEY: ${{ secrets.TOKEN_ENC_KEY }}
         ONEDRIVE_REFRESH_TOKEN: ${{ secrets.ONEDRIVE_REFRESH_TOKEN }}
+        ONEDRIVE_REFRESH_TOKEN_ENC: ${{ secrets.ONEDRIVE_REFRESH_TOKEN_ENC }}
+        GH_PAT_SECRETS: ${{ secrets.GH_PAT_SECRETS }}
         # When triggered for a single stock via repository_dispatch
         # (finance-batch-stock-event), client_payload.stock limits the run to
         # that code. Empty on schedule/manual runs -> whole stock_list.csv.
@@ -65,35 +68,10 @@ jobs:
         ONEDRIVE_CLIENT_ID: ${{ secrets.ONEDRIVE_CLIENT_ID }}
         TOKEN_ENC_KEY: ${{ secrets.TOKEN_ENC_KEY }}
         ONEDRIVE_REFRESH_TOKEN: ${{ secrets.ONEDRIVE_REFRESH_TOKEN }}
+        ONEDRIVE_REFRESH_TOKEN_ENC: ${{ secrets.ONEDRIVE_REFRESH_TOKEN_ENC }}
+        GH_PAT_SECRETS: ${{ secrets.GH_PAT_SECRETS }}
         STOCK_MAIL_SMTP_PASSWORD: ${{ secrets.STOCK_MAIL_SMTP_PASSWORD }}
         STOCK_MAIL_FROM: ${{ secrets.STOCK_MAIL_FROM }}
         STOCK_MAIL_FROM_NAME: ${{ vars.STOCK_MAIL_FROM_NAME }}
         STOCK_MAIL_TO: ${{ secrets.STOCK_MAIL_TO }}
       run: python -u send_chip_ranking_mail.py
-
-    - name: Commit rotated refresh token
-      run: |
-        rt="a_cnmas_top/Family-tracker/automation/rt.enc"
-        if ! git diff --quiet -- "$rt"; then
-          git config user.name  "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add "$rt"
-          git commit -m "chore: rotate OneDrive refresh token [skip ci]"
-          # main may have advanced while the batch ran (other commits). Only
-          # rt.enc is local and no other token-writer runs concurrently (see the
-          # concurrency group), so rebase onto the latest main and retry.
-          pushed=""
-          for i in 1 2 3 4 5; do
-            if git pull --rebase --autostash origin main && git push; then
-              pushed="yes"; break
-            fi
-            echo "push attempt $i failed; retrying after a short pause..."
-            sleep $(( (RANDOM % 5) + 3 ))
-          done
-          if [ -z "$pushed" ]; then
-            echo "::error::Could not push rotated rt.enc after 5 attempts."
-            exit 1
-          fi
-        else
-          echo "rt.enc unchanged; nothing to commit."
-        fi

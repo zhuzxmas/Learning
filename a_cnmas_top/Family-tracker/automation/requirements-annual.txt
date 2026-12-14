@@ -4,3 +4,4 @@ lunardate
 matplotlib
 jieba
 wordcloud
+pynacl

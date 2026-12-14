@@ -5,3 +5,5 @@ config.cfg
 HUAWEI_HEALTH_20240916201455
 *.pyc
 migrate_apply.log
+# Rotated OneDrive refresh token now lives in the ONEDRIVE_REFRESH_TOKEN_ENC Secret.
+a_cnmas_top/Family-tracker/automation/rt.enc

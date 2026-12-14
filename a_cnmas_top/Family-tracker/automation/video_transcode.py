@@ -15,7 +15,6 @@ import uuid
 from urllib.parse import quote
 
 import requests
-from cryptography.fernet import Fernet
 
 
 GRAPH = "https://graph.microsoft.com/v1.0"
@@ -33,6 +32,13 @@ UPLOAD_CHUNK = 10 * 1024 * 1024  # Multiple of Graph's required 320 KiB.
 WECOM_URL = "https://qyapi.weixin.qq.com/cgi-bin/webhook/send"
 JOB_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$")
 TRANSIENT = {408, 429, 500, 502, 503, 504}
+QUIET = False
+
+
+def log(message):
+    """Per-job detail: printed only in verbose mode (logs are public)."""
+    if not QUIET:
+        print(message)
 
 
 class JobError(RuntimeError):
@@ -100,7 +106,7 @@ class GraphClient:
             else:
                 if response.status_code not in TRANSIENT:
                     return response
-                last = RuntimeError("HTTP %s: %s" % (response.status_code, response.text[:300]))
+                last = RuntimeError("HTTP %s" % response.status_code)
             if attempt + 1 < attempts:
                 time.sleep(attempt + 1)
         raise JobError("Graph request failed: %s" % last, "graph", True)
@@ -125,8 +131,8 @@ class GraphClient:
     def require(response, action, allowed=()):
         if response.ok or response.status_code in allowed:
             return response
-        raise JobError("%s failed: HTTP %s %s" % (
-            action, response.status_code, response.text[:500]), "graph",
+        raise JobError("%s failed: HTTP %s" % (
+            action, response.status_code), "graph",
             response.status_code in TRANSIENT)
 
     def read_bytes(self, path):
@@ -243,8 +249,7 @@ class GraphClient:
                         except ValueError as exc:
                             raise JobError("invalid upload session status: %s" % exc,
                                            "upload", True) from exc
-                    last = RuntimeError("HTTP %s: %s" % (
-                        result.status_code, result.text[:300]))
+                    last = RuntimeError("HTTP %s" % result.status_code)
                     if result.status_code not in TRANSIENT:
                         break
                 if attempt < 3:
@@ -282,9 +287,8 @@ class GraphClient:
                     recoveries = 0
                     continue
                 if uploaded is not None and uploaded.status_code not in TRANSIENT:
-                    raise JobError("upload chunk failed: HTTP %s %s" % (
-                        uploaded.status_code, uploaded.text[:300]), "upload",
-                        False)
+                    raise JobError("upload chunk failed: HTTP %s" % uploaded.status_code,
+                                   "upload", False)
                 recoveries += 1
                 if recoveries > 4:
                     detail = "network error" if uploaded is None else "HTTP %s" % uploaded.status_code
@@ -295,32 +299,20 @@ class GraphClient:
 
 
 def authenticate(session=None):
+    import onedrive_token
+
     client_id = os.environ.get("ONEDRIVE_CLIENT_ID", "").strip()
-    key = os.environ.get("TOKEN_ENC_KEY", "").strip()
-    if not client_id or not key:
-        raise JobError("ONEDRIVE_CLIENT_ID and TOKEN_ENC_KEY are required", "auth", False)
-    fernet = Fernet(key.encode())
-    refresh = None
-    if os.path.exists(RT_ENC_PATH):
-        try:
-            with open(RT_ENC_PATH, "rb") as handle:
-                refresh = fernet.decrypt(handle.read()).decode()
-        except Exception as exc:
-            print("WARN: cannot decrypt rt.enc; using secret: %s" % exc)
-    refresh = refresh or os.environ.get("ONEDRIVE_REFRESH_TOKEN", "").strip()
-    if not refresh:
-        raise JobError("no usable OneDrive refresh token", "auth", False)
-    http = session or requests
-    response = http.post(TOKEN_URL, data={
-        "grant_type": "refresh_token", "client_id": client_id,
-        "refresh_token": refresh, "scope": SCOPES}, timeout=30)
-    if not response.ok:
-        raise JobError("token refresh failed: HTTP %s" % response.status_code, "auth", True)
-    data = response.json()
-    rotated = data.get("refresh_token") or refresh
-    with open(RT_ENC_PATH, "wb") as handle:
-        handle.write(fernet.encrypt(rotated.encode()))
-    return data["access_token"]
+    if not client_id:
+        raise JobError("ONEDRIVE_CLIENT_ID is required", "auth", False)
+    try:
+        cipher = onedrive_token.fernet()
+        refresh = onedrive_token.load_refresh_token(cipher, legacy_path=RT_ENC_PATH)
+    except RuntimeError as exc:
+        raise JobError(str(exc), "auth", False) from exc
+    access_token, rotated = onedrive_token.redeem(client_id, refresh, scopes=SCOPES)
+    if rotated and rotated != refresh:
+        onedrive_token.persist_refresh_token(rotated, cipher=cipher)
+    return access_token
 
 
 def validate_manifest(manifest, job_id):
@@ -560,7 +552,7 @@ def process_job(graph, job_id):
         output_ready = output_matches_manifest(output_metadata, manifest)
         reference_ready = output_ready and target_has_final_ref(graph, manifest, job_id)
         if manifest.get("status") == "completed" and reference_ready:
-            print("Job %s is already completed." % job_id)
+            log("Job %s is already completed." % job_id)
             return manifest
         if manifest.get("status") not in ("bound", "failed", "processing", "transcoding", "uploading", "updating-reference"):
             raise JobError("manifest status is not processable", "manifest", False)
@@ -629,12 +621,14 @@ def process_job(graph, job_id):
 def cleanup(graph, now=None, limit=100):
     now = now or utcnow()
     handled = 0
+    scanned = 0
     for item in graph.list_jobs() or []:
         if handled >= limit:
             break
         name = str(item.get("name") or "")
         if not re.fullmatch(r"[0-9a-f-]{36}\.json", name):
             continue
+        scanned += 1
         job_id = name[:-5]
         try:
             validate_job_id(job_id)
@@ -653,16 +647,16 @@ def cleanup(graph, now=None, limit=100):
                 continue
             if source_item:
                 if not source_matches_manifest(source_item, manifest):
-                    print("WARN: cleanup skipped %s: source identity mismatch" % job_id)
+                    log("WARN: cleanup skipped %s: source identity mismatch" % job_id)
                     continue
                 if not output_matches_manifest(output_item, manifest):
-                    print("WARN: cleanup skipped %s: output identity mismatch" % job_id)
+                    log("WARN: cleanup skipped %s: output identity mismatch" % job_id)
                     continue
                 if not target_has_final_ref(graph, manifest, job_id):
-                    print("WARN: cleanup skipped %s: final reference missing" % job_id)
+                    log("WARN: cleanup skipped %s: final reference missing" % job_id)
                     continue
                 if not graph.delete_item(source_item):
-                    print("WARN: cleanup skipped %s: source changed concurrently" % job_id)
+                    log("WARN: cleanup skipped %s: source changed concurrently" % job_id)
                     continue
                 update_manifest(graph, job_id, {"sourceDeletedAt": iso(now), "stage": "cleaned"})
                 handled += 1
@@ -675,26 +669,37 @@ def cleanup(graph, now=None, limit=100):
                     if graph.delete_item(manifest_item):
                         handled += 1
         except Exception as exc:
-            print("WARN: cleanup skipped %s: %s" % (name, exc))
-    print("Cleanup changed %d job(s)." % handled)
+            log("WARN: cleanup skipped %s: %s" % (name, type(exc).__name__))
+    print("Cleanup: changed %d job(s), scanned %d." % (handled, scanned))
     return handled
 
 
 def main(argv=None):
+    global QUIET
     parser = argparse.ArgumentParser()
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--job-id")
     group.add_argument("--cleanup", action="store_true")
+    parser.add_argument(
+        "--quiet", action="store_true",
+        help="print one summary line instead of per-job detail (public logs)")
     args = parser.parse_args(argv)
+    QUIET = bool(args.quiet)
     try:
         graph = GraphClient(authenticate())
         graph.resolve_blog()
         if args.cleanup:
             cleanup(graph)
         else:
-            process_job(graph, validate_job_id(args.job_id))
+            job_id = validate_job_id(args.job_id)
+            process_job(graph, job_id)
+            print("Transcode: completed")
     except Exception as exc:
-        print("ERROR: %s" % exc, file=sys.stderr)
+        stage = getattr(exc, "stage", "unknown")
+        if QUIET:
+            print("ERROR: video job failed (stage=%s)" % stage, file=sys.stderr)
+        else:
+            print("ERROR: %s" % exc, file=sys.stderr)
         return 1
     return 0
 

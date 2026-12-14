@@ -20,7 +20,7 @@ on:
     types: [podcast-completed-event]
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: onedrive-token
@@ -51,23 +51,12 @@ jobs:
           PODCAST_FOLDER_SHARE_URL: ${{ secrets.PODCAST_FOLDER_SHARE_URL }}
           ONEDRIVE_CLIENT_ID: ${{ secrets.ONEDRIVE_CLIENT_ID }}
           ONEDRIVE_REFRESH_TOKEN: ${{ secrets.ONEDRIVE_REFRESH_TOKEN }}
+          ONEDRIVE_REFRESH_TOKEN_ENC: ${{ secrets.ONEDRIVE_REFRESH_TOKEN_ENC }}
           TOKEN_ENC_KEY: ${{ secrets.TOKEN_ENC_KEY }}
+          GH_PAT_SECRETS: ${{ secrets.GH_PAT_SECRETS }}
           QY_WECHAT_API_KEY: ${{ secrets.QY_Wechat_API_Key }}
         run: python -u a_cnmas_top/Family-tracker/automation/podcast_completed.py
 
-      - name: Commit rotated refresh token
-        if: always()
-        run: |
-          rt="a_cnmas_top/Family-tracker/automation/rt.enc"
-          if ! git diff --quiet -- "$rt"; then
-            git config user.name  "github-actions[bot]"
-            git config user.email "github-actions[bot]@users.noreply.github.com"
-            git add "$rt"
-            git commit -m "chore: rotate OneDrive refresh token [skip ci]"
-            git push
-          else
-            echo "rt.enc unchanged; nothing to commit."
-          fi
 
       - name: Notify failure
         if: failure()

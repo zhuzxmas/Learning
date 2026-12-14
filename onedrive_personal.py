@@ -39,11 +39,16 @@ TOKEN_URL = AUTHORITY + "/oauth2/v2.0/token"
 GRAPH = "https://graph.microsoft.com/v1.0"
 SCOPES = "offline_access Files.ReadWrite.All User.Read"
 
-# Shared encrypted refresh token, committed in the Family-tracker automation
-# folder and rotated by the summarizer workflow.
+# Shared refresh token lives in the ONEDRIVE_REFRESH_TOKEN_ENC GitHub Secret;
+# the rotated value is written back by the Family-tracker token helper.
 _HERE = os.path.dirname(os.path.abspath(__file__))
-RT_ENC_PATH = os.path.join(
-    _HERE, "a_cnmas_top", "Family-tracker", "automation", "rt.enc")
+_AUTOMATION_DIR = os.path.join(
+    _HERE, "a_cnmas_top", "Family-tracker", "automation")
+if _AUTOMATION_DIR not in sys.path:
+    sys.path.insert(0, _AUTOMATION_DIR)
+RT_ENC_PATH = os.path.join(_AUTOMATION_DIR, "rt.enc")
+
+import onedrive_token  # noqa: E402  (needs the sys.path entry above)
 
 APP_ROOT = os.environ.get("ONEDRIVE_APP_ROOT", "Apps/StockBatchTracker").strip("/")
 
@@ -81,26 +86,14 @@ class OneDrivePersonal:
         # mid-run re-auth doesn't replay an already-consumed (single-use) RT.
         if self._refresh_token:
             return self._refresh_token
-        if os.path.exists(RT_ENC_PATH):
-            try:
-                with open(RT_ENC_PATH, "rb") as fh:
-                    return self._fernet.decrypt(fh.read()).decode("utf-8")
-            except Exception as e:  # noqa: BLE001
-                print("WARN: could not decrypt rt.enc (%s); "
-                      "falling back to ONEDRIVE_REFRESH_TOKEN." % e)
-        rt = os.environ.get("ONEDRIVE_REFRESH_TOKEN", "").strip()
-        if not rt:
-            raise RuntimeError(
-                "No rt.enc and no ONEDRIVE_REFRESH_TOKEN — cannot authenticate.")
-        return rt
+        return onedrive_token.load_refresh_token(
+            self._fernet, legacy_path=RT_ENC_PATH)
 
     def _save_refresh_token(self, refresh_token):
         if self.rt_readonly:
-            print("ONEDRIVE_RT_READONLY set — not rewriting rt.enc "
-                  "(shared token left untouched).")
+            print("ONEDRIVE_RT_READONLY set - shared token left untouched.")
             return
-        with open(RT_ENC_PATH, "wb") as fh:
-            fh.write(self._fernet.encrypt(refresh_token.encode("utf-8")))
+        onedrive_token.persist_refresh_token(refresh_token, cipher=self._fernet)
 
     def authenticate(self):
         refresh_token = self._load_refresh_token()
@@ -122,10 +115,6 @@ class OneDrivePersonal:
         self._refresh_token = new_rt or refresh_token   # keep rotating RT in memory
         if new_rt and new_rt != refresh_token:
             self._save_refresh_token(new_rt)
-            if not self.rt_readonly:
-                print("Rotated refresh token (rt.enc updated).")
-        else:
-            self._save_refresh_token(new_rt or refresh_token)
         print("Personal-OneDrive access token obtained.")
         return self.access_token
 

@@ -527,7 +527,6 @@ def authenticate():
     access_token, new_token = summarize.redeem(client_id, refresh_token)
     if new_token and new_token != refresh_token:
         summarize.save_refresh_token(fernet, new_token)
-        print("Rotated OneDrive refresh token (rt.enc updated).")
     folder = summarize.resolve_folder(access_token, OTHER_TRACKER_FOLDER_SHARE_URL)
     return access_token, folder, summarize
 
@@ -612,20 +611,20 @@ def run(args):
         print("No reminders due on %s." % today.isoformat())
         return 0
 
-    for entry in entries:
-        target = mask_email(entry["email"]) if entry["channel"] == "email" else "wecom"
-        print("Due: %s | %s | %s" % (item_title(entry["record"]), entry["next"]["date"], target))
+    wecom_due = len([e for e in entries if e["channel"] == "wecom"])
+    email_due = len(entries) - wecom_due
+    print("Due: %d WeCom, %d email." % (wecom_due, email_due))
 
     if args.dry_run:
         wecom_entries = [e for e in entries if e["channel"] == "wecom"]
         if include_important or wecom_entries:
             content, included = pack_wecom_message(wecom_entries, today, include_important)
-            print("\n--- WeCom ---\n" + content)
+            print("DRY RUN WeCom: %d item(s), %d bytes." % (
+                len(included), len(content.encode("utf-8"))))
             if len(included) < len(wecom_entries):
-                print("\n%d WeCom item(s) omitted by the byte limit." % (len(wecom_entries) - len(included)))
-        for email, group in group_email_entries([e for e in entries if e["channel"] == "email"]).items():
-            subject, body, _ = build_email(group, today)
-            print("\n--- Email to %s ---\nSubject: %s\n%s" % (mask_email(email), subject, body))
+                print("%d WeCom item(s) omitted by the byte limit." % (len(wecom_entries) - len(included)))
+        for _email, group in group_email_entries([e for e in entries if e["channel"] == "email"]).items():
+            print("DRY RUN email: %d item(s)." % len(group))
         return 0
 
     errors = []
@@ -644,8 +643,8 @@ def run(args):
                 len(included), ", %d omitted by byte limit" % omitted if omitted else ""
             ))
         except Exception as exc:  # noqa: BLE001 - keep email delivery alive
-            errors.append("WeCom: %s" % exc)
-            print("WARN: WeCom failed: %s" % exc)
+            errors.append("WeCom: %s" % type(exc).__name__)
+            print("WARN: WeCom delivery failed (%s)." % type(exc).__name__)
 
     email_groups = group_email_entries([e for e in entries if e["channel"] == "email"])
     for email, group in email_groups.items():
@@ -655,8 +654,8 @@ def run(args):
             mark_sent(sent, group, now_iso)
             print("Email sent to %s (%d items)." % (mask_email(email), len(group)))
         except Exception as exc:  # noqa: BLE001
-            errors.append("Email %s: %s" % (mask_email(email), exc))
-            print("WARN: email to %s failed: %s" % (mask_email(email), exc))
+            errors.append("Email %s: %s" % (mask_email(email), type(exc).__name__))
+            print("WARN: email to %s failed (%s)." % (mask_email(email), type(exc).__name__))
 
     prune_sent(sent, today)
     put_json(token, folder, SENT_FILE, sent)
