@@ -227,8 +227,8 @@ Setup (one time, in the Cloudflare dashboard):
    UTC 20:00 (Beijing 04:00, reminder), plus UTC 22:00 (Beijing next-day 06:00,
    biweekly-summary check). The Worker routes by Beijing date/hour:
    hour `4` runs `reminder-daily`; hour `16` runs finance and self-skips
-   Saturday/Sunday; hour `20` dispatches `annual-summary-event` only on January
-   10 and is a no-op on every other date; hour `6` dispatches
+   Saturday/Sunday; hour `20` dispatches `video-cleanup-event` every day and
+   additionally dispatches `annual-summary-event` on January 10; hour `6` dispatches
    `biweekly-summary-event` only on Beijing Saturday in an even ISO week. One
    trigger therefore serves all four jobs while preserving the Free plan's five
    account-wide Cron Trigger slots.
@@ -339,6 +339,11 @@ until the Action replaces it. Successful source MOV files are retained for
 seven days and then deleted through Microsoft Graph into the OneDrive recycle
 bin. Failed jobs retain the MOV for diagnosis and retry. Job manifests remain
 for a 30-day audit window after successful cleanup.
+
+Cleanup does not use a GitHub Actions `schedule`. The existing Cloudflare Cron
+invocation at Beijing 20:00 dispatches `video-cleanup-event` every day. On
+January 10 it also dispatches the annual summary; both workflows share the
+`onedrive-token` concurrency group and therefore run serially.
 
 To retry a specific job manually, run the **Video transcode** workflow with its
 UUID. Leaving the UUID empty runs cleanup. Videos are never stored as GitHub

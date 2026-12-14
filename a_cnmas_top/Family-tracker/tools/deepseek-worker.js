@@ -84,6 +84,7 @@ const GH_DETAIL_MAIL_EVENT = "stock-detail-mail-event";
 const GH_WALLPAPER_DISPATCH_EVENT = "ms-power-automate-event";
 const GH_PODCAST_EVENT = "podcast-completed-event";
 const GH_VIDEO_TRANSCODE_EVENT = "video-transcode-event";
+const GH_VIDEO_CLEANUP_EVENT = "video-cleanup-event";
 // Life reminders: the Cloudflare cron below fires this every day so the GitHub
 // workflow starts immediately instead of waiting in GitHub's schedule queue.
 const GH_REMINDER_DISPATCH_EVENT = "reminder-daily";
@@ -92,7 +93,7 @@ const GH_BIWEEKLY_SUMMARY_EVENT = "biweekly-summary-event";
 // One `0 8,12,20,22 * * *` (UTC) trigger serves all scheduled jobs. Because every
 // firing reports the same `controller.cron`, route by Beijing date/hour instead:
 // 04:00 reminder, even-ISO-week Sat 06:00 summary, 16:00 finance, and
-// Jan 10 20:00 annual summary.
+// 20:00 video cleanup (plus the annual summary on Jan 10).
 const REMINDER_BEIJING_HOUR = 4;
 const BIWEEKLY_SUMMARY_BEIJING_HOUR = 6;
 const FINANCE_BEIJING_HOUR = 16;
@@ -450,6 +451,9 @@ function dispatchLogFields(eventType, payload) {
   }
   if (eventType === GH_VIDEO_TRANSCODE_EVENT) {
     return { dispatch_type: "video_transcode" };
+  }
+  if (eventType === GH_VIDEO_CLEANUP_EVENT) {
+    return { dispatch_type: "video_cleanup", beijing_date: payload.beijing_date };
   }
   if (eventType === GH_STOCK_DISPATCH_EVENT || eventType === GH_DETAIL_MAIL_EVENT) {
     return {
@@ -900,15 +904,20 @@ export default {
       return;
     }
     if (hour === ANNUAL_BEIJING_HOUR) {
-      if (beijing_date.slice(5) !== "01-10") {
+      const tasks = [dispatchGitHub(env, GH_VIDEO_CLEANUP_EVENT, {
+        scheduled: true, beijing_date,
+      })];
+      workerLog("info", "scheduled_video_cleanup", { status: "started", beijing_date });
+      if (beijing_date.slice(5) === "01-10") {
+        const year = Number(beijing_date.slice(0, 4)) - 1;
+        workerLog("info", "scheduled_annual", { status: "started", year, beijing_date });
+        tasks.push(dispatchGitHub(env, GH_ANNUAL_DISPATCH_EVENT, {
+          scheduled: true, year, beijing_date,
+        }));
+      } else {
         workerLog("info", "scheduled_annual", { status: "skipped_date", beijing_date });
-        return;
       }
-      const year = Number(beijing_date.slice(0, 4)) - 1;
-      workerLog("info", "scheduled_annual", { status: "started", year, beijing_date });
-      ctx.waitUntil(dispatchGitHub(env, GH_ANNUAL_DISPATCH_EVENT, {
-        scheduled: true, year, beijing_date,
-      }));
+      ctx.waitUntil(Promise.all(tasks));
       return;
     }
     if (hour === BIWEEKLY_SUMMARY_BEIJING_HOUR) {

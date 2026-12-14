@@ -2,16 +2,13 @@ name: Video transcode
 
 on:
   repository_dispatch:
-    types: [video-transcode-event]
+    types: [video-transcode-event, video-cleanup-event]
   workflow_dispatch:
     inputs:
       job_id:
         description: Video job UUID (leave empty to run cleanup)
         required: false
         type: string
-  schedule:
-    - cron: "23 18 * * *"
-
 permissions:
   contents: write
 
@@ -59,7 +56,7 @@ jobs:
         run: |
           set -euo pipefail
           job_id="${MANUAL_JOB_ID:-${DISPATCH_JOB_ID:-}}"
-          if [[ "${{ github.event_name }}" == "schedule" || -z "$job_id" ]]; then
+          if [[ "${{ github.event.action }}" == "video-cleanup-event" || -z "$job_id" ]]; then
             python a_cnmas_top/Family-tracker/automation/video_transcode.py --cleanup
           else
             python a_cnmas_top/Family-tracker/automation/video_transcode.py --job-id "$job_id"

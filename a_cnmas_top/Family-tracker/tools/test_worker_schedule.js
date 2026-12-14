@@ -78,7 +78,7 @@ async function runReminder(isoTime) {
   return { body: JSON.parse(requests[0].options.body), logs: logs.slice() };
 }
 
-async function runAnnual(isoTime) {
+async function runAtBeijing20(isoTime) {
   requests.length = 0;
   logs.length = 0;
   let promise;
@@ -88,24 +88,10 @@ async function runAnnual(isoTime) {
     { waitUntil(value) { promise = value; } },
   );
   await promise;
-  assert.equal(requests.length, 1);
-  return { body: JSON.parse(requests[0].options.body), logs: logs.slice() };
-}
-
-function runAnnualNoop(isoTime) {
-  requests.length = 0;
-  logs.length = 0;
-  let called = false;
-  context.worker.scheduled(
-    { scheduledTime: Date.parse(isoTime), cron: "0 8,12,20,22 * * *" },
-    { GH_DISPATCH_TOKEN: "test-token" },
-    { waitUntil() { called = true; } },
-  );
-  assert.equal(called, false);
-  assert.equal(requests.length, 0);
-  assert.deepEqual(plain(logs[0].value), {
-    event: "scheduled_annual", status: "skipped_date", beijing_date: isoTime.slice(0, 10),
-  });
+  return {
+    bodies: requests.map((request) => JSON.parse(request.options.body)),
+    logs: logs.slice(),
+  };
 }
 
 async function runBiweekly(isoTime) {
@@ -171,15 +157,30 @@ function runBiweeklyNoop(isoTime, expectedStatus) {
   assert.deepEqual(reminderWeekend.body.client_payload,
     { scheduled: true, beijing_date: "2026-12-06" });
 
-  // UTC noon is Beijing 20:00. It dispatches only on January 10.
-  const annual = await runAnnual("2027-01-10T12:00:00Z");
-  assert.equal(annual.body.event_type, "annual-summary-event");
-  assert.deepEqual(annual.body.client_payload,
+  // UTC noon is Beijing 20:00. Cleanup runs daily; annual also runs on January 10.
+  const normalCleanup = await runAtBeijing20("2027-01-09T12:00:00Z");
+  assert.equal(normalCleanup.bodies.length, 1);
+  assert.equal(normalCleanup.bodies[0].event_type, "video-cleanup-event");
+  assert.deepEqual(normalCleanup.bodies[0].client_payload,
+    { scheduled: true, beijing_date: "2027-01-09" });
+  assert.deepEqual(plain(normalCleanup.logs[0].value),
+    { event: "scheduled_video_cleanup", status: "started", beijing_date: "2027-01-09" });
+  assert.deepEqual(plain(normalCleanup.logs[1].value),
+    { event: "scheduled_annual", status: "skipped_date", beijing_date: "2027-01-09" });
+  assert.equal(normalCleanup.logs[2].value.dispatch_type, "video_cleanup");
+
+  const annual = await runAtBeijing20("2027-01-10T12:00:00Z");
+  assert.equal(annual.bodies.length, 2);
+  const cleanupBody = annual.bodies.find((body) => body.event_type === "video-cleanup-event");
+  const annualBody = annual.bodies.find((body) => body.event_type === "annual-summary-event");
+  assert.deepEqual(cleanupBody.client_payload,
+    { scheduled: true, beijing_date: "2027-01-10" });
+  assert.deepEqual(annualBody.client_payload,
     { scheduled: true, year: 2026, beijing_date: "2027-01-10" });
-  assert.deepEqual(plain(annual.logs[0].value),
+  assert.deepEqual(plain(annual.logs[1].value),
     { event: "scheduled_annual", status: "started", year: 2026, beijing_date: "2027-01-10" });
-  assert.equal(annual.logs[1].value.dispatch_type, "annual");
-  runAnnualNoop("2027-01-09T12:00:00Z");
+  assert.ok(annual.logs.some((entry) => entry.value.dispatch_type === "annual"));
+  assert.ok(annual.logs.some((entry) => entry.value.dispatch_type === "video_cleanup"));
 
   // UTC Friday 22:00 is Beijing Saturday 06:00. Even ISO weeks dispatch.
   const biweekly = await runBiweekly("2026-12-11T22:00:00Z");

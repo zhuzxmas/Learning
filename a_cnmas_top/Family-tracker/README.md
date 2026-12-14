@@ -158,6 +158,7 @@ The authenticated `api.cnmas.top` Worker dispatches the `Video transcode`
 GitHub Action, which converts the file to an H.264/AAC, fast-start MP4 (maximum
 1080p), uploads it, and replaces only the exact pending marker in the saved
 blog post, comment, forum topic, or reply. Completion and failure are reported
-to Enterprise WeChat. A daily cleanup keeps a successful source MOV for seven
-days before moving it to the OneDrive recycle bin; failed jobs keep the source.
+to Enterprise WeChat. The existing Cloudflare Worker cron dispatches daily
+cleanup at 20:00 Beijing, keeping a successful source MOV for seven days before
+moving it to the OneDrive recycle bin; failed jobs keep the source.
 - OneDrive keeps its own file version history.
