@@ -62,9 +62,12 @@ class ReferenceGraph:
 
 class VideoTranscodeTests(unittest.TestCase):
     @staticmethod
-    def with_output(data, item_id="output", etag='"out-etag"', size=20):
-        data["output"].update({"id": item_id, "eTag": etag, "size": size})
-        return {"id": item_id, "eTag": etag, "size": size}
+    def with_output(data, item_id="output", etag='"out-etag"', size=20, ctag=None):
+        record = {"id": item_id, "eTag": etag, "size": size}
+        if ctag is not None:
+            record["cTag"] = ctag
+        data["output"].update(record)
+        return record
 
     def test_blog_reference_exact_replacement(self):
         graph = ReferenceGraph(("before %s after" % MARKER).encode())
@@ -120,6 +123,33 @@ class VideoTranscodeTests(unittest.TestCase):
         bad["source"]["path"] = "video/source/other.mov"
         with self.assertRaises(vt.JobError):
             vt.validate_manifest(bad, JOB)
+
+    def test_content_identity_uses_ctag_instead_of_mutable_etag(self):
+        data = manifest()
+        data["source"]["cTag"] = '"source-content"'
+        metadata = {
+            "id": "source-id", "size": 10,
+            "eTag": '"new-metadata-version"', "cTag": '"source-content"',
+        }
+        self.assertTrue(vt.source_matches_manifest(metadata, data))
+        metadata["cTag"] = '"different-content"'
+        self.assertFalse(vt.source_matches_manifest(metadata, data))
+
+    def test_legacy_identity_without_ctag_falls_back_to_id_and_size(self):
+        data = manifest()
+        metadata = {
+            "id": "source-id", "size": 10,
+            "eTag": '"new-metadata-version"', "cTag": '"source-content"',
+        }
+        self.assertTrue(vt.source_matches_manifest(metadata, data))
+
+    def test_output_identity_uses_ctag_when_recorded(self):
+        data = manifest()
+        metadata = self.with_output(data, ctag='"output-content"')
+        metadata = dict(metadata, eTag='"new-metadata-version"')
+        self.assertTrue(vt.output_matches_manifest(metadata, data))
+        metadata["cTag"] = '"different-content"'
+        self.assertFalse(vt.output_matches_manifest(metadata, data))
 
     def test_manifest_target_path_and_optional_refs_are_canonical(self):
         for field, value in (("path", "posts/other.md"),

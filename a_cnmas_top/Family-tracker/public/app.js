@@ -14243,6 +14243,7 @@ async function createVideoManifest(token, jobId, file, uploadedItem) {
       contentType: file.type || "video/quicktime",
       id: uploadedItem.id,
       eTag: uploadedItem.eTag,
+      cTag: uploadedItem.cTag || null,
     },
     output: { path: "video/" + jobId + ".mp4" },
     createdAt: now, actor: blogCurrentActor(),
@@ -14311,11 +14312,11 @@ function uploadVideoFiles(files, target, input, hint) {
         const ext = blogSlugExt(f.name); if (!VIDEO_EXT.test("." + ext)) throw new Error("不支持的视频格式：" + f.name);
         const jobId = uuid().toLowerCase();
         const isMov = ext === "mov";
-        const path = isMov ? "video/source/" + jobId + ".mov" : "video/" + jobId + ".mp4";
-        hint.textContent = "正在上传 " + f.name + "：0%";
-        const uploadedItem = await graphUploadSessionFile(token, path, f, (sent, total) => {
-          hint.textContent = "正在上传 " + f.name + "：" + Math.floor(sent * 100 / total) + "%";
-        });
+      const path = isMov ? "video/source/" + jobId + ".mov" : "video/" + jobId + ".mp4";
+      hint.textContent = "正在上传：0%";
+      const uploadedItem = await graphUploadSessionFile(token, path, f, (sent, total) => {
+        hint.textContent = "正在上传：" + Math.floor(sent * 100 / total) + "%";
+      });
         if (isMov) await createVideoManifest(token, jobId, f, uploadedItem);
         const ref = isMov ? "@[video-pending](" + jobId + ")" : "@[video](" + path + ")";
         const text = "\n\n" + ref + "\n\n";

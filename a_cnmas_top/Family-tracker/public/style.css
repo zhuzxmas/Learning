@@ -1900,6 +1900,9 @@ button.blog-tag:hover { background: #dbeafe; }
 .forum-reply-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .forum-image-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0 14px; }
 .forum-image-tools input[type="file"] { max-width: 100%; }
+.media-tools .muted,
+.forum-image-tools .muted { min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+.forum-image-tools .muted { flex: 1 1 100%; }
 .media-file-input { display: none !important; }
 .media-local-btn { border-radius: 8px; min-height: 40px; }
 .media-tools { margin-top: 10px; }

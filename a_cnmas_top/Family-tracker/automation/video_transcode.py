@@ -159,7 +159,7 @@ class GraphClient:
         return response
 
     def metadata(self, path):
-        response = self.request("GET", self.item_url(path) + "?$select=id,size,eTag")
+        response = self.request("GET", self.item_url(path) + "?$select=id,size,eTag,cTag")
         if response.status_code == 404:
             return None
         self.require(response, "inspect " + path)
@@ -510,18 +510,19 @@ def target_has_final_ref(graph, manifest, job_id):
 
 def output_matches_manifest(metadata, manifest):
     expected = manifest.get("output") or {}
-    return bool(metadata and int(metadata.get("size") or 0) > 0 and
-                expected.get("id") and expected.get("eTag") and
-                metadata.get("id") == expected["id"] and
-                metadata.get("eTag") == expected["eTag"] and
-                 int(metadata.get("size")) == int(expected.get("size") or 0))
+    base_matches = bool(metadata and int(metadata.get("size") or 0) > 0 and
+                        expected.get("id") and metadata.get("id") == expected["id"] and
+                        int(metadata.get("size")) == int(expected.get("size") or 0))
+    expected_ctag = expected.get("cTag")
+    return base_matches and (not expected_ctag or metadata.get("cTag") == expected_ctag)
 
 
 def source_matches_manifest(metadata, manifest):
     expected = manifest.get("source") or {}
-    return bool(metadata and metadata.get("id") == expected.get("id") and
-                metadata.get("eTag") == expected.get("eTag") and
-                int(metadata.get("size") or 0) == int(expected.get("size") or 0))
+    base_matches = bool(metadata and metadata.get("id") == expected.get("id") and
+                        int(metadata.get("size") or 0) == int(expected.get("size") or 0))
+    expected_ctag = expected.get("cTag")
+    return base_matches and (not expected_ctag or metadata.get("cTag") == expected_ctag)
 
 
 def notify(success, job_id, detail=""):
@@ -595,8 +596,9 @@ def process_job(graph, job_id):
                         uploaded.get("id") != output_metadata.get("id")):
                     raise JobError("uploaded output metadata mismatch", "verify", True)
                 output_record = dict(manifest["output"], id=output_metadata["id"],
-                                     eTag=output_metadata["eTag"],
-                                     size=int(output_metadata["size"]))
+                                      eTag=output_metadata["eTag"],
+                                      cTag=output_metadata.get("cTag"),
+                                      size=int(output_metadata["size"]))
                 manifest = update_manifest(graph, job_id, {"output": output_record})
         output_metadata = graph.metadata(manifest["output"]["path"])
         if not output_matches_manifest(output_metadata, manifest):
