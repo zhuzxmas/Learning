@@ -27,6 +27,7 @@ Optional:
 
 import io
 import base64
+import json
 import os
 import pickle
 import sys
@@ -56,6 +57,17 @@ APP_ROOT = os.environ.get("ONEDRIVE_APP_ROOT", "Apps/StockBatchTracker").strip("
 
 def _truthy(v):
     return str(v).strip().lower() in ("1", "true", "yes", "on")
+
+
+def _strip_bom(text):
+    """Drop a leading UTF-8 BOM left by editors that re-save JSON with one."""
+    return text[1:] if text.startswith("\ufeff") else text
+
+
+def loads_json(text, default=None):
+    """Parse OneDrive JSON text, tolerating a leading UTF-8 BOM and blanks."""
+    raw = _strip_bom(text or "").strip()
+    return default if not raw else json.loads(raw)
 
 
 class OneDrivePersonal:
@@ -161,7 +173,7 @@ class OneDrivePersonal:
 
     def get_text(self, path, encoding="utf-8"):
         b = self.get_bytes(path)
-        return None if b is None else b.decode(encoding, errors="replace")
+        return None if b is None else _strip_bom(b.decode(encoding, errors="replace"))
 
     def get_shared_text(self, share_url, path, encoding="utf-8"):
         """Read a file below a shared folder URL without modifying that folder."""
@@ -184,7 +196,7 @@ class OneDrivePersonal:
         if not file_res.ok:
             raise RuntimeError("shared download failed (%s): %s %s" %
                                (path, file_res.status_code, file_res.text))
-        return file_res.content.decode(encoding, errors="replace")
+        return _strip_bom(file_res.content.decode(encoding, errors="replace"))
 
     def put_bytes(self, path, data, content_type="application/octet-stream"):
         r = self._request("PUT", self._item_url(path, "/content"),

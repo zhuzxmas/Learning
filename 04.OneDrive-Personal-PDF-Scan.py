@@ -189,7 +189,8 @@ class Graph:
             return None
         if not r.ok:
             fail("read %s -> %s %s" % (root_path, r.status_code, r.text))
-        return r.content.decode("utf-8", errors="replace")
+        text = r.content.decode("utf-8", errors="replace")
+        return text[1:] if text.startswith("\ufeff") else text
 
     def put_text(self, root_path, text):
         return self.upload_to_path(root_path, text.encode("utf-8"),

@@ -41,8 +41,7 @@ DEFAULT_STOCK_FOLDER_SHARE_URL = (
 
 def _loads_json(text, default):
     """Parse OneDrive JSON text, tolerating a leading UTF-8 BOM."""
-    raw = (text or "").lstrip("\ufeff").strip()
-    return default if not raw else json.loads(raw)
+    return op.loads_json(text, default)
 
 
 def _fmt_pct(v):

@@ -23,6 +23,11 @@ def canonical_stock(value):
     raise ValueError("invalid stock code")
 
 
+def _loads_json(text, default=None):
+    """Parse OneDrive JSON text, tolerating a leading UTF-8 BOM."""
+    return op.loads_json(text, default)
+
+
 def esc(value):
     return html.escape(str(value if value not in (None, "") else "—"))
 
@@ -225,11 +230,15 @@ def main():
     raw = drive.get_text("output/{}.json".format(stock))
     if not raw:
         raise RuntimeError("stock output not found: {}".format(stock))
-    data = json.loads(raw)
+    data = _loads_json(raw)
+    if data is None:
+        raise RuntimeError("stock output is empty: {}".format(stock))
     settings_raw = drive.get_text("valuation-settings.json")
     if not settings_raw:
         raise RuntimeError("valuation-settings.json not found")
-    settings = json.loads(settings_raw)
+    settings = _loads_json(settings_raw)
+    if settings is None:
+        raise RuntimeError("valuation-settings.json is empty")
     if (not isinstance(settings, dict) or not isinstance(settings.get("defaults"), dict) or
             not isinstance(settings.get("stocks"), dict)):
         raise RuntimeError("valuation-settings.json structure invalid")

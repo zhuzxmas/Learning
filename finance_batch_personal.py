@@ -47,7 +47,7 @@ import pandas as pd
 
 import z_Func
 import valuation_engine
-from onedrive_personal import OneDrivePersonal
+from onedrive_personal import OneDrivePersonal, loads_json
 
 # ---- config / proxy bootstrap --------------------------------------------
 day_one = datetime.date.today()
@@ -1027,7 +1027,7 @@ def load_existing_output(od, stock_cn):
     """Load and parse output/{code}.json once, returning None on failure."""
     try:
         raw = od.get_text('output/{}.json'.format(stock_cn))
-        return json.loads(raw) if raw else None
+        return loads_json(raw)
     except Exception:  # noqa: BLE001
         return None
 

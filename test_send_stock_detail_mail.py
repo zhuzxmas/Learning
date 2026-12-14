@@ -1,6 +1,6 @@
 import unittest
 
-from send_stock_detail_mail import build_detail_html, canonical_stock
+from send_stock_detail_mail import _loads_json, build_detail_html, canonical_stock
 
 
 class StockDetailMailTests(unittest.TestCase):
@@ -91,6 +91,18 @@ class StockDetailMailTests(unittest.TestCase):
         for value in ('H01211', 'H012345', '600104', '../secret', '', '٠١٢١١.HK'):
             with self.assertRaises(ValueError):
                 canonical_stock(value)
+
+    def test_json_parsing_tolerates_utf8_bom(self):
+        self.assertEqual(_loads_json('\ufeff{"code": "300274.SZ"}'), {"code": "300274.SZ"})
+        self.assertEqual(_loads_json('\ufeff[1, 2]'), [1, 2])
+        self.assertEqual(_loads_json('\ufeff{"defaults": {}, "stocks": {}}'),
+                         {"defaults": {}, "stocks": {}})
+
+    def test_json_parsing_blank_and_invalid(self):
+        self.assertIsNone(_loads_json(None))
+        self.assertEqual(_loads_json('\ufeff  ', default={}), {})
+        with self.assertRaises(ValueError):
+            _loads_json('\ufeff{not json}')
 
 
 if __name__ == '__main__':
