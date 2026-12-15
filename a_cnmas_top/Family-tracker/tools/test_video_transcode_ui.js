@@ -24,7 +24,7 @@ assert.doesNotMatch(uploadBody.match(/fetch\(session\.uploadUrl,[\s\S]*?\n\s*\}\
 assert.match(app, /fetch\(uploadUrl, \{ method: "GET" \}\)/);
 assert.match(app, /Retry-After/);
 
-assert.match(app, /"video\/source\/" \+ jobId \+ "\.mov"/);
+assert.match(app, /"video\/source\/" \+ jobId \+ "\." \+ ext/);
 assert.match(app, /"video-jobs\/" \+ jobId \+ "\.json"/);
 assert.match(app, /"@\[video-pending\]\(" \+ jobId \+ "\)"/);
 assert.match(app, /"video\/" \+ jobId \+ "\.mp4"/);
@@ -70,8 +70,11 @@ assert.match(app, /await waitForPendingVideoUploads\(els\.forumBodyInput\)/);
 assert.match(app, /await waitForPendingVideoUploads\(els\.forumReplyInput\)/);
 assert.match(app, /blogInsertAtSelection\(target, text, selection\)[\s\S]*?inserted\+\+/);
 assert.match(app, /VIDEO_PICKER_EXT = \/\\\.mp4\$\/i/);
-assert.equal((html.match(/MOV 保存后会在后台转换为 MP4/g) || []).length, 4);
-assert.equal((html.match(/单文件不超过 200MB/g) || []).length, 4);
+assert.match(app, /const VIDEO_MAX_BYTES = 350 \* 1024 \* 1024/);
+assert.match(app, /await createVideoManifest\(token, jobId, f, uploadedItem, ext\)/);
+assert.doesNotMatch(app, /isMov \? "@\[video-pending\]/);
+assert.equal((html.match(/保存后会在后台压缩为 MP4/g) || []).length, 4);
+assert.equal((html.match(/单文件不超过 350MB/g) || []).length, 4);
 
 function sourceOf(name) {
   const source = app.match(new RegExp("function " + name + "\\([^)]*\\) \\{[\\s\\S]*?^\\}", "m"));

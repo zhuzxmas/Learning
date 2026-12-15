@@ -26,7 +26,9 @@ BLOG_FOLDER_SHARE_URL = (
 )
 HERE = os.path.dirname(os.path.abspath(__file__))
 RT_ENC_PATH = os.path.join(HERE, "rt.enc")
-MAX_SOURCE_BYTES = 200 * 1024 * 1024
+MAX_SOURCE_BYTES = 350 * 1024 * 1024
+MAX_SOURCE_MIB = MAX_SOURCE_BYTES // (1024 * 1024)
+SOURCE_EXTENSIONS = (".mov", ".mp4")
 MAX_DURATION_SECONDS = 60 * 60
 UPLOAD_CHUNK = 10 * 1024 * 1024  # Multiple of Graph's required 320 KiB.
 WECOM_URL = "https://qyapi.weixin.qq.com/cgi-bin/webhook/send"
@@ -79,8 +81,10 @@ def safe_path(value, prefixes=None, suffix=None):
         raise JobError("unsafe OneDrive path: %r" % path, "manifest", False)
     if prefixes and not any(path.startswith(prefix) for prefix in prefixes):
         raise JobError("path outside allowed folders: %s" % path, "manifest", False)
-    if suffix and not path.endswith(suffix):
-        raise JobError("unexpected path extension: %s" % path, "manifest", False)
+    if suffix:
+        suffixes = (suffix,) if isinstance(suffix, str) else tuple(suffix)
+        if not path.endswith(suffixes):
+            raise JobError("unexpected path extension: %s" % path, "manifest", False)
     return path
 
 
@@ -209,7 +213,8 @@ class GraphClient:
                     continue
                 total += len(chunk)
                 if total > MAX_SOURCE_BYTES:
-                    raise JobError("source exceeds 200 MiB", "download", False)
+                    raise JobError("source exceeds %d MiB" % MAX_SOURCE_MIB,
+                                   "download", False)
                 handle.write(chunk)
         return total
 
@@ -322,10 +327,10 @@ def validate_manifest(manifest, job_id):
         raise JobError("manifest jobId mismatch", "manifest", False)
     source = manifest.get("source") or {}
     output = manifest.get("output") or {}
-    expected_source = "video/source/%s.mov" % job_id
-    expected_output = "video/%s.mp4" % job_id
-    if safe_path(source.get("path"), ("video/source/",), ".mov") != expected_source:
+    source_path = safe_path(source.get("path"), ("video/source/",), SOURCE_EXTENSIONS)
+    if source_path not in tuple("video/source/%s%s" % (job_id, ext) for ext in SOURCE_EXTENSIONS):
         raise JobError("source path does not match job id", "manifest", False)
+    expected_output = "video/%s.mp4" % job_id
     if safe_path(output.get("path"), ("video/",), ".mp4") != expected_output:
         raise JobError("output path does not match job id", "manifest", False)
     try:
@@ -333,7 +338,8 @@ def validate_manifest(manifest, job_id):
     except (TypeError, ValueError) as exc:
         raise JobError("invalid source size", "manifest", False) from exc
     if declared_size <= 0 or declared_size > MAX_SOURCE_BYTES:
-        raise JobError("source size must be between 1 byte and 200 MiB", "manifest", False)
+        raise JobError("source size must be between 1 byte and %d MiB" % MAX_SOURCE_MIB,
+                       "manifest", False)
     if not source.get("id") or not source.get("eTag"):
         raise JobError("source identity is missing", "manifest", False)
     target = manifest.get("target") or {}
@@ -397,7 +403,8 @@ def probe_video(filename):
     except (OSError, subprocess.SubprocessError, ValueError, KeyError) as exc:
         raise JobError("ffprobe rejected source: %s" % exc, "probe", False) from exc
     if size > MAX_SOURCE_BYTES or duration <= 0 or duration > MAX_DURATION_SECONDS:
-        raise JobError("video must be <=200 MiB and <=60 minutes", "probe", False)
+        raise JobError("video must be <=%d MiB and <=60 minutes" % MAX_SOURCE_MIB,
+                       "probe", False)
     return duration, size
 
 
@@ -572,7 +579,7 @@ def process_job(graph, job_id):
                                            "startedAt": manifest.get("startedAt") or iso(),
                                            "lastError": None})
             with tempfile.TemporaryDirectory(prefix="video-transcode-") as temp:
-                source = os.path.join(temp, "source.mov")
+                source = os.path.join(temp, "source")
                 output = os.path.join(temp, "output.mp4")
                 downloaded = graph.download(manifest["source"]["path"], source)
                 if downloaded != int(manifest["source"]["size"]):

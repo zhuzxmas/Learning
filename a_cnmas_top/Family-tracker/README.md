@@ -150,15 +150,15 @@ See `DEPLOY.md` for the required secrets and test steps.
 - **Append-oriented:** normal adds rewrite only the small current-month file.
   Editing/deleting an old record rewrites the larger archive (rare).
 
-## MOV video transcoding
+## Video compression (MOV and MP4)
 
-Blog and forum MP4 files are uploaded directly. MOV files are uploaded to the
-BlogTracker OneDrive folder and published immediately with a pending marker.
-The authenticated `api.cnmas.top` Worker dispatches the `Video transcode`
-GitHub Action, which converts the file to an H.264/AAC, fast-start MP4 (maximum
+Blog and forum videos (up to 350 MB) are uploaded to the BlogTracker OneDrive
+folder and published immediately with a pending marker. The authenticated
+`api.cnmas.top` Worker dispatches the `Video transcode` GitHub Action, which
+re-encodes both MOV and MP4 sources to an H.264/AAC, fast-start MP4 (maximum
 1080p), uploads it, and replaces only the exact pending marker in the saved
 blog post, comment, forum topic, or reply. Completion and failure are reported
 to Enterprise WeChat. The existing Cloudflare Worker cron dispatches daily
-cleanup at 20:00 Beijing, keeping a successful source MOV for seven days before
+cleanup at 20:00 Beijing, keeping a successful source for seven days before
 moving it to the OneDrive recycle bin; failed jobs keep the source.
 - OneDrive keeps its own file version history.

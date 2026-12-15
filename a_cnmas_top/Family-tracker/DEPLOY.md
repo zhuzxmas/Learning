@@ -319,14 +319,16 @@ python automation/reminders_daily.py --test-email you@example.com
 The first real run creates `reminders-sent.json` in the extra folder; it is
 the idempotency log and should not be edited manually.
 
-## MOV video transcoding
+## Video compression (MOV and MP4)
 
-MOV uploads in blog posts, comments, forum topics, and replies are converted
-asynchronously. The browser uploads the source to OneDrive, publishes a unique
-pending marker, and calls `POST https://api.cnmas.top/video-transcode`. The
-Worker validates the signed-in Microsoft account and dispatches
-`video-transcode-event`; `.github/workflows/video-transcode.yml` then runs
-FFmpeg and replaces that exact marker with the generated MP4 reference.
+Video uploads in blog posts, comments, forum topics, and replies are compressed
+asynchronously. Both MOV and MP4 sources are uploaded to OneDrive, published as
+a unique pending marker, and dispatched through
+`POST https://api.cnmas.top/video-transcode`. The Worker validates the signed-in
+Microsoft account and dispatches `video-transcode-event`;
+`.github/workflows/video-transcode.yml` then runs FFmpeg and replaces that exact
+marker with the generated MP4 reference. MP4 sources are re-encoded with the
+same settings, so large phone videos shrink further.
 
 Deployment requirements:
 
@@ -342,13 +344,13 @@ Deployment requirements:
    GitHub credential is added.
 4. Rebuild and upload `spending-tracker-public.zip` to Cloudflare Pages.
 
-The Action converts MOV to H.264/AAC MP4 with `faststart`, keeps the original
-frame rate, limits output to 1080p, and accepts at most 200 MiB / 60 minutes.
-The saved content is available immediately and shows a processing placeholder
-until the Action replaces it. Successful source MOV files are retained for
-seven days and then deleted through Microsoft Graph into the OneDrive recycle
-bin. Failed jobs retain the MOV for diagnosis and retry. Job manifests remain
-for a 30-day audit window after successful cleanup.
+The Action converts MOV or MP4 to H.264/AAC MP4 with `faststart`, keeps the
+original frame rate, limits output to 1080p, and accepts at most 350 MiB / 60
+minutes. The saved content is available immediately and shows a processing
+placeholder until the Action replaces it. Successful source files are retained
+for seven days and then deleted through Microsoft Graph into the OneDrive
+recycle bin. Failed jobs retain the source for diagnosis and retry. Job
+manifests remain for a 30-day audit window after successful cleanup.
 
 Cleanup does not use a GitHub Actions `schedule`. The existing Cloudflare Cron
 invocation at Beijing 20:00 dispatches `video-cleanup-event` every day. On

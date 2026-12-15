@@ -13809,7 +13809,7 @@ function blogResetForm() {
   els.blogVideoInput.value = "";
   els.blogImageHint.textContent = "选择图片后会上传，并在正文光标处插入引用。";
   els.blogAudioHint.textContent = "支持 iPhone 语音备忘录导出的 M4A，以及 MP3、WAV、AAC；单文件不超过 50MB。";
-  els.blogVideoHint.textContent = "支持 MP4 / MOV，单文件不超过 200MB；MOV 保存后会在后台转换为 MP4。";
+  els.blogVideoHint.textContent = "支持 MP4 / MOV，单文件不超过 350MB；保存后会在后台压缩为 MP4。";
   els.blogImgPicker.classList.add("hidden");
   els.blogEditFormTitle.textContent = "写博文";
 }
@@ -14055,7 +14055,7 @@ async function openAudioPicker(target) {
 
 const VIDEO_EXT = /\.(mp4|mov)$/i;
 const VIDEO_PICKER_EXT = /\.mp4$/i;
-const VIDEO_MAX_BYTES = 200 * 1024 * 1024;
+const VIDEO_MAX_BYTES = 350 * 1024 * 1024;
 const VIDEO_UPLOAD_CHUNK_BYTES = 5 * 1024 * 1024;
 const VIDEO_UPLOAD_MAX_RETRIES = 4;
 const VIDEO_PENDING_RE = /@\[video-pending\]\(([0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\)/g;
@@ -14229,7 +14229,7 @@ async function graphUploadSessionFile(token, path, file, onProgress) {
   }
   throw new Error("视频上传未返回完成状态");
 }
-async function createVideoManifest(token, jobId, file, uploadedItem) {
+async function createVideoManifest(token, jobId, file, uploadedItem, ext) {
   const now = new Date().toISOString();
   if (!uploadedItem || !uploadedItem.id || !uploadedItem.eTag || Number(uploadedItem.size) !== file.size) {
     throw new Error("视频上传结果缺少文件身份信息");
@@ -14237,10 +14237,10 @@ async function createVideoManifest(token, jobId, file, uploadedItem) {
   const manifest = {
     version: 1, jobId, status: "uploaded",
     source: {
-      path: "video/source/" + jobId + ".mov",
+      path: "video/source/" + jobId + "." + ext,
       size: file.size,
       originalName: file.name,
-      contentType: file.type || "video/quicktime",
+      contentType: file.type || (ext === "mov" ? "video/quicktime" : "video/mp4"),
       id: uploadedItem.id,
       eTag: uploadedItem.eTag,
       cTag: uploadedItem.cTag || null,
@@ -14308,17 +14308,16 @@ function uploadVideoFiles(files, target, input, hint) {
     try {
       const token = await getToken(); await blogResolveFolder(token); await ensureVideoJobFolders(token);
       for (const f of files) {
-        if (f.size > VIDEO_MAX_BYTES) throw new Error(f.name + " 超过 200MB");
+        if (f.size > VIDEO_MAX_BYTES) throw new Error(f.name + " 超过 350MB");
         const ext = blogSlugExt(f.name); if (!VIDEO_EXT.test("." + ext)) throw new Error("不支持的视频格式：" + f.name);
         const jobId = uuid().toLowerCase();
-        const isMov = ext === "mov";
-      const path = isMov ? "video/source/" + jobId + ".mov" : "video/" + jobId + ".mp4";
-      hint.textContent = "正在上传：0%";
-      const uploadedItem = await graphUploadSessionFile(token, path, f, (sent, total) => {
-        hint.textContent = "正在上传：" + Math.floor(sent * 100 / total) + "%";
-      });
-        if (isMov) await createVideoManifest(token, jobId, f, uploadedItem);
-        const ref = isMov ? "@[video-pending](" + jobId + ")" : "@[video](" + path + ")";
+        const path = "video/source/" + jobId + "." + ext;
+        hint.textContent = "正在上传：0%";
+        const uploadedItem = await graphUploadSessionFile(token, path, f, (sent, total) => {
+          hint.textContent = "正在上传：" + Math.floor(sent * 100 / total) + "%";
+        });
+        await createVideoManifest(token, jobId, f, uploadedItem, ext);
+        const ref = "@[video-pending](" + jobId + ")";
         const text = "\n\n" + ref + "\n\n";
         blogInsertAtSelection(target, text, selection);
         selection.start += text.length;
@@ -14326,7 +14325,7 @@ function uploadVideoFiles(files, target, input, hint) {
         inserted++;
         if (target !== els.blogBodyInput) forumAutoGrowEditor(target);
       }
-      hint.textContent = "已上传并插入 " + inserted + " 段视频；MOV 将在保存后后台转为 MP4。"; input.value = "";
+      hint.textContent = "已上传并插入 " + inserted + " 段视频；保存后会在后台压缩为 MP4。"; input.value = "";
     } catch (e) {
       if (inserted) hint.textContent = "已插入 " + inserted + " 段视频，后续文件上传失败。";
       setStatus("视频上传失败：" + (e.message || e), "error");

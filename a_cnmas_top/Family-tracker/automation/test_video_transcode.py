@@ -124,6 +124,27 @@ class VideoTranscodeTests(unittest.TestCase):
         with self.assertRaises(vt.JobError):
             vt.validate_manifest(bad, JOB)
 
+    def test_manifest_accepts_mp4_sources_for_compression(self):
+        data = manifest()
+        data["source"]["path"] = "video/source/%s.mp4" % JOB
+        data["source"]["originalName"] = "clip.mp4"
+        vt.validate_manifest(data, JOB)
+        data["source"]["path"] = "video/source/%s.webm" % JOB
+        with self.assertRaises(vt.JobError):
+            vt.validate_manifest(data, JOB)
+        data["source"]["path"] = "video/source/other.mp4"
+        with self.assertRaises(vt.JobError):
+            vt.validate_manifest(data, JOB)
+
+    def test_source_limit_is_350_mib(self):
+        self.assertEqual(vt.MAX_SOURCE_BYTES, 350 * 1024 * 1024)
+        data = manifest()
+        data["source"]["size"] = vt.MAX_SOURCE_BYTES + 1
+        with self.assertRaisesRegex(vt.JobError, "350 MiB"):
+            vt.validate_manifest(data, JOB)
+        data["source"]["size"] = vt.MAX_SOURCE_BYTES
+        vt.validate_manifest(data, JOB)
+
     def test_content_identity_uses_ctag_instead_of_mutable_etag(self):
         data = manifest()
         data["source"]["cTag"] = '"source-content"'
