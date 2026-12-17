@@ -570,13 +570,13 @@ td:nth-child(6) {
 }
 
 /* Compact reminder meta row on tablet/desktop and phone landscape. */
-@media (min-width: 560px) {
+@media (min-width: 720px) {
   #remForm.record-form {
-    grid-template-columns: 72px 160px minmax(100px, 1fr) minmax(90px, 1fr);
+    grid-template-columns: 72px 160px minmax(110px, 1fr) minmax(110px, 1fr);
     gap: 10px;
   }
   #remForm.record-form.rem-lunar-active {
-    grid-template-columns: 72px 205px minmax(85px, 1fr) minmax(80px, 0.9fr);
+    grid-template-columns: 72px 205px minmax(110px, 1fr) minmax(110px, 0.9fr);
   }
   #remForm .field-wide { grid-column: 1 / -1; }
   #remForm .rem-category-field,
@@ -584,6 +584,8 @@ td:nth-child(6) {
   #remForm .rem-date-field,
   #remForm .rem-repeat-field { grid-column: span 1; min-width: 0; overflow: hidden; }
   #remForm .rem-category-field { grid-column: 1 / -1; overflow: visible; }
+  #remForm .rem-repeat-field { grid-column: 3 / 4; }
+  #remForm #remRepeatNWrap { grid-column: 4 / 5; min-width: 0; }
   #remForm .rem-expire-field { grid-column: span 2; }
   #remForm .rem-category-field label,
   #remForm .rem-calendar-field label,
