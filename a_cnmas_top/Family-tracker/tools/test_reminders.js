@@ -47,10 +47,15 @@ assert.match(app, /type: "delete"/);
 assert.doesNotMatch(html, /id="remAdvanceCustom"/);
 assert.doesNotMatch(app, /data-rem-action="done"/);
 assert.doesNotMatch(app, /data-rem-action="delete"/);
-assert.match(css, /@media \(min-width: 720px\)/);
+assert.match(css, /@media \(min-width: 560px\)/);
 assert.match(css, /grid-template-columns: 72px 160px/);
+assert.match(css, /@media \(max-width: 559px\)/);
 assert.match(css, /\.rem-repeat-field \{ grid-column: 3 \/ 4; \}/);
 assert.match(css, /#remRepeatNWrap \{ grid-column: 4 \/ 5;/);
+assert.ok(
+  html.indexOf('id="remRepeatNWrap"') < html.indexOf('class="field rem-category-field"'),
+  "category follows repeat interval in the reminder form"
+);
 assert.match(css, /record-form\.rem-lunar-active/);
 assert.match(css, /::-webkit-date-and-time-value/);
 assert.match(css, /text-align-last: center/);

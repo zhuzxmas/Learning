@@ -569,14 +569,29 @@ td:nth-child(6) {
   .field-wide { grid-column: span 1; }
 }
 
-/* Compact reminder meta row on tablet/desktop and phone landscape. */
-@media (min-width: 720px) {
+/* Portrait phone: stack fields full-width, keep 重复 + 间隔 on one row. */
+@media (max-width: 559px) {
   #remForm.record-form {
-    grid-template-columns: 72px 160px minmax(110px, 1fr) minmax(110px, 1fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px;
+  }
+  #remForm.record-form > .field,
+  #remForm.record-form > .rem-next-preview,
+  #remForm.record-form > .form-actions { grid-column: 1 / -1; }
+  #remForm.record-form > .rem-repeat-field { grid-column: 1 / 2; min-width: 0; overflow: hidden; }
+  #remForm.record-form > #remRepeatNWrap { grid-column: 2 / 3; min-width: 0; }
+  #remForm.record-form > .rem-repeat-field:has(+ #remRepeatNWrap.hidden) { grid-column: 1 / -1; }
+  #remForm.record-form > .rem-repeat-field select { padding-left: 6px; padding-right: 4px; }
+}
+
+/* Compact reminder meta row on tablet/desktop and phone landscape. */
+@media (min-width: 560px) {
+  #remForm.record-form {
+    grid-template-columns: 72px 160px minmax(100px, 1fr) minmax(100px, 1fr);
     gap: 10px;
   }
   #remForm.record-form.rem-lunar-active {
-    grid-template-columns: 72px 205px minmax(110px, 1fr) minmax(110px, 0.9fr);
+    grid-template-columns: 72px 195px minmax(95px, 1fr) minmax(85px, 0.9fr);
   }
   #remForm .field-wide { grid-column: 1 / -1; }
   #remForm .rem-category-field,
@@ -584,8 +599,11 @@ td:nth-child(6) {
   #remForm .rem-date-field,
   #remForm .rem-repeat-field { grid-column: span 1; min-width: 0; overflow: hidden; }
   #remForm .rem-category-field { grid-column: 1 / -1; overflow: visible; }
+  #remForm .rem-calendar-field { grid-column: 1 / 2; }
+  #remForm .rem-date-field { grid-column: 2 / 3; }
   #remForm .rem-repeat-field { grid-column: 3 / 4; }
   #remForm #remRepeatNWrap { grid-column: 4 / 5; min-width: 0; }
+  #remForm .rem-repeat-field:has(+ #remRepeatNWrap.hidden) { grid-column: 3 / -1; }
   #remForm .rem-expire-field { grid-column: span 2; }
   #remForm .rem-category-field label,
   #remForm .rem-calendar-field label,
