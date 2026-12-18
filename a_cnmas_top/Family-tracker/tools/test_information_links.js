@@ -54,9 +54,9 @@ assert.doesNotMatch(css, /\.info-table \{ min-width: 520px; \}/);
 assert.match(css, /\.info-item-name \{ font-weight: 700; overflow-wrap: anywhere; word-break: break-word; \}/);
 assert.match(css, /\.info-item-link \{[^}]*white-space: normal;[^}]*overflow-wrap: anywhere;[^}]*word-break: break-all;/);
 assert.match(css, /\.info-table-wrap \{[^}]*max-width: 100%;[^}]*overflow-x: hidden;/);
-assert.match(html, /style\.css\?v=107/);
+assert.match(html, /style\.css\?v=109/);
 assert.match(css, /\.info-modal/);
-assert.match(css, /#modeInfoBtn:not\(\.active\) \{ background: #eaf4ff; color: #0b63b6; \}/);
+assert.doesNotMatch(css, /#modeInfoBtn:not\(\.active\)/);
 
 function extract(name) {
   const found = app.match(new RegExp(`^function ${name}\\([^]*?^}`, "m"));

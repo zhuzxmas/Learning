@@ -973,7 +973,6 @@ td:nth-child(6) {
 }
 .mode-btn + .mode-btn { border-left: 1px solid var(--border); }
 .mode-btn.active { background: #118DFF; color: #fff; }
-#modeInfoBtn:not(.active) { background: #eaf4ff; color: #0b63b6; }
 
 /* 更多功能入口 */
 .mode-bar {
