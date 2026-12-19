@@ -68,6 +68,13 @@ assert.match(css, /\.blog-view-travel-link/);
 
 assert.match(app, /function travelTripSpendRecords\(list, start, end\)/);
 assert.match(app, /function travelRenderSpendDetail\(\)/);
+assert.match(app, /table\.id = "travelSpendTable"/);
+assert.match(app, /\["日期", "一级分类", "二级分类", "三级分类", "金额", "备注"\]/);
+assert.match(app, /tr\.className = dateBand \? "date-band-b" : "date-band-a"/);
+assert.doesNotMatch(app, /function travelRenderSpendDetail[\s\S]*?textContent = "编辑"[\s\S]*?function travelRefreshSpend/);
+assert.match(css, /#travelSpendTable tbody tr\.date-band-a/);
+assert.match(css, /#travelSpendTable tbody tr\.date-band-b/);
+assert.match(css, /#travelSpendTable thead \{ display: none; \}/);
 assert.match(css, /\.travel-spend-bar\s*\{[^}]*margin:\s*16px 0 0/s);
 assert.match(css, /\.travel-spend-detail\s*\{/);
 

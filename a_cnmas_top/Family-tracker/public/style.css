@@ -532,11 +532,14 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 tbody tr:hover { background: #f9fafb; }
 /* Alternating light background per date group in 支出/收入明细 */
 #recordsTable tbody tr.date-band-a,
-#incTable tbody tr.date-band-a { background: #ffffff; }
+#incTable tbody tr.date-band-a,
+#travelSpendTable tbody tr.date-band-a { background: #ffffff; }
 #recordsTable tbody tr.date-band-b,
-#incTable tbody tr.date-band-b { background: #f3f7fc; }
+#incTable tbody tr.date-band-b,
+#travelSpendTable tbody tr.date-band-b { background: #f3f7fc; }
 #recordsTable tbody tr:hover,
-#incTable tbody tr:hover { background: #eef4fb; }
+#incTable tbody tr:hover,
+#travelSpendTable tbody tr:hover { background: #eef4fb; }
 .actions { white-space: nowrap; }
 /* 备注 column (6th): unify font, wrap long text so 操作 stays reachable */
 td:nth-child(6) {
@@ -617,12 +620,42 @@ td:nth-child(6) {
 }
 .travel-spend-detail-head { margin-bottom: 8px; font-size: 13px; font-weight: 700; color: #344054; }
 .travel-spend-empty { margin: 4px 0; font-size: 13px; }
-.travel-spend-table { width: 100%; border-collapse: collapse; }
-.travel-spend-table th,
-.travel-spend-table td { padding: 6px 8px; font-size: 13px; white-space: normal; overflow-wrap: anywhere; }
-.travel-spend-table th { background: #f8fafc; }
-.travel-spend-table td.num, .travel-spend-table th.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.travel-spend-table tfoot td { font-weight: 700; border-bottom: none; }
+.travel-spend-table-wrap { margin: 0; }
+#travelSpendTable { width: 100%; border-collapse: collapse; }
+#travelSpendTable th,
+#travelSpendTable td { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#travelSpendTable td:nth-child(6) { white-space: normal; word-break: break-word; }
+@media (max-width: 640px) {
+  /* Same card layout as #recordsTable on phones, minus the 操作 column. */
+  #travelSpendTable thead { display: none; }
+  #travelSpendTable, #travelSpendTable tbody { display: block; }
+  #travelSpendTable tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-areas:
+      "date c1   c2   c3"
+      "amt  note note note";
+    column-gap: 8px;
+    row-gap: 2px;
+    padding: 8px 2px;
+    border-bottom: 1px solid var(--border);
+    align-items: center;
+  }
+  #travelSpendTable td {
+    border: none;
+    padding: 2px 2px;
+    white-space: normal;
+    font-size: 13px;
+    overflow: visible;
+  }
+  #travelSpendTable td:nth-child(1) { grid-area: date; font-weight: 600; white-space: nowrap; }
+  #travelSpendTable td:nth-child(2) { grid-area: c1; white-space: nowrap; overflow: hidden; min-width: 0; }
+  #travelSpendTable td:nth-child(3) { grid-area: c2; white-space: nowrap; overflow: hidden; min-width: 0; }
+  #travelSpendTable td:nth-child(4) { grid-area: c3; white-space: nowrap; overflow: hidden; min-width: 0; }
+  #travelSpendTable td:nth-child(5) { grid-area: amt; text-align: left; min-width: 0; }
+  #travelSpendTable td:nth-child(6) { grid-area: note; min-width: 0; color: var(--gray); }
+  #travelSpendTable td:nth-child(6):not(:empty)::before { content: "备注："; color: var(--gray); }
+}
 .travel-blog-row { display: flex; gap: 8px; align-items: center; min-width: 0; }
 .travel-blog-row select { flex: 1; min-width: 0; }
 .travel-blog-row .btn { flex: 0 0 auto; }

@@ -16458,9 +16458,11 @@ function travelRenderSpendDetail() {
   if (!box || !travelSpendExpanded) return;
   const st = travelSpendState;
   box.innerHTML = "";
+  const total = st.records.reduce((sum, rec) => sum + (Number(rec.amount) || 0), 0);
   const head = document.createElement("div");
   head.className = "travel-spend-detail-head";
-  head.textContent = "旅游支出明细" + (st.start ? "（" + st.start + " ~ " + st.end + "）" : "");
+  head.textContent = "旅游支出明细" + (st.start ? "（" + st.start + " ~ " + st.end + "）" : "") +
+    (st.loaded && st.records.length ? " · " + st.records.length + " 笔，合计 ¥" + fmtAmount(total) : "");
   box.appendChild(head);
   if (!st.loaded) {
     const p = document.createElement("p");
@@ -16476,54 +16478,47 @@ function travelRenderSpendDetail() {
     box.appendChild(p);
     return;
   }
+  // Same columns/style as the household spending detail list, minus the 操作 column.
+  const wrap = document.createElement("div");
+  wrap.className = "table-wrap travel-spend-table-wrap";
   const table = document.createElement("table");
+  table.id = "travelSpendTable";
   table.className = "travel-spend-table";
   const thead = document.createElement("thead");
   const hr = document.createElement("tr");
-  ["日期", "分类", "备注", "金额"].forEach((label, idx) => {
+  ["日期", "一级分类", "二级分类", "三级分类", "金额", "备注"].forEach((label, idx) => {
     const th = document.createElement("th");
-    if (idx === 3) th.className = "num";
+    if (idx === 4) th.className = "num";
     th.textContent = label;
     hr.appendChild(th);
   });
   thead.appendChild(hr);
   table.appendChild(thead);
   const tbody = document.createElement("tbody");
-  let total = 0;
-  st.records.forEach((rec) => {
-    const amount = Number(rec.amount) || 0;
-    total += amount;
+  let prevDate = null;
+  let dateBand = 0;
+  // Newest first, same as the household list.
+  st.records.slice().sort((a, b) => {
+    if ((a.date || "") !== (b.date || "")) return (a.date || "") < (b.date || "") ? 1 : -1;
+    return (b.modified || "") < (a.modified || "") ? -1
+      : (b.modified || "") > (a.modified || "") ? 1 : 0;
+  }).forEach((rec) => {
+    if (rec.date !== prevDate) { if (prevDate !== null) dateBand ^= 1; prevDate = rec.date; }
     const tr = document.createElement("tr");
-    const cells = [
-      rec.date || "",
-      [rec.ii_cat, rec.iii_cat].filter(Boolean).join(" / "),
-      rec.note || "",
-    ];
-    cells.forEach((text) => {
-      const td = document.createElement("td");
-      td.textContent = text;
-      tr.appendChild(td);
-    });
-    const tdAmount = document.createElement("td");
-    tdAmount.className = "num";
-    tdAmount.textContent = "¥" + fmtAmount(amount);
-    tr.appendChild(tdAmount);
+    tr.className = dateBand ? "date-band-b" : "date-band-a";
+    tr.dataset.date = rec.date || "";
+    tr.innerHTML = `
+      <td>${escapeHtml(fmtDateShort(rec.date))}</td>
+      <td>${escapeHtml(rec.i_cat || "")}</td>
+      <td>${escapeHtml(rec.ii_cat || "")}</td>
+      <td>${escapeHtml(rec.iii_cat || "")}</td>
+      <td class="num">${fmtAmount(rec.amount)}</td>
+      <td>${escapeHtml(rec.note || "")}</td>`;
     tbody.appendChild(tr);
   });
   table.appendChild(tbody);
-  const tfoot = document.createElement("tfoot");
-  const fr = document.createElement("tr");
-  const sumCell = document.createElement("td");
-  sumCell.colSpan = 3;
-  sumCell.textContent = "合计（" + st.records.length + " 笔）";
-  fr.appendChild(sumCell);
-  const sumAmount = document.createElement("td");
-  sumAmount.className = "num";
-  sumAmount.textContent = "¥" + fmtAmount(total);
-  fr.appendChild(sumAmount);
-  tfoot.appendChild(fr);
-  table.appendChild(tfoot);
-  box.appendChild(table);
+  wrap.appendChild(table);
+  box.appendChild(wrap);
 }
 // Load household spending lazily and show the trip total in the edit form.
 async function travelRefreshSpend() {
