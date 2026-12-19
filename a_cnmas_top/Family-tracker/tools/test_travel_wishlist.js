@@ -82,6 +82,7 @@ assert.match(app, /function travelSpendSlices\(records, field\)/);
 assert.match(app, /\[\["ii_cat", "按二级分类"\], \["iii_cat", "按三级分类"\]\]/);
 assert.match(css, /\.travel-spend-pies\s*\{[^}]*grid-template-columns:\s*repeat\(2/s);
 assert.match(css, /\.travel-spend-pie-card\s*\{/);
+assert.match(css, /@media \(max-width: 640px\) and \(orientation: portrait\) \{\s*\/\* Phone portrait: stack the two travel spend pies vertically\. \*\/\s*\.travel-spend-pies \{ grid-template-columns: 1fr; \}/);
 
 const travelCtx = vm.createContext({});
 for (const name of ["travelEndDate", "travelTripSpendRecords", "travelTripSpend", "travelSpendSlices"]) {

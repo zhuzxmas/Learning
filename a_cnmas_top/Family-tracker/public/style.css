@@ -674,6 +674,12 @@ td:nth-child(6) {
   #travelSpendTable td:nth-child(6) { grid-area: note; min-width: 0; color: var(--gray); }
   #travelSpendTable td:nth-child(6):not(:empty)::before { content: "备注："; color: var(--gray); }
 }
+@media (max-width: 640px) and (orientation: portrait) {
+  /* Phone portrait: stack the two travel spend pies vertically. */
+  .travel-spend-pies { grid-template-columns: 1fr; }
+  .travel-spend-pie-wrap { align-items: center; }
+  .travel-spend-pie { width: 120px; height: 120px; }
+}
 .travel-blog-row { display: flex; gap: 8px; align-items: center; min-width: 0; }
 .travel-blog-row select { flex: 1; min-width: 0; }
 .travel-blog-row .btn { flex: 0 0 auto; }
