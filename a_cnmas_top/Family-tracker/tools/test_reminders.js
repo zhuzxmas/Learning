@@ -152,10 +152,15 @@ assert.deepEqual(holidays2027.find((item) => item.name.startsWith("中秋")), {
 const importantOnFixedDate = R.importantDates("2027-04-30T12:00:00+08:00");
 assert.deepEqual(importantOnFixedDate.filter((item) => item.kind === "holiday").map((item) => item.name), ["劳动节"]);
 assert.ok(importantOnFixedDate.some((item) => item.date === "2027-04-30" && item.kind === "fixed" && item.daysUntil === 0));
-assert.ok(importantOnFixedDate.some((item) => item.date === "2028-04-30" && item.kind === "fixed"));
-assert.ok(importantOnFixedDate.some((item) => item.date === "2029-04-30" && item.kind === "fixed"));
+assert.ok(!importantOnFixedDate.some((item) => item.date === "2028-04-30" && item.kind === "fixed"));
+assert.ok(!importantOnFixedDate.some((item) => item.date === "2029-04-30" && item.kind === "fixed"));
+assert.deepEqual(importantOnFixedDate.filter((item) => item.kind === "fixed").map((item) => item.date), ["2027-04-30"]);
 const importantNextDay = R.importantDates("2027-05-01T00:00:00+08:00");
 assert.ok(!importantNextDay.some((item) => item.date === "2027-04-30"));
+assert.ok(importantNextDay.some((item) => item.date === "2028-04-30" && item.kind === "fixed"));
+assert.ok(!importantNextDay.some((item) => item.date === "2029-04-30" && item.kind === "fixed"));
+const afterAllFixed = R.importantDates("2029-05-01T00:00:00+08:00");
+assert.equal(afterAllFixed.filter((item) => item.kind === "fixed").length, 0);
 assert.ok(importantNextDay.some((item) => item.name === "劳动节" && item.date === "2027-05-01" && item.daysUntil === 0));
 const nationalDay = R.importantDates("2031-10-01T00:00:00+08:00")
   .find((item) => item.date === "2031-10-01" && item.kind === "holiday");

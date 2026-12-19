@@ -208,6 +208,12 @@ folder and sends due items to:
 - **Enterprise WeChat**: one combined markdown message per run.
 - **Email**: one digest per recipient, using the addresses set on each reminder.
 
+The Saturday important-date summary lists only the first fixed important date
+still in effect (from 2027-04-30, 2028-04-30, 2029-04-30). After the last one
+expires, the first successful Saturday WeCom summary sends a one-time email to
+`STOCK_MAIL_TO` asking the maintainer to update the fixed dates; an unset
+`STOCK_MAIL_TO` only logs a warning.
+
 Workflow: `.github/workflows/Reminder-Daily.yml`, dispatched by the Worker at
 UTC 20:00 = **04:00 Beijing**. It shares the `onedrive-token` concurrency group
 with the other OneDrive jobs.
@@ -296,6 +302,7 @@ Required GitHub secrets (most already exist for the digest / stock mail):
 | `ONEDRIVE_REFRESH_TOKEN_ENC` / `TOKEN_ENC_KEY` / `GH_PAT_SECRETS` | OneDrive auth + Secret rotation (plaintext `ONEDRIVE_REFRESH_TOKEN` has been removed) |
 | `QY_Wechat_API_Key` | Enterprise WeChat group robot webhook |
 | `STOCK_MAIL_FROM` | SMTP sender (cnmas.top) |
+| `STOCK_MAIL_TO` | Recipient for the one-time "fixed important dates exhausted" notice |
 | `STOCK_MAIL_SMTP_PASSWORD` | SMTP password |
 
 Optional: `REMINDER_SMTP_HOST` (default `smtp.exmail.qq.com`) and

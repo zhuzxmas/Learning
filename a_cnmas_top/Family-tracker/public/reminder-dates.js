@@ -359,9 +359,9 @@
       kind: "holiday",
     }] : [];
 
-    const fixed = ["2027-04-30", "2028-04-30", "2029-04-30"]
-      .filter((date) => date >= today)
-      .map((date) => ({ date, names: [`固定日期 ${date}`], kind: "fixed" }));
+    // Only the first fixed date still in effect is shown.
+    const nextFixed = ["2027-04-30", "2028-04-30", "2029-04-30"].find((date) => date >= today);
+    const fixed = nextFixed ? [{ date: nextFixed, names: [`固定日期 ${nextFixed}`], kind: "fixed" }] : [];
 
     return nextHoliday.concat(fixed).map((item) => ({
       ...item,

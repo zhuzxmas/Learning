@@ -91,6 +91,16 @@ class ReminderDateTests(unittest.TestCase):
         self.assertIn("#### 下一个法定节假日 劳动节\n- 2027-05-01 剩 1 天", block)
         self.assertIn("固定重要日期", block)
         self.assertIn("2027-04-30 · 今天", block)
+        self.assertNotIn("2028-04-30", block)
+        self.assertNotIn("2029-04-30", block)
+        after_first = r.build_important_block(dt.date(2027, 5, 1))
+        self.assertIn("2028-04-30 ·", after_first)
+        self.assertNotIn("2027-04-30", after_first)
+        self.assertNotIn("2029-04-30", after_first)
+        self.assertIn("- 2029-04-30 ·", r.build_important_block(dt.date(2028, 5, 1)))
+        self.assertIn("- 无尚未过期日期", r.build_important_block(dt.date(2029, 5, 1)))
+        self.assertTrue(r.fixed_dates_exhausted(dt.date(2029, 5, 1)))
+        self.assertFalse(r.fixed_dates_exhausted(dt.date(2029, 4, 30)))
         holiday_today = r.build_important_block(dt.date(2027, 1, 1))
         self.assertIn("#### 下一个法定节假日 元旦\n- 2027-01-01 今天", holiday_today)
         self.assertEqual(
@@ -221,6 +231,65 @@ class ReminderDeliveryTests(unittest.TestCase):
             self.assertEqual(r.run(args), 0)
             send_wecom.assert_not_called()
             put_json.assert_not_called()
+
+    def test_fixed_dates_exhausted_emails_admin_once(self):
+        class Summary:
+            def get_text(self, token, folder, name):
+                return None
+
+        saturday_after = dt.date(2029, 5, 5)
+        self.assertEqual(saturday_after.weekday(), 5)
+        sent = {"sent": {}}
+        args = SimpleNamespace(test_email=None, today=saturday_after.isoformat(), dry_run=False)
+        with mock.patch.dict("os.environ", {"STOCK_MAIL_TO": "owner@example.com"}), \
+                mock.patch.object(r, "authenticate", return_value=("token", "folder", Summary())), \
+                mock.patch.object(r, "load_sent", return_value=sent), \
+                mock.patch.object(r, "send_wecom") as send_wecom, \
+                mock.patch.object(r, "send_email") as send_email, \
+                mock.patch.object(r, "put_json") as put_json, \
+                mock.patch.object(r, "prune_sent"), \
+                mock.patch("builtins.print"):
+            rc = r.run(args)
+            self.assertEqual(rc, 0)
+            send_wecom.assert_called_once()
+            send_email.assert_called_once()
+            to_addr, subject, text, _html = send_email.call_args[0]
+            self.assertEqual(to_addr, "owner@example.com")
+            self.assertIn("固定重要日期", subject)
+            self.assertIn("2029-04-30", text)
+            saved = put_json.call_args[0][3]
+            self.assertIn(r.FIXED_DATES_EXHAUSTED_KEY, saved["sent"])
+            wecom_content = send_wecom.call_args[0][0]
+            self.assertIn("- 无尚未过期日期", wecom_content)
+
+            # Next Saturday: no repeat notice, fixed summary still sent without fixed dates.
+            next_week = dt.date(2029, 5, 12)
+            args = SimpleNamespace(test_email=None, today=next_week.isoformat(), dry_run=False)
+            send_email.reset_mock()
+            send_wecom.reset_mock()
+            self.assertEqual(r.run(args), 0)
+            send_email.assert_not_called()
+            send_wecom.assert_called_once()
+
+    def test_fixed_dates_exhausted_email_failure_retries(self):
+        class Summary:
+            def get_text(self, token, folder, name):
+                return None
+
+        saturday_after = dt.date(2029, 5, 5)
+        sent = {"sent": {}}
+        args = SimpleNamespace(test_email=None, today=saturday_after.isoformat(), dry_run=False)
+        with mock.patch.dict("os.environ", {"STOCK_MAIL_TO": "owner@example.com"}), \
+                mock.patch.object(r, "authenticate", return_value=("token", "folder", Summary())), \
+                mock.patch.object(r, "load_sent", return_value=sent), \
+                mock.patch.object(r, "send_wecom"), \
+                mock.patch.object(r, "send_email", side_effect=RuntimeError("failed")), \
+                mock.patch.object(r, "put_json") as put_json, \
+                mock.patch.object(r, "prune_sent"), \
+                mock.patch("builtins.print"):
+            self.assertEqual(r.run(args), 1)
+            saved = put_json.call_args[0][3]
+        self.assertNotIn(r.FIXED_DATES_EXHAUSTED_KEY, saved["sent"])
 
     def test_run_failure_does_not_mark_fixed_summary(self):
         class Summary:

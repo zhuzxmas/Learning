@@ -299,8 +299,9 @@ def build_important_block(today):
         lines.append("- %s %s" % (date.isoformat(), format_weeks_days((date - today).days)))
     lines.extend(["", "#### 固定重要日期"])
     if special:
-        for date in special:
-            lines.append("- %s · %s" % (date.isoformat(), format_weeks_days((date - today).days)))
+        # Only the first fixed date still in effect is shown each time.
+        date = special[0]
+        lines.append("- %s · %s" % (date.isoformat(), format_weeks_days((date - today).days)))
     else:
         lines.append("- 无尚未过期日期")
     return "\n".join(lines)
@@ -561,6 +562,38 @@ def load_sent(token, folder, summarize):
     return data
 
 
+FIXED_DATES_EXHAUSTED_KEY = "fixed-dates-exhausted-v1|email|stock-mail-to"
+
+
+def fixed_dates_exhausted(today):
+    """True once every fixed important date (including the last) has passed."""
+    return bool(SPECIAL_DATES) and today > max(SPECIAL_DATES)
+
+
+def admin_notify_email():
+    return os.environ.get("STOCK_MAIL_TO", "").strip()
+
+
+def build_fixed_dates_exhausted_email(today):
+    dates = "、".join(d.isoformat() for d in SPECIAL_DATES)
+    subject = "生活提醒：固定重要日期已全部到期"
+    text = (
+        "固定重要日期提醒已全部到期。\n\n"
+        "固定日期：%s\n"
+        "自 %s 起，每周六的企业微信重要日期摘要不再包含固定重要日期。\n"
+        "请前往 Family Tracker 网页（更多 → 生活提醒 → 重要日期倒计时）更新固定日期配置。\n"
+    ) % (dates, today.isoformat())
+    html_body = (
+        "<div style='font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif'>"
+        "<h2>固定重要日期已全部到期</h2>"
+        "<p>固定日期：%s</p>"
+        "<p>自 %s 起，每周六的企业微信重要日期摘要不再包含固定重要日期。</p>"
+        "<p>请前往 Family Tracker 网页（更多 → 生活提醒 → 重要日期倒计时）更新固定日期配置。</p>"
+        "</div>"
+    ) % (html.escape(dates), html.escape(today.isoformat()))
+    return subject, text, html_body
+
+
 def prune_sent(sent, today):
     cutoff = (today - dt.timedelta(days=400)).isoformat()
     sent["sent"] = {
@@ -603,9 +636,15 @@ def run(args):
     sent = load_sent(token, folder, summarize)
     entries = due_entries(records, today, sent)
     fixed_key = important_countdown_key(today)
+    sent_map = sent.get("sent", {})
     include_important = (
         should_send_important_countdown(today)
-        and fixed_key not in sent.get("sent", {})
+        and fixed_key not in sent_map
+    )
+    admin_to = admin_notify_email()
+    need_exhausted_notice = (
+        include_important and fixed_dates_exhausted(today)
+        and FIXED_DATES_EXHAUSTED_KEY not in sent_map
     )
     if not entries and not include_important:
         print("No reminders due on %s." % today.isoformat())
@@ -625,6 +664,12 @@ def run(args):
                 print("%d WeCom item(s) omitted by the byte limit." % (len(wecom_entries) - len(included)))
         for _email, group in group_email_entries([e for e in entries if e["channel"] == "email"]).items():
             print("DRY RUN email: %d item(s)." % len(group))
+        if need_exhausted_notice:
+            if admin_to:
+                subject, body, _html = build_fixed_dates_exhausted_email(today)
+                print("DRY RUN fixed-dates-exhausted email to %s: %s" % (mask_email(admin_to), subject))
+            else:
+                print("WARN: STOCK_MAIL_TO not set; fixed-dates-exhausted notice skipped.")
         return 0
 
     errors = []
@@ -633,11 +678,25 @@ def run(args):
     if include_important or wecom_entries:
         try:
             content, included = pack_wecom_message(wecom_entries, today, include_important)
+            wecom_ok = False
             if content:
                 send_wecom(content)
+                wecom_ok = True
                 mark_sent(sent, included, now_iso)
                 if include_important:
                     sent["sent"][fixed_key] = now_iso
+            if wecom_ok and need_exhausted_notice:
+                if admin_to:
+                    try:
+                        ex_subject, ex_text, ex_html = build_fixed_dates_exhausted_email(today)
+                        send_email(admin_to, ex_subject, ex_text, ex_html)
+                        sent["sent"][FIXED_DATES_EXHAUSTED_KEY] = now_iso
+                        print("Fixed-dates-exhausted notice emailed to %s." % mask_email(admin_to))
+                    except Exception as exc:  # noqa: BLE001 - retry next Saturday
+                        errors.append("Admin email: %s" % type(exc).__name__)
+                        print("WARN: fixed-dates-exhausted email failed (%s)." % type(exc).__name__)
+                else:
+                    print("WARN: STOCK_MAIL_TO not set; fixed-dates-exhausted notice skipped.")
             omitted = len(wecom_entries) - len(included)
             print("WeCom sent (%d reminder items%s)." % (
                 len(included), ", %d omitted by byte limit" % omitted if omitted else ""
