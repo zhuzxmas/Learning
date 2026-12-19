@@ -578,10 +578,11 @@ td:nth-child(6) {
 .travel-spend-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 12px;
-  margin: 18px 0 20px;
-  padding: 10px 14px;
+  width: fit-content;
+  margin: 16px 0 0;
+  padding: 8px 12px;
   border: 1px solid #e3e8ef;
   border-radius: 10px;
   background: #f8fafc;

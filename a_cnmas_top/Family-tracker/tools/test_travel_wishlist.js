@@ -68,7 +68,7 @@ assert.match(css, /\.blog-view-travel-link/);
 
 assert.match(app, /function travelTripSpendRecords\(list, start, end\)/);
 assert.match(app, /function travelRenderSpendDetail\(\)/);
-assert.match(css, /\.travel-spend-bar\s*\{[^}]*margin:\s*18px 0 20px/s);
+assert.match(css, /\.travel-spend-bar\s*\{[^}]*margin:\s*16px 0 0/s);
 assert.match(css, /\.travel-spend-detail\s*\{/);
 
 const travelCtx = vm.createContext({});

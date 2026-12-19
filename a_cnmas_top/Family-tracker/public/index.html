@@ -85,8 +85,8 @@
       }, 800);
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=111" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
-  <noscript><link rel="stylesheet" href="style.css?v=111" /></noscript>
+  <link rel="stylesheet" href="style.css?v=112" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
+  <noscript><link rel="stylesheet" href="style.css?v=112" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
   <link rel="preload" href="app.js?v=909e753d" as="script" />
 </head>
@@ -1144,13 +1144,6 @@
             <label for="travelEndDateInput">结束日期</label>
             <input type="date" id="travelEndDateInput" />
           </div>
-          <div class="travel-spend-bar" id="travelSpendField">
-            <span class="travel-spend-label">旅游支出</span>
-            <button type="button" id="travelSpendToggle" class="travel-spend-toggle" aria-expanded="false" disabled>
-              <span id="travelSpendTotal" class="travel-spend-total">—</span>
-              <span id="travelSpendArrow" class="travel-spend-arrow" aria-hidden="true">▸</span>
-            </button>
-          </div>
           <div class="field travel-inline-field">
             <label for="travelBlogSelect">关联博文</label>
             <div class="travel-blog-row">
@@ -1186,6 +1179,13 @@
           <div class="form-actions">
             <button type="button" class="btn btn-primary" id="travelSaveBtn">保存</button>
             <button type="button" class="btn btn-ghost" id="travelCancelBtn">取消</button>
+          </div>
+          <div class="travel-spend-bar" id="travelSpendField">
+            <span class="travel-spend-label">旅游支出</span>
+            <button type="button" id="travelSpendToggle" class="travel-spend-toggle" aria-expanded="false" disabled>
+              <span id="travelSpendTotal" class="travel-spend-total">—</span>
+              <span id="travelSpendArrow" class="travel-spend-arrow" aria-hidden="true">▸</span>
+            </button>
           </div>
           <div id="travelSpendDetail" class="travel-spend-detail hidden" aria-live="polite"></div>
         </div>
