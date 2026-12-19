@@ -958,6 +958,7 @@ const els = {
   blogViewTitle: $("blogViewTitle"),
   blogViewDate: $("blogViewDate"),
   blogViewTags: $("blogViewTags"),
+  blogViewTravel: $("blogViewTravel"),
   blogTopBtn: $("blogTopBtn"),
   blogFloatingActions: $("blogFloatingActions"), blogCommentBtn: $("blogCommentBtn"),
   blogSummarySources: $("blogSummarySources"),
@@ -1089,6 +1090,11 @@ blogSaveBtn: $("blogSaveBtn"),
   travelEditId: $("travelEditId"),
   travelTitleInput: $("travelTitleInput"),
   travelDateInput: $("travelDateInput"),
+  travelEndDateInput: $("travelEndDateInput"),
+  travelSpendField: $("travelSpendField"),
+  travelSpendTotal: $("travelSpendTotal"),
+  travelBlogSelect: $("travelBlogSelect"),
+  travelBlogOpenBtn: $("travelBlogOpenBtn"),
   travelLngInput: $("travelLngInput"),
   travelLatInput: $("travelLatInput"),
   travelRemarkInput: $("travelRemarkInput"),
@@ -1482,6 +1488,7 @@ function showDeepLinkSkeleton(link) {
     els.blogSummarySources.classList.toggle("hidden", !isSummary);
     els.blogSummarySources.open = false;
     els.blogViewBody.innerHTML = '<p class="muted">正在载入正文…</p>';
+    if (els.blogViewTravel) { els.blogViewTravel.classList.add("hidden"); els.blogViewTravel.innerHTML = ""; }
     els.blogCommentList.innerHTML = '<p class="muted">正在载入评论…</p>';
     els.blogCommentCount.textContent = "";
     els.blogCommentEmpty.classList.add("hidden");
@@ -1541,6 +1548,7 @@ async function loadBlogDeepLink(token, id) {
   if (md == null) throw new Error("文章不存在或已删除。");
   els.blogViewBody.innerHTML = blogRenderMarkdown(md);
   blogResolveImages(token, els.blogViewBody).catch((e) => console.warn("article media:", e));
+  blogRenderTravelLinks(id);
   commentPromise.then(async (data) => {
     blogCommentsData = data.comments; blogCommentsEtag = data.etag;
     blogRenderViewMeta(post, blogCommentsData.length);
@@ -13365,6 +13373,7 @@ async function blogOpen(id, fromDeepLink) {
   blogRenderViewMeta(post, 0);
   blogRenderTagChips(els.blogViewTags, post.tags, true);
   els.blogViewBody.innerHTML = "<p class='muted'>正在载入…</p>";
+  blogRenderTravelLinks(id);
   const token = await getToken();
   await blogResolveFolder(token);
   try {
@@ -13435,6 +13444,74 @@ async function blogOpenListTab() {
   clearDeepLink();
   blogSwitchTab("list");
   blogRestorePosition("list");
+}
+
+// Lightweight read of travel.json for the reverse link on a blog article
+// (never initializes the map). Reuses already-loaded records when available.
+let travelLiteLoading = null;
+async function travelLiteLoad() {
+  if (travelLoaded) return travelRecords;
+  if (travelLiteLoading) return travelLiteLoading;
+  travelLiteLoading = (async () => {
+    try {
+      const token = await getToken();
+      await travelResolveFolder(token);
+      const data = await travelRead(token);
+      return data.records.slice().sort(travelCmp);
+    } catch (e) {
+      console.warn("travel lite read:", e);
+      return [];
+    } finally {
+      travelLiteLoading = null;
+    }
+  })();
+  return travelLiteLoading;
+}
+async function blogRenderTravelLinks(articleId) {
+  const box = els.blogViewTravel;
+  if (!box) return;
+  box.classList.add("hidden");
+  box.innerHTML = "";
+  if (!articleId || String(articleId).startsWith("summary::")) return;
+  const list = await travelLiteLoad();
+  if (blogViewId !== articleId) return;   // user already opened another article
+  const linked = (list || []).filter((r) => r && r.blogId === articleId);
+  if (!linked.length) return;
+  box.innerHTML = "";
+  const title = document.createElement("span");
+  title.className = "blog-view-travel-label";
+  title.textContent = "关联旅行：";
+  box.appendChild(title);
+  linked.forEach((r) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "blog-view-travel-link";
+    const dateText = r.date ? " · " + r.date : "";
+    btn.textContent = "📍 " + (r.title || "(未命名)") + dateText;
+    btn.onclick = () => travelOpenFromBlog(r.id);
+    box.appendChild(btn);
+  });
+  box.classList.remove("hidden");
+}
+async function travelOpenFromBlog(recordId) {
+  travelHighlightId = recordId || "";
+  try {
+    await setMode("travel");
+    await travelLoad();
+    travelSwitchTab("list");
+    travelRenderList();
+    travelScrollToHighlight();
+  } catch (e) {
+    setStatus("打开旅行记录失败：" + (e.message || e), "error");
+  }
+}
+function travelScrollToHighlight() {
+  if (!travelHighlightId) return;
+  requestAnimationFrame(() => {
+    const row = Array.from(els.travelTableBody.querySelectorAll("tr"))
+      .find((tr) => tr.dataset.travelId === travelHighlightId);
+    if (row) row.scrollIntoView({ block: "center", behavior: "smooth" });
+  });
 }
 
 async function blogLoadComments(token, articleId) {
@@ -15359,6 +15436,9 @@ let travelPlaceRequestId = 0;
 let travelPlaceSearchInFlight = 0;
 let travelPlaceQuotaExceeded = false;
 let travelConvertWishlistId = "";
+let travelHighlightId = "";
+let travelPendingBlogId = "";
+let travelEndDateAuto = true;    // end date follows start date until user edits it
 const travelPlaceCache = new Map();
 const TRAVEL_INITIAL_CENTER = { lat: 31.2, lng: 121.5 };
 const TRAVEL_INITIAL_ZOOM = 5;
@@ -15379,6 +15459,23 @@ function travelNormalizeName(n) {
 }
 function travelPeopleOf(r) {
   return (r && Array.isArray(r.people) ? r.people : []).map(travelNormalizeName).filter(Boolean);
+}
+// End date defaults to the start date (legacy records had no endDate).
+function travelEndDate(r) {
+  if (!r) return "";
+  return String(r.endDate || r.date || "");
+}
+// Sum household spending whose top-level category is 旅游度假 within [start, end].
+function travelTripSpend(list, start, end) {
+  const from = String(start || ""), to = String(end || start || "");
+  if (!from) return 0;
+  let total = 0;
+  (list || []).forEach((rec) => {
+    if (!rec || rec.i_cat !== "旅游度假") return;
+    const d = String(rec.date || "");
+    if (d >= from && d <= to) total += Number(rec.amount) || 0;
+  });
+  return total;
 }
 function travelCmp(a, b) {
   if ((a.date || "") !== (b.date || "")) return (b.date || "") < (a.date || "") ? -1 : 1;
@@ -15469,6 +15566,11 @@ async function travelLoad(force) {
   travelCustomPeople = travelCleanCustomPeople(data.customPeople);
   travelEtag = data.etag;
   travelLoaded = true;
+  // One-time backfill: legacy records without endDate default it to the start date.
+  if (travelRecords.some((r) => r && !r.endDate)) {
+    travelRecords.forEach((r) => { if (r && !r.endDate) r.endDate = r.date || ""; });
+    try { await travelWrite(token); } catch (e) { console.warn("travel endDate backfill:", e); }
+  }
   travelRenderPersonFilter();
   travelRenderList();
   travelRenderWishlist();
@@ -15517,21 +15619,37 @@ async function forumMutateTopic(token, topic, mutate) {
 }
 
 // ---- list rendering ------------------------------------------------------
+// Resolve a travel record's linked blog post. Returns null if none, or
+// { deleted: true } when the link points at a post that no longer exists.
+function travelBlogLink(r) {
+  const id = r && r.blogId;
+  if (!id) return null;
+  const post = blogPosts.find((p) => p.id === id);
+  if (post) return { id, title: post.title || "(无标题)", deleted: false };
+  if (blogLoaded) return { id, title: "（文章已删除）", deleted: true };
+  return { id, title: r.blogTitle || id, deleted: false };
+}
+
 function travelRenderList() {
   const q = (els.travelSearch.value || "").trim().toLowerCase();
-  const list = travelRecords.filter((r) =>
-    !q || ((r.title || "") + " " + (r.remark || "")).toLowerCase().includes(q));
+  const list = travelRecords.filter((r) => {
+    if (!q) return true;
+    const blog = travelBlogLink(r);
+    return ((r.title || "") + " " + (r.remark || "") + " " + (blog ? blog.title : ""))
+      .toLowerCase().includes(q);
+  });
   els.travelListCount.textContent = "共 " + list.length + " 条";
   const tbody = els.travelTableBody;
   tbody.innerHTML = "";
   els.travelListEmpty.classList.toggle("hidden", list.length > 0);
+  const hlId = travelHighlightId;
   list.forEach((r) => {
     const tr = document.createElement("tr");
+    tr.dataset.travelId = r.id;
+    if (r.id === hlId) tr.className = "travel-row-highlight";
     const td = (t) => { const c = document.createElement("td"); c.textContent = t; return c; };
     tr.appendChild(td(r.date || ""));
     tr.appendChild(td(r.title || ""));
-    tr.appendChild(td(r.longitude != null ? String(r.longitude) : ""));
-    tr.appendChild(td(r.latitude != null ? String(r.latitude) : ""));
     tr.appendChild(td(travelPeopleOf(r).join(", ")));
     const remark = r.remark || "";
     const remarkCell = document.createElement("td");
@@ -15541,6 +15659,29 @@ function travelRenderList() {
     remarkText.title = remark;
     remarkCell.appendChild(remarkText);
     tr.appendChild(remarkCell);
+    // Linked blog post (title truncated; click opens the article).
+    const blogCell = document.createElement("td");
+    const blog = travelBlogLink(r);
+    if (blog) {
+      if (blog.deleted) {
+        const span = document.createElement("span");
+        span.className = "travel-blog-link travel-blog-missing";
+        span.textContent = blog.title;
+        span.title = blog.title;
+        blogCell.appendChild(span);
+      } else {
+        const link = document.createElement("button");
+        link.type = "button";
+        link.className = "travel-blog-link";
+        link.textContent = blog.title;
+        link.title = blog.title;
+        link.onclick = () => travelOpenBlog(blog.id);
+        blogCell.appendChild(link);
+      }
+    } else {
+      blogCell.textContent = "—";
+    }
+    tr.appendChild(blogCell);
     const ops = document.createElement("td");
     const editBtn = document.createElement("button");
     editBtn.type = "button"; editBtn.className = "btn btn-ghost btn-mini";
@@ -15552,6 +15693,49 @@ function travelRenderList() {
     tr.appendChild(ops);
     tbody.appendChild(tr);
   });
+  // Refresh linked post titles once the blog index arrives.
+  travelEnsureBlogIndex();
+}
+
+async function travelOpenBlog(id) {
+  if (!id) return;
+  try {
+    await setMode("blog");
+    await blogLoad();
+    await blogOpen(id, true);
+  } catch (e) {
+    setStatus("打开文章失败：" + (e.message || e), "error");
+  }
+}
+
+// Lazily load the blog index for the 关联博文 dropdown and list titles.
+function travelEnsureBlogIndex() {
+  if (blogLoaded) { travelRenderBlogOptions(); return; }
+  if (!account) return;
+  blogLoad().then(() => { travelRenderBlogOptions(); travelRenderList(); })
+    .catch((e) => console.warn("travel blog index:", e));
+}
+function travelRenderBlogOptions() {
+  const sel = els.travelBlogSelect;
+  if (!sel) return;
+  const current = sel.value || travelPendingBlogId || "";
+  sel.innerHTML = "";
+  const none = document.createElement("option");
+  none.value = ""; none.textContent = "不关联";
+  sel.appendChild(none);
+  const posts = blogPosts.slice().sort(blogCmp);
+  posts.forEach((p) => {
+    const o = document.createElement("option");
+    o.value = p.id;
+    o.textContent = (p.title || "(无标题)") + (p.date ? "（" + p.date + "）" : "");
+    sel.appendChild(o);
+  });
+  if (current && !posts.some((p) => p.id === current)) {
+    const o = document.createElement("option");
+    o.value = current; o.textContent = "（文章已删除）";
+    sel.appendChild(o);
+  }
+  sel.value = current;
 }
 
 // ---- map (Tencent GL JS) -------------------------------------------------
@@ -16245,6 +16429,33 @@ function travelAutoGrowRemark() {
   els.travelRemarkInput.style.height = "auto";
   els.travelRemarkInput.style.height = els.travelRemarkInput.scrollHeight + "px";
 }
+function travelSetSpendStatus(text, isWarn) {
+  if (!els.travelSpendTotal) return;
+  els.travelSpendTotal.textContent = text;
+  els.travelSpendTotal.classList.toggle("travel-spend-warn", !!isWarn);
+}
+// Load household spending lazily and show the trip total in the edit form.
+async function travelRefreshSpend() {
+  const start = els.travelDateInput.value;
+  const end = els.travelEndDateInput.value || start;
+  if (!start) { travelSetSpendStatus("—"); return; }
+  if (!spendingLoaded) {
+    travelSetSpendStatus("计算中…");
+    try { await loadRecords(); } catch (e) { travelSetSpendStatus("—", true); return; }
+  }
+  if (!archiveLoaded) {
+    travelSetSpendStatus("计算中…");
+    try { await ensureArchive(); } catch (e) { /* compute with what we have */ }
+  }
+  // User may have changed the dates while data was loading.
+  if (els.travelDateInput.value !== start || (els.travelEndDateInput.value || els.travelDateInput.value) !== end) return;
+  const total = travelTripSpend(records, start, end);
+  travelSetSpendStatus("¥" + fmtAmount(total));
+}
+function travelSyncEndDate() {
+  if (!travelEndDateAuto) return;
+  els.travelEndDateInput.value = els.travelDateInput.value || "";
+}
 function travelNew(coords, place, preserveWishConversion) {
   if (!preserveWishConversion) travelConvertWishlistId = "";
   travelSwitchTab("edit");
@@ -16252,9 +16463,16 @@ function travelNew(coords, place, preserveWishConversion) {
   els.travelEditId.value = "";
   els.travelTitleInput.value = (place && place.title) || "";
   els.travelDateInput.value = todayStr();
+  travelEndDateAuto = true;
+  els.travelEndDateInput.value = els.travelDateInput.value;
   els.travelLatInput.value = "";
   els.travelLngInput.value = "";
   els.travelRemarkInput.value = "";
+  travelPendingBlogId = "";
+  travelRenderBlogOptions();
+  travelEnsureBlogIndex();
+  travelSetSpendStatus("—");
+  travelRefreshSpend();
   requestAnimationFrame(travelAutoGrowRemark);
   // The people-box render must never block navigation to the form.
   try { travelRenderPeopleBox(new Set()); } catch (e) { console.warn("travelRenderPeopleBox:", e); }
@@ -16280,9 +16498,16 @@ function travelEdit(id) {
   els.travelEditId.value = r.id;
   els.travelTitleInput.value = r.title || "";
   els.travelDateInput.value = r.date || todayStr();
+  const endDate = travelEndDate(r);
+  travelEndDateAuto = !r.endDate || r.endDate === r.date;
+  els.travelEndDateInput.value = endDate || els.travelDateInput.value;
   els.travelLatInput.value = r.latitude;
   els.travelLngInput.value = r.longitude;
   els.travelRemarkInput.value = r.remark || "";
+  travelPendingBlogId = r.blogId || "";
+  travelRenderBlogOptions();
+  travelEnsureBlogIndex();
+  travelRefreshSpend();
   requestAnimationFrame(travelAutoGrowRemark);
   const names = travelPeopleOf(r);
   els.travelPeopleBox.querySelectorAll("input").forEach((c) => { c.checked = names.includes(c.value); });
@@ -16295,7 +16520,13 @@ async function travelSave() {
   const lat = parseFloat(els.travelLatInput.value);
   const lng = parseFloat(els.travelLngInput.value);
   const date = els.travelDateInput.value || todayStr();
+  let endDate = els.travelEndDateInput.value || date;
   if (!title) { setStatus("请填写地点。", "warn"); els.travelTitleInput.focus(); return; }
+  if (endDate < date) {
+    endDate = date;
+    els.travelEndDateInput.value = date;
+    setStatus("结束日期早于起始日期，已自动调整为与起始日期一致。", "warn", 3000);
+  }
   if (isNaN(lat) || isNaN(lng)) { setStatus("请填写有效的经度/纬度。", "warn"); (isNaN(lat) ? els.travelLatInput : els.travelLngInput).focus(); return; }
   const checked = Array.from(els.travelPeopleBox.querySelectorAll("input:checked")).map((c) => c.value);
   const extra = (els.travelPeopleExtra.value || "").split(";").map(travelNormalizeName).filter(Boolean);
@@ -16312,9 +16543,13 @@ async function travelSave() {
     const token = await getToken();
     await travelResolveFolder(token);
     const id = els.travelEditId.value;
+    const blogId = els.travelBlogSelect ? els.travelBlogSelect.value : "";
+    const blogPost = blogId ? blogPosts.find((p) => p.id === blogId) : null;
+    const blogTitle = blogId ? ((blogPost && blogPost.title) || (travelRecords.find((x) => x.id === id) || {}).blogTitle || "") : "";
     const rec = {
       id: id || ("t" + Date.now() + Math.floor(Math.random() * 1000)),
-      title, date, latitude: lat, longitude: lng,
+      title, date, endDate, latitude: lat, longitude: lng,
+      blogId: blogId || "", blogTitle,
       remark: els.travelRemarkInput.value.trim(),
       people,
       createdBy: (account && (account.name || account.username)) || "",
@@ -16406,6 +16641,25 @@ function travelWireEvents() {
   els.travelWishSearch.addEventListener("input", () => travelRenderWishlist());
   els.travelWishStatusFilter.addEventListener("change", () => travelRenderWishlist());
   els.travelRemarkInput.addEventListener("input", travelAutoGrowRemark);
+  if (els.travelDateInput) els.travelDateInput.addEventListener("change", () => {
+    travelSyncEndDate();
+    travelRefreshSpend();
+  });
+  if (els.travelEndDateInput) els.travelEndDateInput.addEventListener("input", () => {
+    travelEndDateAuto = false;
+  });
+  if (els.travelEndDateInput) els.travelEndDateInput.addEventListener("change", () => {
+    travelEndDateAuto = els.travelEndDateInput.value === els.travelDateInput.value;
+    travelRefreshSpend();
+  });
+  if (els.travelBlogSelect) els.travelBlogSelect.addEventListener("change", () => {
+    if (els.travelBlogSelect.value) travelEnsureBlogIndex();
+  });
+  if (els.travelBlogOpenBtn) els.travelBlogOpenBtn.onclick = () => {
+    const id = els.travelBlogSelect ? els.travelBlogSelect.value : "";
+    if (!id) { setStatus("请先选择要关联的博客文章。", "warn", 2000); return; }
+    travelOpenBlog(id);
+  };
   els.travelWishNoteInput.addEventListener("input", travelWishAutoGrow);
   els.travelNewBtn.onclick = () => travelNew();
   els.travelWishNewBtn.onclick = () => travelWishNew();

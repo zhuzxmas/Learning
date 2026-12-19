@@ -29,7 +29,7 @@ assert.match(css, /\.travel-wish-status-planned/);
 assert.match(app, /remarkText\.className = "travel-remark-text"/);
 assert.match(app, /remarkText\.title = remark/);
 assert.match(css, /\.travel-remark-text\s*\{[^}]*text-overflow:\s*ellipsis/s);
-assert.match(css, /#travelTable td:nth-child\(6\)\s*\{[^}]*white-space:\s*nowrap/s);
+assert.match(css, /#travelTable td:nth-child\(4\)\s*\{[^}]*white-space:\s*nowrap/s);
 
 const context = vm.createContext({});
 for (const name of ["travelWishStatus", "travelWishStatusLabel", "travelWishPriority", "travelWishCmp"]) {
@@ -47,5 +47,41 @@ const sorted = [
   { status: "planned", priority: 1, modified: "2026-01-02" },
 ].sort(context.travelWishCmp);
 assert.deepEqual(sorted.map((item) => item.status), ["planned", "idea", "done"]);
+
+for (const id of [
+  "travelDateInput", "travelEndDateInput", "travelSpendTotal", "travelBlogSelect",
+  "travelBlogOpenBtn", "blogViewTravel",
+]) {
+  assert.ok(html.includes(`id="${id}"`), `missing #${id}`);
+}
+assert.match(html, /<th>日期<\/th><th>地点<\/th><th>人员<\/th><th>备注<\/th><th>博客文章<\/th><th>操作<\/th>/);
+assert.doesNotMatch(html, /<th>经度<\/th>/);
+assert.match(app, /function travelEndDate\(r\)/);
+assert.match(app, /function travelTripSpend\(list, start, end\)/);
+assert.match(app, /travelRecords\.forEach\(\(r\) => \{ if \(r && !r\.endDate\) r\.endDate = r\.date \|\| ""; \}\);/);
+assert.match(app, /function blogRenderTravelLinks\(articleId\)/);
+assert.match(app, /function travelLiteLoad\(\)/);
+assert.match(css, /\.travel-blog-link/);
+assert.match(css, /tr\.travel-row-highlight/);
+assert.match(css, /\.blog-view-travel-link/);
+
+const travelCtx = vm.createContext({});
+for (const name of ["travelEndDate", "travelTripSpend"]) {
+  const m = app.match(new RegExp(`^function ${name}\\([^]*?^}`, "m"));
+  assert.ok(m, name);
+  vm.runInContext(m[0], travelCtx);
+}
+assert.equal(travelCtx.travelEndDate({ date: "2026-01-02" }), "2026-01-02");
+assert.equal(travelCtx.travelEndDate({ date: "2026-01-02", endDate: "2026-01-05" }), "2026-01-05");
+const spendList = [
+  { i_cat: "旅游度假", amount: 100, date: "2026-01-01" },
+  { i_cat: "旅游度假", amount: 50.5, date: "2026-01-03" },
+  { i_cat: "旅游度假", amount: 999, date: "2026-01-06" },
+  { i_cat: "日常生活", amount: 300, date: "2026-01-02" },
+  { i_cat: "旅游度假", amount: 20, date: "2025-12-31" },
+];
+assert.equal(travelCtx.travelTripSpend(spendList, "2026-01-01", "2026-01-05"), 150.5);
+assert.equal(travelCtx.travelTripSpend(spendList, "2026-01-04", "2026-01-06"), 999);
+assert.equal(travelCtx.travelTripSpend([], "2026-01-01", "2026-01-02"), 0);
 
 console.log("travel wishlist tests passed");

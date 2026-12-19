@@ -546,10 +546,59 @@ td:nth-child(6) {
   max-width: 220px;
   word-break: break-word;
 }
-#travelTable td:nth-child(6) {
+#travelTable td:nth-child(4) {
   white-space: nowrap;
   word-break: normal;
 }
+#travelTable td:nth-child(2),
+#travelTable td:nth-child(3),
+#travelTable td:nth-child(4),
+#travelTable td:nth-child(5) { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.travel-blog-link {
+  display: block;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0;
+  border: none;
+  background: none;
+  color: #0b63b6;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.travel-blog-link:hover { color: #084a8a; }
+.travel-blog-missing { color: var(--gray); text-decoration: none; cursor: default; }
+#travelTable tr.travel-row-highlight { background: #fff4d6; }
+#travelTable tr.travel-row-highlight:hover { background: #ffedb8; }
+.travel-spend-total { font-weight: 700; color: #1b3a12; }
+.travel-spend-total.travel-spend-warn { color: var(--gray); font-weight: 400; }
+.travel-blog-row { display: flex; gap: 8px; align-items: center; min-width: 0; }
+.travel-blog-row select { flex: 1; min-width: 0; }
+.travel-blog-row .btn { flex: 0 0 auto; }
+.blog-view-travel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 4px;
+  font-size: 13px;
+}
+.blog-view-travel-label { color: var(--gray); }
+.blog-view-travel-link {
+  padding: 3px 9px;
+  border: 1px solid #cfe2ff;
+  border-radius: 999px;
+  background: #eaf4ff;
+  color: #0b63b6;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.blog-view-travel-link:hover { background: #d6e9ff; }
 .travel-remark-text {
   display: block;
   max-width: 220px;

@@ -85,10 +85,10 @@
       }, 800);
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=109" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
-  <noscript><link rel="stylesheet" href="style.css?v=109" /></noscript>
+  <link rel="stylesheet" href="style.css?v=110" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
+  <noscript><link rel="stylesheet" href="style.css?v=110" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
-  <link rel="preload" href="app.js?v=5f01875a" as="script" />
+  <link rel="preload" href="app.js?v=a6bb2f84" as="script" />
 </head>
 <body>
   <header class="topbar">
@@ -1050,7 +1050,7 @@
             <table id="travelTable">
               <thead>
                 <tr>
-                  <th>日期</th><th>地点</th><th>经度</th><th>纬度</th><th>人员</th><th>备注</th><th>操作</th>
+                  <th>日期</th><th>地点</th><th>人员</th><th>备注</th><th>博客文章</th><th>操作</th>
                 </tr>
               </thead>
               <tbody id="travelTableBody"></tbody>
@@ -1137,8 +1137,23 @@
             <input type="text" id="travelTitleInput" autocomplete="off" placeholder="如：南京玄武湖" />
           </div>
           <div class="field travel-inline-field">
-            <label for="travelDateInput">日期</label>
+            <label for="travelDateInput">起始日期</label>
             <input type="date" id="travelDateInput" />
+          </div>
+          <div class="field travel-inline-field">
+            <label for="travelEndDateInput">结束日期</label>
+            <input type="date" id="travelEndDateInput" />
+          </div>
+          <div class="field travel-inline-field" id="travelSpendField">
+            <label>旅游支出</label>
+            <span id="travelSpendTotal" class="travel-spend-total muted">—</span>
+          </div>
+          <div class="field travel-inline-field">
+            <label for="travelBlogSelect">关联博文</label>
+            <div class="travel-blog-row">
+              <select id="travelBlogSelect"><option value="">不关联</option></select>
+              <button type="button" class="btn btn-ghost btn-mini" id="travelBlogOpenBtn">查看文章</button>
+            </div>
           </div>
           <div class="field travel-inline-field">
             <label for="travelLngInput">经度</label>
@@ -2328,6 +2343,7 @@
           <h2 id="blogViewTitle"></h2>
           <p class="muted" id="blogViewDate"></p>
           <div id="blogViewTags" class="blog-tags"></div>
+          <div id="blogViewTravel" class="blog-view-travel hidden"></div>
           <div class="blog-view-actions">
             <button type="button" class="btn btn-ghost" id="blogBackBtn">← 返回列表</button>
             <button type="button" class="btn btn-ghost" id="blogShareBtn">分享</button>
@@ -2741,6 +2757,6 @@
 <script defer src="solarlunar.min.js"></script>
 <script defer src="reminder-dates.js?v=2"></script>
 <script defer src="page-refresh.js?v=3"></script>
-<script defer src="app.js?v=5f01875a" onerror="StartupTiming.scriptsFailed()"></script>
+<script defer src="app.js?v=a6bb2f84" onerror="StartupTiming.scriptsFailed()"></script>
 </body>
 </html>
