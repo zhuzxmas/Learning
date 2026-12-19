@@ -620,6 +620,24 @@ td:nth-child(6) {
 }
 .travel-spend-detail-head { margin-bottom: 8px; font-size: 13px; font-weight: 700; color: #344054; }
 .travel-spend-empty { margin: 4px 0; font-size: 13px; }
+.travel-spend-pies {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+  margin: 10px 0 14px;
+}
+.travel-spend-pie-card {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid #e3e8ef;
+  border-radius: 10px;
+  background: #fff;
+}
+.travel-spend-pie-title { margin-bottom: 8px; text-align: center; font-size: 13px; font-weight: 700; color: #344054; }
+.travel-spend-pie-wrap { gap: 12px; }
+.travel-spend-pie { width: 130px; height: 130px; }
+.travel-spend-pie-legend { flex: 1 1 120px; gap: 4px; }
 .travel-spend-table-wrap { margin: 0; }
 #travelSpendTable { width: 100%; border-collapse: collapse; }
 #travelSpendTable th,

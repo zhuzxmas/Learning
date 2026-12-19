@@ -15478,6 +15478,20 @@ function travelTripSpendRecords(list, start, end) {
     return d >= from && d <= to;
   }).sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
 }
+// Aggregate trip spend records by a category field (ii_cat or iii_cat), desc by amount.
+function travelSpendSlices(records, field) {
+  const map = {};
+  const names = [];
+  (records || []).forEach((rec) => {
+    const raw = String((rec && rec[field]) || "").trim();
+    const name = raw || "(未分类)";
+    if (!Object.prototype.hasOwnProperty.call(map, name)) { map[name] = 0; names.push(name); }
+    map[name] += Number(rec && rec.amount) || 0;
+  });
+  return names
+    .map((name) => ({ name, val: map[name] }))
+    .sort((a, b) => (b.val - a.val) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+}
 // Sum household spending whose top-level category is 旅游度假 within [start, end].
 function travelTripSpend(list, start, end) {
   return travelTripSpendRecords(list, start, end)
@@ -16478,6 +16492,53 @@ function travelRenderSpendDetail() {
     box.appendChild(p);
     return;
   }
+  // Two pies (level-2 / level-3 categories) between the total and the table.
+  const pies = document.createElement("div");
+  pies.className = "travel-spend-pies";
+  [["ii_cat", "按二级分类"], ["iii_cat", "按三级分类"]].forEach(([field, title]) => {
+    const slices = travelSpendSlices(st.records, field);
+    const card = document.createElement("section");
+    card.className = "travel-spend-pie-card";
+    const h = document.createElement("div");
+    h.className = "travel-spend-pie-title";
+    h.textContent = title;
+    card.appendChild(h);
+    const pieWrap = document.createElement("div");
+    pieWrap.className = "pie-wrap travel-spend-pie-wrap";
+    const pie = document.createElement("div");
+    pie.className = "pie travel-spend-pie";
+    pie.setAttribute("role", "img");
+    pie.setAttribute("aria-label", title + "饼图");
+    const sum = slices.reduce((s, x) => s + x.val, 0) || 1;
+    const stops = [];
+    let acc = 0;
+    slices.forEach((s, k) => {
+      const col = PIE_COLORS[k % PIE_COLORS.length];
+      const from = (acc / sum) * 100;
+      acc += s.val;
+      const to = (acc / sum) * 100;
+      stops.push(`${col} ${from}% ${to}%`);
+    });
+    pie.style.background = slices.length ? `conic-gradient(${stops.join(",")})` : "";
+    pieWrap.appendChild(pie);
+    const legend = document.createElement("div");
+    legend.className = "pie-legend travel-spend-pie-legend";
+    slices.forEach((s, k) => {
+      const col = PIE_COLORS[k % PIE_COLORS.length];
+      const pct = ((s.val / sum) * 100).toFixed(0);
+      const row = document.createElement("div");
+      row.className = "legend-row";
+      row.innerHTML =
+        `<span class="legend-dot" style="background:${col}"></span>` +
+        `<span class="legend-name">${escapeHtml(s.name)}</span>` +
+        `<span class="legend-val">${fmtAmount(s.val)} (${pct}%)</span>`;
+      legend.appendChild(row);
+    });
+    pieWrap.appendChild(legend);
+    card.appendChild(pieWrap);
+    pies.appendChild(card);
+  });
+  box.appendChild(pies);
   // Same columns/style as the household spending detail list, minus the 操作 column.
   const wrap = document.createElement("div");
   wrap.className = "table-wrap travel-spend-table-wrap";

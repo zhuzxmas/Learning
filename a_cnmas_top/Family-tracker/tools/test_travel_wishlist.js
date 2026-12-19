@@ -78,8 +78,13 @@ assert.match(css, /#travelSpendTable thead \{ display: none; \}/);
 assert.match(css, /\.travel-spend-bar\s*\{[^}]*margin:\s*16px 0 0/s);
 assert.match(css, /\.travel-spend-detail\s*\{/);
 
+assert.match(app, /function travelSpendSlices\(records, field\)/);
+assert.match(app, /\[\["ii_cat", "按二级分类"\], \["iii_cat", "按三级分类"\]\]/);
+assert.match(css, /\.travel-spend-pies\s*\{[^}]*grid-template-columns:\s*repeat\(2/s);
+assert.match(css, /\.travel-spend-pie-card\s*\{/);
+
 const travelCtx = vm.createContext({});
-for (const name of ["travelEndDate", "travelTripSpendRecords", "travelTripSpend"]) {
+for (const name of ["travelEndDate", "travelTripSpendRecords", "travelTripSpend", "travelSpendSlices"]) {
   const m = app.match(new RegExp(`^function ${name}\\([^]*?^}`, "m"));
   assert.ok(m, name);
   vm.runInContext(m[0], travelCtx);
@@ -99,5 +104,26 @@ assert.equal(travelCtx.travelTripSpend([], "2026-01-01", "2026-01-02"), 0);
 const picked = travelCtx.travelTripSpendRecords(spendList, "2026-01-01", "2026-01-05");
 assert.equal(picked.length, 2);
 assert.deepEqual(picked.map((r) => r.date), ["2026-01-01", "2026-01-03"]);
+const slices2 = travelCtx.travelSpendSlices([
+  { ii_cat: "餐饮", iii_cat: "餐饮", amount: 10 },
+  { ii_cat: "酒店住宿", iii_cat: "酒店住宿", amount: 50 },
+  { ii_cat: "餐饮", iii_cat: "水果零食", amount: 20 },
+  { ii_cat: "", iii_cat: "", amount: 5 },
+], "ii_cat");
+assert.equal(JSON.stringify(slices2), JSON.stringify([
+  { name: "酒店住宿", val: 50 },
+  { name: "餐饮", val: 30 },
+  { name: "(未分类)", val: 5 },
+]));
+assert.equal(JSON.stringify(travelCtx.travelSpendSlices([
+  { ii_cat: "餐饮", iii_cat: "餐饮", amount: 10 },
+  { ii_cat: "餐饮", iii_cat: "水果零食", amount: 20 },
+  { ii_cat: "", iii_cat: "", amount: 5 },
+], "iii_cat")), JSON.stringify([
+  { name: "水果零食", val: 20 },
+  { name: "餐饮", val: 10 },
+  { name: "(未分类)", val: 5 },
+]));
+assert.equal(travelCtx.travelSpendSlices([], "ii_cat").length, 0);
 
 console.log("travel wishlist tests passed");
