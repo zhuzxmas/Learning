@@ -553,7 +553,8 @@ td:nth-child(6) {
 #travelTable td:nth-child(2),
 #travelTable td:nth-child(4),
 #travelTable td:nth-child(5) { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
-#travelTable td:nth-child(3) { white-space: normal; overflow-wrap: anywhere; }
+#travelTable th:nth-child(3),
+#travelTable td:nth-child(3) { min-width: 200px; white-space: nowrap; overflow-wrap: normal; }
 .travel-blog-link {
   display: block;
   max-width: 200px;
