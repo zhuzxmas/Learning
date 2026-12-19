@@ -50,7 +50,8 @@ assert.deepEqual(sorted.map((item) => item.status), ["planned", "idea", "done"])
 
 for (const id of [
   "travelDateInput", "travelEndDateInput", "travelSpendTotal", "travelBlogSelect",
-  "travelBlogOpenBtn", "blogViewTravel",
+  "travelBlogOpenBtn", "blogViewTravel", "travelSpendToggle", "travelSpendArrow",
+  "travelSpendDetail",
 ]) {
   assert.ok(html.includes(`id="${id}"`), `missing #${id}`);
 }
@@ -65,8 +66,13 @@ assert.match(css, /\.travel-blog-link/);
 assert.match(css, /tr\.travel-row-highlight/);
 assert.match(css, /\.blog-view-travel-link/);
 
+assert.match(app, /function travelTripSpendRecords\(list, start, end\)/);
+assert.match(app, /function travelRenderSpendDetail\(\)/);
+assert.match(css, /\.travel-spend-bar\s*\{[^}]*margin:\s*18px 0 20px/s);
+assert.match(css, /\.travel-spend-detail\s*\{/);
+
 const travelCtx = vm.createContext({});
-for (const name of ["travelEndDate", "travelTripSpend"]) {
+for (const name of ["travelEndDate", "travelTripSpendRecords", "travelTripSpend"]) {
   const m = app.match(new RegExp(`^function ${name}\\([^]*?^}`, "m"));
   assert.ok(m, name);
   vm.runInContext(m[0], travelCtx);
@@ -83,5 +89,8 @@ const spendList = [
 assert.equal(travelCtx.travelTripSpend(spendList, "2026-01-01", "2026-01-05"), 150.5);
 assert.equal(travelCtx.travelTripSpend(spendList, "2026-01-04", "2026-01-06"), 999);
 assert.equal(travelCtx.travelTripSpend([], "2026-01-01", "2026-01-02"), 0);
+const picked = travelCtx.travelTripSpendRecords(spendList, "2026-01-01", "2026-01-05");
+assert.equal(picked.length, 2);
+assert.deepEqual(picked.map((r) => r.date), ["2026-01-01", "2026-01-03"]);
 
 console.log("travel wishlist tests passed");

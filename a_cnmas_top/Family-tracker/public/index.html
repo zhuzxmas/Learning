@@ -85,10 +85,10 @@
       }, 800);
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=110" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
-  <noscript><link rel="stylesheet" href="style.css?v=110" /></noscript>
+  <link rel="stylesheet" href="style.css?v=111" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
+  <noscript><link rel="stylesheet" href="style.css?v=111" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
-  <link rel="preload" href="app.js?v=a6bb2f84" as="script" />
+  <link rel="preload" href="app.js?v=909e753d" as="script" />
 </head>
 <body>
   <header class="topbar">
@@ -1144,9 +1144,12 @@
             <label for="travelEndDateInput">结束日期</label>
             <input type="date" id="travelEndDateInput" />
           </div>
-          <div class="field travel-inline-field" id="travelSpendField">
-            <label>旅游支出</label>
-            <span id="travelSpendTotal" class="travel-spend-total muted">—</span>
+          <div class="travel-spend-bar" id="travelSpendField">
+            <span class="travel-spend-label">旅游支出</span>
+            <button type="button" id="travelSpendToggle" class="travel-spend-toggle" aria-expanded="false" disabled>
+              <span id="travelSpendTotal" class="travel-spend-total">—</span>
+              <span id="travelSpendArrow" class="travel-spend-arrow" aria-hidden="true">▸</span>
+            </button>
           </div>
           <div class="field travel-inline-field">
             <label for="travelBlogSelect">关联博文</label>
@@ -1184,6 +1187,7 @@
             <button type="button" class="btn btn-primary" id="travelSaveBtn">保存</button>
             <button type="button" class="btn btn-ghost" id="travelCancelBtn">取消</button>
           </div>
+          <div id="travelSpendDetail" class="travel-spend-detail hidden" aria-live="polite"></div>
         </div>
       </div>
       </div><!-- /#travelApp -->
@@ -2757,6 +2761,6 @@
 <script defer src="solarlunar.min.js"></script>
 <script defer src="reminder-dates.js?v=2"></script>
 <script defer src="page-refresh.js?v=3"></script>
-<script defer src="app.js?v=a6bb2f84" onerror="StartupTiming.scriptsFailed()"></script>
+<script defer src="app.js?v=909e753d" onerror="StartupTiming.scriptsFailed()"></script>
 </body>
 </html>

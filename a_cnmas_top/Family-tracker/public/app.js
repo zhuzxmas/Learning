@@ -1093,6 +1093,9 @@ blogSaveBtn: $("blogSaveBtn"),
   travelEndDateInput: $("travelEndDateInput"),
   travelSpendField: $("travelSpendField"),
   travelSpendTotal: $("travelSpendTotal"),
+  travelSpendToggle: $("travelSpendToggle"),
+  travelSpendArrow: $("travelSpendArrow"),
+  travelSpendDetail: $("travelSpendDetail"),
   travelBlogSelect: $("travelBlogSelect"),
   travelBlogOpenBtn: $("travelBlogOpenBtn"),
   travelLngInput: $("travelLngInput"),
@@ -15465,17 +15468,20 @@ function travelEndDate(r) {
   if (!r) return "";
   return String(r.endDate || r.date || "");
 }
+// Household spending records whose top-level category is 旅游度假 within [start, end].
+function travelTripSpendRecords(list, start, end) {
+  const from = String(start || ""), to = String(end || start || "");
+  if (!from) return [];
+  return (list || []).filter((rec) => {
+    if (!rec || rec.i_cat !== "旅游度假") return false;
+    const d = String(rec.date || "");
+    return d >= from && d <= to;
+  }).sort((a, b) => String(a.date || "").localeCompare(String(b.date || "")));
+}
 // Sum household spending whose top-level category is 旅游度假 within [start, end].
 function travelTripSpend(list, start, end) {
-  const from = String(start || ""), to = String(end || start || "");
-  if (!from) return 0;
-  let total = 0;
-  (list || []).forEach((rec) => {
-    if (!rec || rec.i_cat !== "旅游度假") return;
-    const d = String(rec.date || "");
-    if (d >= from && d <= to) total += Number(rec.amount) || 0;
-  });
-  return total;
+  return travelTripSpendRecords(list, start, end)
+    .reduce((total, rec) => total + (Number(rec.amount) || 0), 0);
 }
 function travelCmp(a, b) {
   if ((a.date || "") !== (b.date || "")) return (b.date || "") < (a.date || "") ? -1 : 1;
@@ -16429,28 +16435,125 @@ function travelAutoGrowRemark() {
   els.travelRemarkInput.style.height = "auto";
   els.travelRemarkInput.style.height = els.travelRemarkInput.scrollHeight + "px";
 }
-function travelSetSpendStatus(text, isWarn) {
+let travelSpendExpanded = false;
+let travelSpendState = { loaded: false, start: "", end: "", records: [] };
+function travelSetSpendStatus(text, isWarn, canExpand) {
   if (!els.travelSpendTotal) return;
   els.travelSpendTotal.textContent = text;
   els.travelSpendTotal.classList.toggle("travel-spend-warn", !!isWarn);
+  if (els.travelSpendToggle) {
+    els.travelSpendToggle.disabled = !canExpand;
+    els.travelSpendToggle.classList.toggle("is-ready", !!canExpand);
+  }
+}
+function travelSetSpendExpanded(open) {
+  travelSpendExpanded = !!open && !els.travelSpendToggle?.disabled;
+  if (els.travelSpendArrow) els.travelSpendArrow.textContent = travelSpendExpanded ? "▾" : "▸";
+  if (els.travelSpendToggle) els.travelSpendToggle.setAttribute("aria-expanded", travelSpendExpanded ? "true" : "false");
+  if (els.travelSpendDetail) els.travelSpendDetail.classList.toggle("hidden", !travelSpendExpanded);
+  travelRenderSpendDetail();
+}
+function travelRenderSpendDetail() {
+  const box = els.travelSpendDetail;
+  if (!box || !travelSpendExpanded) return;
+  const st = travelSpendState;
+  box.innerHTML = "";
+  const head = document.createElement("div");
+  head.className = "travel-spend-detail-head";
+  head.textContent = "旅游支出明细" + (st.start ? "（" + st.start + " ~ " + st.end + "）" : "");
+  box.appendChild(head);
+  if (!st.loaded) {
+    const p = document.createElement("p");
+    p.className = "muted travel-spend-empty";
+    p.textContent = "正在计算…";
+    box.appendChild(p);
+    return;
+  }
+  if (!st.records.length) {
+    const p = document.createElement("p");
+    p.className = "muted travel-spend-empty";
+    p.textContent = "该时间段没有旅游度假支出。";
+    box.appendChild(p);
+    return;
+  }
+  const table = document.createElement("table");
+  table.className = "travel-spend-table";
+  const thead = document.createElement("thead");
+  const hr = document.createElement("tr");
+  ["日期", "分类", "备注", "金额"].forEach((label, idx) => {
+    const th = document.createElement("th");
+    if (idx === 3) th.className = "num";
+    th.textContent = label;
+    hr.appendChild(th);
+  });
+  thead.appendChild(hr);
+  table.appendChild(thead);
+  const tbody = document.createElement("tbody");
+  let total = 0;
+  st.records.forEach((rec) => {
+    const amount = Number(rec.amount) || 0;
+    total += amount;
+    const tr = document.createElement("tr");
+    const cells = [
+      rec.date || "",
+      [rec.ii_cat, rec.iii_cat].filter(Boolean).join(" / "),
+      rec.note || "",
+    ];
+    cells.forEach((text) => {
+      const td = document.createElement("td");
+      td.textContent = text;
+      tr.appendChild(td);
+    });
+    const tdAmount = document.createElement("td");
+    tdAmount.className = "num";
+    tdAmount.textContent = "¥" + fmtAmount(amount);
+    tr.appendChild(tdAmount);
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+  const tfoot = document.createElement("tfoot");
+  const fr = document.createElement("tr");
+  const sumCell = document.createElement("td");
+  sumCell.colSpan = 3;
+  sumCell.textContent = "合计（" + st.records.length + " 笔）";
+  fr.appendChild(sumCell);
+  const sumAmount = document.createElement("td");
+  sumAmount.className = "num";
+  sumAmount.textContent = "¥" + fmtAmount(total);
+  fr.appendChild(sumAmount);
+  tfoot.appendChild(fr);
+  table.appendChild(tfoot);
+  box.appendChild(table);
 }
 // Load household spending lazily and show the trip total in the edit form.
 async function travelRefreshSpend() {
   const start = els.travelDateInput.value;
   const end = els.travelEndDateInput.value || start;
-  if (!start) { travelSetSpendStatus("—"); return; }
+  if (!start) {
+    travelSpendState = { loaded: false, start: "", end: "", records: [] };
+    travelSetSpendStatus("—", false, false);
+    travelSetSpendExpanded(false);
+    return;
+  }
   if (!spendingLoaded) {
-    travelSetSpendStatus("计算中…");
-    try { await loadRecords(); } catch (e) { travelSetSpendStatus("—", true); return; }
+    travelSetSpendStatus("计算中…", true, false);
+    try { await loadRecords(); } catch (e) {
+      travelSpendState = { loaded: false, start, end, records: [] };
+      travelSetSpendStatus("—", true, false);
+      return;
+    }
   }
   if (!archiveLoaded) {
-    travelSetSpendStatus("计算中…");
+    travelSetSpendStatus("计算中…", true, false);
     try { await ensureArchive(); } catch (e) { /* compute with what we have */ }
   }
   // User may have changed the dates while data was loading.
   if (els.travelDateInput.value !== start || (els.travelEndDateInput.value || els.travelDateInput.value) !== end) return;
+  const list = travelTripSpendRecords(records, start, end);
   const total = travelTripSpend(records, start, end);
-  travelSetSpendStatus("¥" + fmtAmount(total));
+  travelSpendState = { loaded: true, start, end, records: list };
+  travelSetSpendStatus("¥" + fmtAmount(total), false, true);
+  travelRenderSpendDetail();
 }
 function travelSyncEndDate() {
   if (!travelEndDateAuto) return;
@@ -16471,7 +16574,9 @@ function travelNew(coords, place, preserveWishConversion) {
   travelPendingBlogId = "";
   travelRenderBlogOptions();
   travelEnsureBlogIndex();
-  travelSetSpendStatus("—");
+  travelSpendState = { loaded: false, start: "", end: "", records: [] };
+  travelSetSpendStatus("—", false, false);
+  travelSetSpendExpanded(false);
   travelRefreshSpend();
   requestAnimationFrame(travelAutoGrowRemark);
   // The people-box render must never block navigation to the form.
@@ -16641,6 +16746,10 @@ function travelWireEvents() {
   els.travelWishSearch.addEventListener("input", () => travelRenderWishlist());
   els.travelWishStatusFilter.addEventListener("change", () => travelRenderWishlist());
   els.travelRemarkInput.addEventListener("input", travelAutoGrowRemark);
+  if (els.travelSpendToggle) els.travelSpendToggle.addEventListener("click", () => {
+    if (els.travelSpendToggle.disabled) return;
+    travelSetSpendExpanded(!travelSpendExpanded);
+  });
   if (els.travelDateInput) els.travelDateInput.addEventListener("change", () => {
     travelSyncEndDate();
     travelRefreshSpend();

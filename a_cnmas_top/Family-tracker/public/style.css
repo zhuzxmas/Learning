@@ -551,9 +551,9 @@ td:nth-child(6) {
   word-break: normal;
 }
 #travelTable td:nth-child(2),
-#travelTable td:nth-child(3),
 #travelTable td:nth-child(4),
 #travelTable td:nth-child(5) { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+#travelTable td:nth-child(3) { white-space: normal; overflow-wrap: anywhere; }
 .travel-blog-link {
   display: block;
   max-width: 200px;
@@ -574,8 +574,53 @@ td:nth-child(6) {
 .travel-blog-missing { color: var(--gray); text-decoration: none; cursor: default; }
 #travelTable tr.travel-row-highlight { background: #fff4d6; }
 #travelTable tr.travel-row-highlight:hover { background: #ffedb8; }
-.travel-spend-total { font-weight: 700; color: #1b3a12; }
-.travel-spend-total.travel-spend-warn { color: var(--gray); font-weight: 400; }
+.travel-spend-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 18px 0 20px;
+  padding: 10px 14px;
+  border: 1px solid #e3e8ef;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+.travel-spend-label { font-size: 14px; font-weight: 600; color: #344054; }
+.travel-spend-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: none;
+  color: #1b3a12;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.travel-spend-toggle:disabled { cursor: default; color: var(--gray); font-weight: 400; }
+.travel-spend-toggle.is-ready { border-color: #cfe2ff; background: #eaf4ff; color: #0b63b6; }
+.travel-spend-toggle.is-ready:hover { background: #d6e9ff; }
+.travel-spend-total { font-weight: inherit; color: inherit; }
+.travel-spend-total.travel-spend-warn { font-weight: 400; }
+.travel-spend-arrow { font-size: 11px; line-height: 1; }
+.travel-spend-detail {
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid #e3e8ef;
+  border-radius: 10px;
+  background: #fff;
+}
+.travel-spend-detail-head { margin-bottom: 8px; font-size: 13px; font-weight: 700; color: #344054; }
+.travel-spend-empty { margin: 4px 0; font-size: 13px; }
+.travel-spend-table { width: 100%; border-collapse: collapse; }
+.travel-spend-table th,
+.travel-spend-table td { padding: 6px 8px; font-size: 13px; white-space: normal; overflow-wrap: anywhere; }
+.travel-spend-table th { background: #f8fafc; }
+.travel-spend-table td.num, .travel-spend-table th.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.travel-spend-table tfoot td { font-weight: 700; border-bottom: none; }
 .travel-blog-row { display: flex; gap: 8px; align-items: center; min-width: 0; }
 .travel-blog-row select { flex: 1; min-width: 0; }
 .travel-blog-row .btn { flex: 0 0 auto; }
@@ -2129,7 +2174,7 @@ button.blog-tag:hover { background: #dbeafe; }
 #travelTabEdit .travel-inline-field > label { margin: 0; }
 #travelTabEdit .travel-inline-field > input,
 #travelTabEdit .travel-inline-field > textarea { min-width: 0; }
-#travelDateInput { width: min(220px, 100%); }
+#travelDateInput, #travelEndDateInput { width: min(220px, 100%); }
 #travelTabEdit .form-actions { margin-top: 14px; }
 
 /* ===================== AI 对话 (chat) module ============================ */
