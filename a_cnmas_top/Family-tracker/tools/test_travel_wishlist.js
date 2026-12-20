@@ -92,9 +92,12 @@ assert.match(app, /async function travelLoadSpendRange\(start, end\)/);
 assert.match(app, /travelBuildSpendDetail\(els\.travelDetailSpendDetail, travelDetailSpendState\)/);
 assert.match(app, /function travelDetailSetSpendExpanded\(open\)/);
 assert.match(css, /\.travel-detail-card\s*\{[^}]*max-height:\s*calc\(100dvh - 36px\)/s);
-assert.match(css, /\.travel-detail-card\s*\{[^}]*overflow-y:\s*auto/s);
-assert.match(css, /\.travel-detail-edit-badge\s*\{[^}]*cursor:\s*default/s);
-assert.match(html, /<span class="btn btn-primary travel-detail-edit-badge">编辑<\/span>/);
+assert.match(css, /\.travel-detail-card\s*\{[^}]*overflow:\s*hidden/s);
+assert.match(html, /<button type="button" class="btn btn-primary" id="travelDetailEditBtn">编辑<\/button>/);
+assert.match(app, /els\.travelDetailEditBtn\.onclick = \(\) => \{ travelCloseDetail\(\); travelEdit\(r\.id\); \}/);
+assert.match(css, /\.travel-detail-card\s*\{[^}]*overflow:\s*hidden/s);
+assert.match(css, /\.travel-detail-body\s*\{[^}]*overflow-y:\s*auto/s);
+assert.match(css, /#travelTabEdit \.travel-edit-head \.form-actions \{ margin-top: 0; \}/);
 for (const id of ["travelDetailSpendToggle", "travelDetailSpendTotal", "travelDetailSpendArrow", "travelDetailSpendDetail"]) {
   assert.ok(html.includes(`id="${id}"`), `missing #${id}`);
 }
@@ -102,7 +105,7 @@ support: {
   const detailStart = html.indexOf('id="travelDetailModal"');
   const detailEnd = html.indexOf('</div><!-- /#travelApp -->');
   const detailHtml = html.slice(detailStart, detailEnd);
-  assert.ok(detailHtml.indexOf('travel-detail-edit-badge') < detailHtml.indexOf('id="travelDetailInfo"'));
+  assert.ok(detailHtml.indexOf('id="travelDetailEditBtn"') < detailHtml.indexOf('id="travelDetailInfo"'));
   assert.ok(detailHtml.indexOf('id="travelDetailCloseBtn"') < detailHtml.indexOf('id="travelDetailInfo"'));
 }
 assert.doesNotMatch(html, /<th>经度<\/th>/);

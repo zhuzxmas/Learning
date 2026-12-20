@@ -1120,6 +1120,7 @@ blogSaveBtn: $("blogSaveBtn"),
   travelDetailSpendTotal: $("travelDetailSpendTotal"),
   travelDetailSpendArrow: $("travelDetailSpendArrow"),
   travelDetailSpendDetail: $("travelDetailSpendDetail"),
+  travelDetailEditBtn: $("travelDetailEditBtn"),
   travelDetailCloseBtn: $("travelDetailCloseBtn"),
 };
 
@@ -16729,6 +16730,7 @@ async function travelOpenDetail(id) {
   }
   els.travelDetailRemark.innerHTML = travelDetailMdHtml(r.remark || "");
   els.travelDetailPrep.innerHTML = travelDetailMdHtml(r.prep || "");
+  els.travelDetailEditBtn.onclick = () => { travelCloseDetail(); travelEdit(r.id); };
   els.travelDetailCloseBtn.onclick = () => travelCloseDetail();
   if (els.travelDetailBackdrop) els.travelDetailBackdrop.onclick = () => travelCloseDetail();
   els.travelDetailModal.classList.remove("hidden");
