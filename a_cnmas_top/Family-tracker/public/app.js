@@ -1116,7 +1116,10 @@ blogSaveBtn: $("blogSaveBtn"),
   travelDetailRemark: $("travelDetailRemark"),
   travelDetailPrep: $("travelDetailPrep"),
   travelDetailSpend: $("travelDetailSpend"),
-  travelDetailEditBtn: $("travelDetailEditBtn"),
+  travelDetailSpendToggle: $("travelDetailSpendToggle"),
+  travelDetailSpendTotal: $("travelDetailSpendTotal"),
+  travelDetailSpendArrow: $("travelDetailSpendArrow"),
+  travelDetailSpendDetail: $("travelDetailSpendDetail"),
   travelDetailCloseBtn: $("travelDetailCloseBtn"),
 };
 
@@ -16726,32 +16729,52 @@ async function travelOpenDetail(id) {
   }
   els.travelDetailRemark.innerHTML = travelDetailMdHtml(r.remark || "");
   els.travelDetailPrep.innerHTML = travelDetailMdHtml(r.prep || "");
-  els.travelDetailEditBtn.onclick = () => { travelCloseDetail(); travelEdit(r.id); };
   els.travelDetailCloseBtn.onclick = () => travelCloseDetail();
   if (els.travelDetailBackdrop) els.travelDetailBackdrop.onclick = () => travelCloseDetail();
   els.travelDetailModal.classList.remove("hidden");
   document.body.classList.add("info-modal-open");
-  // Spending is loaded lazily only after the user opens a record's detail.
-  const spendBox = els.travelDetailSpend;
-  if (spendBox) {
-    spendBox.classList.remove("hidden");
-    spendBox.innerHTML = '<div class="travel-spend-detail-head">旅游支出明细</div><p class="muted travel-spend-empty">正在计算…</p>';
-    const start = r.date || "";
-    const end = travelEndDate(r) || start;
-    if (!start) {
-      spendBox.innerHTML = '<div class="travel-spend-detail-head">旅游支出明细</div><p class="muted travel-spend-empty">该记录没有日期，无法统计旅游支出。</p>';
-      return;
-    }
-    let list;
-    try {
-      list = await travelLoadSpendRange(start, end);
-    } catch (e) {
-      if (requestId !== travelDetailRequestId) return;
-      spendBox.innerHTML = '<div class="travel-spend-detail-head">旅游支出明细</div><p class="muted travel-spend-empty">支出数据载入失败，请稍后重试。</p>';
-      return;
-    }
+  // Spending total only by default; detail is built lazily when toggled open.
+  const start = r.date || "";
+  const end = travelEndDate(r) || start;
+  travelDetailSpendState = { loaded: false, start, end, records: [] };
+  travelDetailSpendExpanded = false;
+  els.travelDetailSpendTotal.textContent = "计算中…";
+  els.travelDetailSpendTotal.classList.add("travel-spend-warn");
+  els.travelDetailSpendToggle.disabled = true;
+  els.travelDetailSpendToggle.classList.remove("is-ready");
+  els.travelDetailSpendArrow.textContent = "▸";
+  els.travelDetailSpendToggle.setAttribute("aria-expanded", "false");
+  els.travelDetailSpendDetail.classList.add("hidden");
+  els.travelDetailSpendDetail.innerHTML = "";
+  if (!start) {
+    els.travelDetailSpendTotal.textContent = "—";
+    return;
+  }
+  let list;
+  try {
+    list = await travelLoadSpendRange(start, end);
+  } catch (e) {
     if (requestId !== travelDetailRequestId) return;
-    travelBuildSpendDetail(spendBox, { loaded: true, start, end, records: list });
+    els.travelDetailSpendTotal.textContent = "—";
+    return;
+  }
+  if (requestId !== travelDetailRequestId) return;
+  travelDetailSpendState = { loaded: true, start, end, records: list };
+  const total = travelTripSpend(records, start, end);
+  els.travelDetailSpendTotal.textContent = "¥" + fmtAmount(total);
+  els.travelDetailSpendTotal.classList.remove("travel-spend-warn");
+  els.travelDetailSpendToggle.disabled = false;
+  els.travelDetailSpendToggle.classList.add("is-ready");
+}
+let travelDetailSpendState = { loaded: false, start: "", end: "", records: [] };
+let travelDetailSpendExpanded = false;
+function travelDetailSetSpendExpanded(open) {
+  travelDetailSpendExpanded = !!open && !els.travelDetailSpendToggle.disabled;
+  els.travelDetailSpendArrow.textContent = travelDetailSpendExpanded ? "▾" : "▸";
+  els.travelDetailSpendToggle.setAttribute("aria-expanded", travelDetailSpendExpanded ? "true" : "false");
+  els.travelDetailSpendDetail.classList.toggle("hidden", !travelDetailSpendExpanded);
+  if (travelDetailSpendExpanded) {
+    travelBuildSpendDetail(els.travelDetailSpendDetail, travelDetailSpendState);
   }
 }
 function travelCloseDetail() {
@@ -16922,6 +16945,10 @@ function travelWireEvents() {
   if (els.travelSpendToggle) els.travelSpendToggle.addEventListener("click", () => {
     if (els.travelSpendToggle.disabled) return;
     travelSetSpendExpanded(!travelSpendExpanded);
+  });
+  if (els.travelDetailSpendToggle) els.travelDetailSpendToggle.addEventListener("click", () => {
+    if (els.travelDetailSpendToggle.disabled) return;
+    travelDetailSetSpendExpanded(!travelDetailSpendExpanded);
   });
   if (els.travelDateInput) els.travelDateInput.addEventListener("change", () => {
     travelSyncEndDate();

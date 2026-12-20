@@ -85,10 +85,10 @@
       }, 800);
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=118" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
-  <noscript><link rel="stylesheet" href="style.css?v=118" /></noscript>
+  <link rel="stylesheet" href="style.css?v=119" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
+  <noscript><link rel="stylesheet" href="style.css?v=119" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
-  <link rel="preload" href="app.js?v=af462e4c" as="script" />
+  <link rel="preload" href="app.js?v=b9157d86" as="script" />
 </head>
 <body>
   <header class="topbar">
@@ -1213,12 +1213,19 @@
               <p class="muted mini" id="travelDetailMeta"></p>
             </div>
             <div class="form-actions">
-              <button type="button" class="btn btn-primary" id="travelDetailEditBtn">编辑</button>
+              <span class="btn btn-primary travel-detail-edit-badge">编辑</span>
               <button type="button" class="btn btn-ghost" id="travelDetailCloseBtn">关闭</button>
             </div>
           </div>
           <div id="travelDetailInfo" class="travel-detail-info"></div>
-          <div id="travelDetailSpend" class="travel-detail-spend hidden"></div>
+          <div class="travel-spend-bar travel-detail-spend" id="travelDetailSpend">
+            <span class="travel-spend-label">旅游支出</span>
+            <button type="button" id="travelDetailSpendToggle" class="travel-spend-toggle" aria-expanded="false" disabled>
+              <span id="travelDetailSpendTotal" class="travel-spend-total">—</span>
+              <span id="travelDetailSpendArrow" class="travel-spend-arrow" aria-hidden="true">▸</span>
+            </button>
+          </div>
+          <div id="travelDetailSpendDetail" class="travel-spend-detail hidden" aria-live="polite"></div>
           <section class="travel-detail-section">
             <h3>备注</h3>
             <div id="travelDetailRemark" class="travel-detail-md"></div>
@@ -2800,6 +2807,6 @@
 <script defer src="solarlunar.min.js"></script>
 <script defer src="reminder-dates.js?v=2"></script>
 <script defer src="page-refresh.js?v=3"></script>
-<script defer src="app.js?v=af462e4c" onerror="StartupTiming.scriptsFailed()"></script>
+<script defer src="app.js?v=b9157d86" onerror="StartupTiming.scriptsFailed()"></script>
 </body>
 </html>

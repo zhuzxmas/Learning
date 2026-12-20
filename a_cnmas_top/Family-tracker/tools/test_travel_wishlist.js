@@ -70,7 +70,7 @@ assert.match(app, /els\.travelPrepInput\.value = r\.prep \|\| ""/);
 for (const id of [
   "travelDetailModal", "travelDetailBackdrop", "travelDetailTitle", "travelDetailMeta",
   "travelDetailInfo", "travelDetailRemark", "travelDetailPrep",
-  "travelDetailEditBtn", "travelDetailCloseBtn",
+  "travelDetailCloseBtn",
 ]) {
   assert.ok(html.includes(`id="${id}"`), `missing #${id}`);
 }
@@ -89,12 +89,20 @@ assert.ok(html.includes('id="travelDetailSpend"'));
 assert.match(css, /\.travel-detail-modal\s*\{[^}]*align-items:\s*center/s);
 assert.match(app, /function travelBuildSpendDetail\(box, st\)/);
 assert.match(app, /async function travelLoadSpendRange\(start, end\)/);
-assert.match(app, /travelBuildSpendDetail\(spendBox, \{ loaded: true, start, end, records: list \}\)/);
+assert.match(app, /travelBuildSpendDetail\(els\.travelDetailSpendDetail, travelDetailSpendState\)/);
+assert.match(app, /function travelDetailSetSpendExpanded\(open\)/);
+assert.match(css, /\.travel-detail-card\s*\{[^}]*max-height:\s*calc\(100dvh - 36px\)/s);
+assert.match(css, /\.travel-detail-card\s*\{[^}]*overflow-y:\s*auto/s);
+assert.match(css, /\.travel-detail-edit-badge\s*\{[^}]*cursor:\s*default/s);
+assert.match(html, /<span class="btn btn-primary travel-detail-edit-badge">编辑<\/span>/);
+for (const id of ["travelDetailSpendToggle", "travelDetailSpendTotal", "travelDetailSpendArrow", "travelDetailSpendDetail"]) {
+  assert.ok(html.includes(`id="${id}"`), `missing #${id}`);
+}
 support: {
   const detailStart = html.indexOf('id="travelDetailModal"');
   const detailEnd = html.indexOf('</div><!-- /#travelApp -->');
   const detailHtml = html.slice(detailStart, detailEnd);
-  assert.ok(detailHtml.indexOf('id="travelDetailEditBtn"') < detailHtml.indexOf('id="travelDetailInfo"'));
+  assert.ok(detailHtml.indexOf('travel-detail-edit-badge') < detailHtml.indexOf('id="travelDetailInfo"'));
   assert.ok(detailHtml.indexOf('id="travelDetailCloseBtn"') < detailHtml.indexOf('id="travelDetailInfo"'));
 }
 assert.doesNotMatch(html, /<th>经度<\/th>/);

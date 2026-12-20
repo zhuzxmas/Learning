@@ -2255,15 +2255,15 @@ button.blog-tag:hover { background: #dbeafe; }
 .travel-edit-head .form-actions { margin: 0; }
 #travelTable tr.travel-row-clickable { cursor: pointer; }
 .travel-detail-modal { align-items: center; }
-.travel-detail-card { max-width: 720px; }
-.travel-detail-card h2 { margin: 0 0 4px; }
-.travel-detail-spend {
-  margin: 14px 0 4px;
-  padding: 12px 14px;
-  border: 1px solid #e3e8ef;
-  border-radius: 10px;
-  background: #fff;
+.travel-detail-card {
+  max-width: 720px;
+  max-height: calc(100dvh - 36px);
+  overflow-y: auto;
+  box-sizing: border-box;
 }
+.travel-detail-card h2 { margin: 0 0 4px; }
+.travel-detail-edit-badge { display: inline-flex; align-items: center; cursor: default; user-select: none; }
+.travel-detail-spend { margin: 14px 0 4px; width: fit-content; }
 .travel-detail-info { display: grid; gap: 6px; margin: 10px 0 4px; }
 .travel-detail-row { display: flex; gap: 10px; font-size: 14px; }
 .travel-detail-label { flex: 0 0 64px; color: var(--gray); }
