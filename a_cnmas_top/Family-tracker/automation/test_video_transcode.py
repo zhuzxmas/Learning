@@ -365,6 +365,45 @@ class VideoTranscodeTests(unittest.TestCase):
         self.assertEqual(session.put.call_args_list[1].kwargs["headers"]["Content-Range"],
                          "bytes 2-5/6")
 
+    def test_ffmpeg_command_audio_mapping(self):
+        cmd = vt._ffmpeg_command("in.mov", "out.mp4", 1)
+        self.assertIn("-map", cmd)
+        self.assertIn("0:1", cmd)
+        self.assertNotIn("0:a?", cmd)
+        no_audio = vt._ffmpeg_command("in.mov", "out.mp4", False)
+        self.assertIn("-an", no_audio)
+        self.assertNotIn("0:a?", no_audio)
+        unknown = vt._ffmpeg_command("in.mov", "out.mp4", None)
+        self.assertIn("0:a?", unknown)
+        self.assertNotIn("-an", unknown)
+
+    def test_usable_audio_index_skips_none_codec(self):
+        def probe(stdout):
+            return mock.Mock(stdout=stdout)
+        bad = json.dumps({"streams": [{"index": 1, "codec_name": "none"}]})
+        with mock.patch.object(vt.subprocess, "run", return_value=probe(bad)):
+            self.assertIs(vt.usable_audio_index("in.mov"), False)
+        good = json.dumps({"streams": [{"index": 1, "codec_name": "none"},
+                                       {"index": 2, "codec_name": "aac"}]})
+        with mock.patch.object(vt.subprocess, "run", return_value=probe(good)):
+            self.assertEqual(vt.usable_audio_index("in.mov"), 2)
+        with mock.patch.object(vt.subprocess, "run", side_effect=OSError("no ffprobe")):
+            self.assertIsNone(vt.usable_audio_index("in.mov"))
+
+    def test_transcode_retries_video_only_when_audio_fails(self):
+        calls = []
+        def run(cmd, **kwargs):
+            calls.append(cmd)
+            if len(calls) == 1:
+                raise vt.subprocess.CalledProcessError(1, cmd)
+            return mock.Mock(returncode=0)
+        with mock.patch.object(vt, "usable_audio_index", return_value=2), \
+                mock.patch.object(vt.subprocess, "run", side_effect=run):
+            vt.transcode("in.mov", "out.mp4")
+        self.assertEqual(len(calls), 2)
+        self.assertIn("0:2", calls[0])
+        self.assertIn("-an", calls[1])
+
     def test_notifications_are_best_effort(self):
         with mock.patch.dict(os.environ, {"QY_WECHAT_API_KEY": "key"}), \
                 mock.patch.object(vt.requests, "post", side_effect=RuntimeError("offline")):
