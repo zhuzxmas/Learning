@@ -85,10 +85,10 @@
       }, 800);
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=117" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
-  <noscript><link rel="stylesheet" href="style.css?v=117" /></noscript>
+  <link rel="stylesheet" href="style.css?v=118" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
+  <noscript><link rel="stylesheet" href="style.css?v=118" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
-  <link rel="preload" href="app.js?v=2b35a13b" as="script" />
+  <link rel="preload" href="app.js?v=af462e4c" as="script" />
 </head>
 <body>
   <header class="topbar">
@@ -1204,12 +1204,21 @@
       </div>
 
       <!-- 旅行记录详情弹窗 -->
-      <div id="travelDetailModal" class="info-modal hidden" role="dialog" aria-modal="true" aria-labelledby="travelDetailTitle">
+      <div id="travelDetailModal" class="info-modal travel-detail-modal hidden" role="dialog" aria-modal="true" aria-labelledby="travelDetailTitle">
         <div class="info-modal-backdrop" id="travelDetailBackdrop"></div>
         <div class="card info-edit-card travel-detail-card">
-          <h2 id="travelDetailTitle">旅行记录详情</h2>
-          <p class="muted mini" id="travelDetailMeta"></p>
+          <div class="travel-edit-head">
+            <div>
+              <h2 id="travelDetailTitle">旅行记录详情</h2>
+              <p class="muted mini" id="travelDetailMeta"></p>
+            </div>
+            <div class="form-actions">
+              <button type="button" class="btn btn-primary" id="travelDetailEditBtn">编辑</button>
+              <button type="button" class="btn btn-ghost" id="travelDetailCloseBtn">关闭</button>
+            </div>
+          </div>
           <div id="travelDetailInfo" class="travel-detail-info"></div>
+          <div id="travelDetailSpend" class="travel-detail-spend hidden"></div>
           <section class="travel-detail-section">
             <h3>备注</h3>
             <div id="travelDetailRemark" class="travel-detail-md"></div>
@@ -1218,10 +1227,6 @@
             <h3>旅行前准备</h3>
             <div id="travelDetailPrep" class="travel-detail-md"></div>
           </section>
-          <div class="form-actions travel-detail-actions">
-            <button type="button" class="btn btn-primary" id="travelDetailEditBtn">编辑</button>
-            <button type="button" class="btn btn-ghost" id="travelDetailCloseBtn">关闭</button>
-          </div>
         </div>
       </div>
       </div><!-- /#travelApp -->
@@ -2795,6 +2800,6 @@
 <script defer src="solarlunar.min.js"></script>
 <script defer src="reminder-dates.js?v=2"></script>
 <script defer src="page-refresh.js?v=3"></script>
-<script defer src="app.js?v=2b35a13b" onerror="StartupTiming.scriptsFailed()"></script>
+<script defer src="app.js?v=af462e4c" onerror="StartupTiming.scriptsFailed()"></script>
 </body>
 </html>

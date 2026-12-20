@@ -85,6 +85,18 @@ assert.match(app, /function travelDetailMdHtml\(text\)/);
 assert.match(app, /blogRenderMarkdown\(raw\)/);
 assert.match(app, /function travelCloseDetail\(\)/);
 assert.match(css, /\.travel-detail-md\s*\{/);
+assert.ok(html.includes('id="travelDetailSpend"'));
+assert.match(css, /\.travel-detail-modal\s*\{[^}]*align-items:\s*center/s);
+assert.match(app, /function travelBuildSpendDetail\(box, st\)/);
+assert.match(app, /async function travelLoadSpendRange\(start, end\)/);
+assert.match(app, /travelBuildSpendDetail\(spendBox, \{ loaded: true, start, end, records: list \}\)/);
+support: {
+  const detailStart = html.indexOf('id="travelDetailModal"');
+  const detailEnd = html.indexOf('</div><!-- /#travelApp -->');
+  const detailHtml = html.slice(detailStart, detailEnd);
+  assert.ok(detailHtml.indexOf('id="travelDetailEditBtn"') < detailHtml.indexOf('id="travelDetailInfo"'));
+  assert.ok(detailHtml.indexOf('id="travelDetailCloseBtn"') < detailHtml.indexOf('id="travelDetailInfo"'));
+}
 assert.doesNotMatch(html, /<th>经度<\/th>/);
 assert.match(app, /function travelEndDate\(r\)/);
 assert.match(app, /function travelTripSpend\(list, start, end\)/);

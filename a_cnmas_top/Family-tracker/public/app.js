@@ -1115,6 +1115,7 @@ blogSaveBtn: $("blogSaveBtn"),
   travelDetailInfo: $("travelDetailInfo"),
   travelDetailRemark: $("travelDetailRemark"),
   travelDetailPrep: $("travelDetailPrep"),
+  travelDetailSpend: $("travelDetailSpend"),
   travelDetailEditBtn: $("travelDetailEditBtn"),
   travelDetailCloseBtn: $("travelDetailCloseBtn"),
 };
@@ -16481,7 +16482,10 @@ function travelSetSpendExpanded(open) {
 function travelRenderSpendDetail() {
   const box = els.travelSpendDetail;
   if (!box || !travelSpendExpanded) return;
-  const st = travelSpendState;
+  travelBuildSpendDetail(box, travelSpendState);
+}
+// Render total + pies + detail table for a spend state into any container.
+function travelBuildSpendDetail(box, st) {
   box.innerHTML = "";
   const total = st.records.reduce((sum, rec) => sum + (Number(rec.amount) || 0), 0);
   const head = document.createElement("div");
@@ -16593,6 +16597,13 @@ function travelRenderSpendDetail() {
   box.appendChild(wrap);
 }
 // Load household spending lazily and show the trip total in the edit form.
+// Ensure household spending (hot + archive) is loaded, then return records in range.
+// Only called when the user opens a spend view (edit form / detail modal).
+async function travelLoadSpendRange(start, end) {
+  if (!spendingLoaded) await loadRecords();
+  if (!archiveLoaded) { try { await ensureArchive(); } catch (e) { /* compute with what we have */ } }
+  return travelTripSpendRecords(records, start, end);
+}
 async function travelRefreshSpend() {
   const start = els.travelDateInput.value;
   const end = els.travelEndDateInput.value || start;
@@ -16602,21 +16613,17 @@ async function travelRefreshSpend() {
     travelSetSpendExpanded(false);
     return;
   }
-  if (!spendingLoaded) {
-    travelSetSpendStatus("计算中…", true, false);
-    try { await loadRecords(); } catch (e) {
-      travelSpendState = { loaded: false, start, end, records: [] };
-      travelSetSpendStatus("—", true, false);
-      return;
-    }
-  }
-  if (!archiveLoaded) {
-    travelSetSpendStatus("计算中…", true, false);
-    try { await ensureArchive(); } catch (e) { /* compute with what we have */ }
+  travelSetSpendStatus("计算中…", true, false);
+  let list;
+  try {
+    list = await travelLoadSpendRange(start, end);
+  } catch (e) {
+    travelSpendState = { loaded: false, start, end, records: [] };
+    travelSetSpendStatus("—", true, false);
+    return;
   }
   // User may have changed the dates while data was loading.
   if (els.travelDateInput.value !== start || (els.travelEndDateInput.value || els.travelDateInput.value) !== end) return;
-  const list = travelTripSpendRecords(records, start, end);
   const total = travelTripSpend(records, start, end);
   travelSpendState = { loaded: true, start, end, records: list };
   travelSetSpendStatus("¥" + fmtAmount(total), false, true);
@@ -16670,9 +16677,11 @@ function travelDetailMdHtml(text) {
   // blogRenderMarkdown escapes HTML itself before rendering.
   return blogRenderMarkdown(raw);
 }
-function travelOpenDetail(id) {
+let travelDetailRequestId = 0;
+async function travelOpenDetail(id) {
   const r = travelRecords.find((x) => x.id === id);
   if (!r || !els.travelDetailModal) return;
+  const requestId = ++travelDetailRequestId;
   els.travelDetailTitle.textContent = r.title || "(未命名)";
   const dateText = r.endDate && r.endDate !== r.date ? (r.date + " ~ " + r.endDate) : (r.date || "");
   els.travelDetailMeta.textContent = dateText;
@@ -16722,6 +16731,28 @@ function travelOpenDetail(id) {
   if (els.travelDetailBackdrop) els.travelDetailBackdrop.onclick = () => travelCloseDetail();
   els.travelDetailModal.classList.remove("hidden");
   document.body.classList.add("info-modal-open");
+  // Spending is loaded lazily only after the user opens a record's detail.
+  const spendBox = els.travelDetailSpend;
+  if (spendBox) {
+    spendBox.classList.remove("hidden");
+    spendBox.innerHTML = '<div class="travel-spend-detail-head">旅游支出明细</div><p class="muted travel-spend-empty">正在计算…</p>';
+    const start = r.date || "";
+    const end = travelEndDate(r) || start;
+    if (!start) {
+      spendBox.innerHTML = '<div class="travel-spend-detail-head">旅游支出明细</div><p class="muted travel-spend-empty">该记录没有日期，无法统计旅游支出。</p>';
+      return;
+    }
+    let list;
+    try {
+      list = await travelLoadSpendRange(start, end);
+    } catch (e) {
+      if (requestId !== travelDetailRequestId) return;
+      spendBox.innerHTML = '<div class="travel-spend-detail-head">旅游支出明细</div><p class="muted travel-spend-empty">支出数据载入失败，请稍后重试。</p>';
+      return;
+    }
+    if (requestId !== travelDetailRequestId) return;
+    travelBuildSpendDetail(spendBox, { loaded: true, start, end, records: list });
+  }
 }
 function travelCloseDetail() {
   if (!els.travelDetailModal) return;
