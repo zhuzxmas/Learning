@@ -2273,9 +2273,16 @@ button.blog-tag:hover { background: #dbeafe; }
   gap: 10px;
   flex: 0 0 auto;
   padding: 14px 18px 10px;
+  position: sticky;
+  top: 0;
+  z-index: 10;
   background: var(--card);
   border-bottom: 1px solid var(--border);
 }
+.travel-detail-head > div:first-child { min-width: 0; }
+.travel-detail-head h2,
+.travel-detail-head #travelDetailMeta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.travel-detail-head .form-actions { flex: 0 0 auto; }
 .travel-detail-head .form-actions { margin: 0; align-items: center; }
 .travel-detail-body { min-height: 0; overflow-y: auto; padding: 0 18px 18px; }
 .travel-detail-spend { margin: 14px 0 4px; width: fit-content; }

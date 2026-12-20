@@ -97,6 +97,8 @@ assert.match(html, /<button type="button" class="btn btn-primary" id="travelDeta
 assert.match(app, /els\.travelDetailEditBtn\.onclick = \(\) => \{ travelCloseDetail\(\); travelEdit\(r\.id\); \}/);
 assert.match(css, /\.travel-detail-card\s*\{[^}]*overflow:\s*hidden/s);
 assert.match(css, /\.travel-detail-body\s*\{[^}]*overflow-y:\s*auto/s);
+assert.match(css, /\.travel-detail-head\s*\{[^}]*position:\s*sticky/s);
+assert.match(css, /\.travel-detail-head\s*\{[^}]*top:\s*0/s);
 assert.match(css, /#travelTabEdit \.travel-edit-head \.form-actions \{ margin-top: 0; \}/);
 for (const id of ["travelDetailSpendToggle", "travelDetailSpendTotal", "travelDetailSpendArrow", "travelDetailSpendDetail"]) {
   assert.ok(html.includes(`id="${id}"`), `missing #${id}`);
