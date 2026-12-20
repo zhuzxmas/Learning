@@ -1108,6 +1108,15 @@ blogSaveBtn: $("blogSaveBtn"),
   travelPeopleList: $("travelPeopleList"),
   travelSaveBtn: $("travelSaveBtn"),
   travelCancelBtn: $("travelCancelBtn"),
+  travelDetailModal: $("travelDetailModal"),
+  travelDetailBackdrop: $("travelDetailBackdrop"),
+  travelDetailTitle: $("travelDetailTitle"),
+  travelDetailMeta: $("travelDetailMeta"),
+  travelDetailInfo: $("travelDetailInfo"),
+  travelDetailRemark: $("travelDetailRemark"),
+  travelDetailPrep: $("travelDetailPrep"),
+  travelDetailEditBtn: $("travelDetailEditBtn"),
+  travelDetailCloseBtn: $("travelDetailCloseBtn"),
 };
 
 /* --------------------------- Helpers ------------------------------------- */
@@ -15667,7 +15676,8 @@ function travelRenderList() {
   list.forEach((r) => {
     const tr = document.createElement("tr");
     tr.dataset.travelId = r.id;
-    if (r.id === hlId) tr.className = "travel-row-highlight";
+    tr.className = "travel-row-clickable" + (r.id === hlId ? " travel-row-highlight" : "");
+    tr.onclick = () => travelOpenDetail(r.id);
     const td = (t) => { const c = document.createElement("td"); c.textContent = t; return c; };
     tr.appendChild(td(r.date || ""));
     tr.appendChild(td(r.title || ""));
@@ -15706,10 +15716,10 @@ function travelRenderList() {
     const ops = document.createElement("td");
     const editBtn = document.createElement("button");
     editBtn.type = "button"; editBtn.className = "btn btn-ghost btn-mini";
-    editBtn.textContent = "编辑"; editBtn.onclick = () => travelEdit(r.id);
+    editBtn.textContent = "编辑"; editBtn.onclick = (e) => { e.stopPropagation(); travelEdit(r.id); };
     const delBtn = document.createElement("button");
     delBtn.type = "button"; delBtn.className = "btn btn-danger btn-mini";
-    delBtn.textContent = "删除"; delBtn.onclick = () => travelDelete(r.id);
+    delBtn.textContent = "删除"; delBtn.onclick = (e) => { e.stopPropagation(); travelDelete(r.id); };
     ops.appendChild(editBtn); ops.appendChild(document.createTextNode(" ")); ops.appendChild(delBtn);
     tr.appendChild(ops);
     tbody.appendChild(tr);
@@ -16653,6 +16663,71 @@ function travelPrefillRecordFromWish(wish) {
   travelRenderPeopleBox(new Set(travelPeopleOf(wish)));
   requestAnimationFrame(travelAutoGrowRemark);
 }
+// Render Markdown text safely; empty content shows a muted placeholder.
+function travelDetailMdHtml(text) {
+  const raw = String(text || "").trim();
+  if (!raw) return '<p class="muted">暂无</p>';
+  // blogRenderMarkdown escapes HTML itself before rendering.
+  return blogRenderMarkdown(raw);
+}
+function travelOpenDetail(id) {
+  const r = travelRecords.find((x) => x.id === id);
+  if (!r || !els.travelDetailModal) return;
+  els.travelDetailTitle.textContent = r.title || "(未命名)";
+  const dateText = r.endDate && r.endDate !== r.date ? (r.date + " ~ " + r.endDate) : (r.date || "");
+  els.travelDetailMeta.textContent = dateText;
+  const info = els.travelDetailInfo;
+  info.innerHTML = "";
+  const addRow = (label, value) => {
+    if (!value) return;
+    const row = document.createElement("div");
+    row.className = "travel-detail-row";
+    const k = document.createElement("span");
+    k.className = "travel-detail-label";
+    k.textContent = label;
+    const v = document.createElement("span");
+    v.className = "travel-detail-value";
+    v.textContent = value;
+    row.append(k, v);
+    info.appendChild(row);
+  };
+  addRow("人员", travelPeopleOf(r).join(", "));
+  const blog = travelBlogLink(r);
+  if (blog) {
+    const row = document.createElement("div");
+    row.className = "travel-detail-row";
+    const k = document.createElement("span");
+    k.className = "travel-detail-label";
+    k.textContent = "关联博文";
+    const v = document.createElement("span");
+    v.className = "travel-detail-value";
+    if (blog.deleted) {
+      v.textContent = blog.title;
+    } else {
+      const link = document.createElement("button");
+      link.type = "button";
+      link.className = "travel-blog-link";
+      link.textContent = blog.title;
+      link.title = blog.title;
+      link.onclick = () => { travelCloseDetail(); travelOpenBlog(blog.id); };
+      v.appendChild(link);
+    }
+    row.append(k, v);
+    info.appendChild(row);
+  }
+  els.travelDetailRemark.innerHTML = travelDetailMdHtml(r.remark || "");
+  els.travelDetailPrep.innerHTML = travelDetailMdHtml(r.prep || "");
+  els.travelDetailEditBtn.onclick = () => { travelCloseDetail(); travelEdit(r.id); };
+  els.travelDetailCloseBtn.onclick = () => travelCloseDetail();
+  if (els.travelDetailBackdrop) els.travelDetailBackdrop.onclick = () => travelCloseDetail();
+  els.travelDetailModal.classList.remove("hidden");
+  document.body.classList.add("info-modal-open");
+}
+function travelCloseDetail() {
+  if (!els.travelDetailModal) return;
+  els.travelDetailModal.classList.add("hidden");
+  document.body.classList.remove("info-modal-open");
+}
 function travelEdit(id) {
   const r = travelRecords.find((x) => x.id === id);
   if (!r) return;
@@ -16848,6 +16923,9 @@ function travelWireEvents() {
     travelSwitchTab(fromWishlist ? "wish" : "list");
   };
   if (els.travelPeopleAddBtn) els.travelPeopleAddBtn.onclick = () => travelAddCustomFromInput();
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && els.travelDetailModal && !els.travelDetailModal.classList.contains("hidden")) travelCloseDetail();
+  });
 }
 
 /* ========================================================================= *

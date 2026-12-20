@@ -60,12 +60,31 @@ assert.match(html, /<th>日期<\/th><th>地点<\/th><th>人员<\/th><th>备注<\
 const travelEditHtml = html.slice(html.indexOf('id="travelTabEdit"'));
 assert.ok(travelEditHtml.indexOf('id="travelRemarkInput"') > travelEditHtml.indexOf('id="travelPeopleBox"'));
 assert.ok(travelEditHtml.indexOf('id="travelPrepInput"') > travelEditHtml.indexOf('id="travelRemarkInput"'));
-assert.ok(travelEditHtml.indexOf('id="travelPrepInput"') < travelEditHtml.indexOf('id="travelSaveBtn"'));
+assert.ok(travelEditHtml.indexOf('id="travelPrepInput"') < travelEditHtml.indexOf('id="travelSpendField"'));
 assert.match(travelEditHtml, /class="blog-md-toolbar travel-md-toolbar" data-target="travelRemarkInput"/);
 assert.match(travelEditHtml, /class="blog-md-toolbar travel-md-toolbar" data-target="travelPrepInput"/);
 assert.match(app, /document\.querySelectorAll\("#travelTabEdit \.travel-md-toolbar"\)/);
 assert.match(app, /prep: els\.travelPrepInput \? els\.travelPrepInput\.value\.trim\(\) : ""/);
 assert.match(app, /els\.travelPrepInput\.value = r\.prep \|\| ""/);
+// Save/cancel in a sticky header row; detail modal renders Markdown.
+for (const id of [
+  "travelDetailModal", "travelDetailBackdrop", "travelDetailTitle", "travelDetailMeta",
+  "travelDetailInfo", "travelDetailRemark", "travelDetailPrep",
+  "travelDetailEditBtn", "travelDetailCloseBtn",
+]) {
+  assert.ok(html.includes(`id="${id}"`), `missing #${id}`);
+}
+const editPart = html.slice(html.indexOf('id="travelTabEdit"'), html.indexOf('id="travelDetailModal"'));
+assert.equal((editPart.match(/class="form-actions"/g) || []).length, 1);
+assert.ok(editPart.indexOf('class="travel-edit-head"') < editPart.indexOf('id="travelTitleInput"'));
+assert.ok(editPart.indexOf('id="travelSaveBtn"') < editPart.indexOf('id="travelTitleInput"'));
+assert.match(css, /\.travel-edit-head\s*\{[^}]*position:\s*sticky/s);
+assert.match(app, /tr\.onclick = \(\) => travelOpenDetail\(r\.id\)/);
+assert.match(app, /e\.stopPropagation\(\); travelEdit\(r\.id\)/);
+assert.match(app, /function travelDetailMdHtml\(text\)/);
+assert.match(app, /blogRenderMarkdown\(raw\)/);
+assert.match(app, /function travelCloseDetail\(\)/);
+assert.match(css, /\.travel-detail-md\s*\{/);
 assert.doesNotMatch(html, /<th>经度<\/th>/);
 assert.match(app, /function travelEndDate\(r\)/);
 assert.match(app, /function travelTripSpend\(list, start, end\)/);

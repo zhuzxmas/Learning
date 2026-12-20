@@ -2237,6 +2237,43 @@ button.blog-tag:hover { background: #dbeafe; }
 #travelTabEdit .travel-md-field { margin-top: 10px; }
 #travelTabEdit .travel-md-toolbar { margin: 4px 0 6px; }
 #travelRemarkInput, #travelPrepInput { width: 100%; }
+.travel-edit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: -4px 0 12px;
+  padding: 6px 0;
+  position: sticky;
+  top: calc(var(--topbar-height, 57px) + var(--modebar-height, 52px));
+  z-index: 30;
+  background: var(--card);
+  border-bottom: 1px solid var(--border);
+}
+.travel-edit-head h2 { margin: 0; }
+.travel-edit-head .form-actions { margin: 0; }
+#travelTable tr.travel-row-clickable { cursor: pointer; }
+.travel-detail-card { max-width: 640px; }
+.travel-detail-card h2 { margin: 0 0 4px; }
+.travel-detail-info { display: grid; gap: 6px; margin: 10px 0 4px; }
+.travel-detail-row { display: flex; gap: 10px; font-size: 14px; }
+.travel-detail-label { flex: 0 0 64px; color: var(--gray); }
+.travel-detail-value { min-width: 0; overflow-wrap: anywhere; }
+.travel-detail-section { margin-top: 14px; }
+.travel-detail-section h3 { margin: 0 0 6px; font-size: 14px; color: #344054; }
+.travel-detail-md {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fafafa;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.travel-detail-md > :first-child { margin-top: 0; }
+.travel-detail-md > :last-child { margin-bottom: 0; }
+.travel-detail-actions { margin-top: 16px; }
 #travelTabEdit .form-actions { margin-top: 14px; }
 
 /* ===================== AI 对话 (chat) module ============================ */
