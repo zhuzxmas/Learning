@@ -51,11 +51,21 @@ assert.deepEqual(sorted.map((item) => item.status), ["planned", "idea", "done"])
 for (const id of [
   "travelDateInput", "travelEndDateInput", "travelSpendTotal", "travelBlogSelect",
   "travelBlogOpenBtn", "blogViewTravel", "travelSpendToggle", "travelSpendArrow",
-  "travelSpendDetail",
+  "travelSpendDetail", "travelRemarkInput", "travelPrepInput",
 ]) {
   assert.ok(html.includes(`id="${id}"`), `missing #${id}`);
 }
 assert.match(html, /<th>日期<\/th><th>地点<\/th><th>人员<\/th><th>备注<\/th><th>博客文章<\/th><th>操作<\/th>/);
+// Remark moved after 人员, has a Markdown toolbar, and 旅行前准备 follows it.
+const travelEditHtml = html.slice(html.indexOf('id="travelTabEdit"'));
+assert.ok(travelEditHtml.indexOf('id="travelRemarkInput"') > travelEditHtml.indexOf('id="travelPeopleBox"'));
+assert.ok(travelEditHtml.indexOf('id="travelPrepInput"') > travelEditHtml.indexOf('id="travelRemarkInput"'));
+assert.ok(travelEditHtml.indexOf('id="travelPrepInput"') < travelEditHtml.indexOf('id="travelSaveBtn"'));
+assert.match(travelEditHtml, /class="blog-md-toolbar travel-md-toolbar" data-target="travelRemarkInput"/);
+assert.match(travelEditHtml, /class="blog-md-toolbar travel-md-toolbar" data-target="travelPrepInput"/);
+assert.match(app, /document\.querySelectorAll\("#travelTabEdit \.travel-md-toolbar"\)/);
+assert.match(app, /prep: els\.travelPrepInput \? els\.travelPrepInput\.value\.trim\(\) : ""/);
+assert.match(app, /els\.travelPrepInput\.value = r\.prep \|\| ""/);
 assert.doesNotMatch(html, /<th>经度<\/th>/);
 assert.match(app, /function travelEndDate\(r\)/);
 assert.match(app, /function travelTripSpend\(list, start, end\)/);

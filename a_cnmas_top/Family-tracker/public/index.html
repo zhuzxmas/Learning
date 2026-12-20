@@ -85,10 +85,10 @@
       }, 800);
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=115" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
-  <noscript><link rel="stylesheet" href="style.css?v=115" /></noscript>
+  <link rel="stylesheet" href="style.css?v=116" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
+  <noscript><link rel="stylesheet" href="style.css?v=116" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
-  <link rel="preload" href="app.js?v=fa2e92dd" as="script" />
+  <link rel="preload" href="app.js?v=ed5565c0" as="script" />
 </head>
 <body>
   <header class="topbar">
@@ -1159,10 +1159,6 @@
             <label for="travelLatInput">纬度</label>
             <input type="number" id="travelLatInput" step="0.000001" inputmode="decimal" placeholder="31.123456" />
           </div>
-          <div class="field field-wide travel-inline-field">
-            <label for="travelRemarkInput">备注</label>
-            <textarea id="travelRemarkInput" rows="1" class="autogrow" placeholder="可选"></textarea>
-          </div>
           <div class="field field-wide">
             <label>人员</label>
             <div class="travel-people" id="travelPeopleBox">
@@ -1175,6 +1171,20 @@
               <button type="button" class="btn btn-ghost" id="travelPeopleAddBtn">＋ 添加</button>
             </div>
             <datalist id="travelPeopleList"></datalist>
+          </div>
+          <div class="field field-wide travel-md-field">
+            <label for="travelRemarkInput">备注（Markdown）</label>
+            <div class="blog-md-toolbar travel-md-toolbar" data-target="travelRemarkInput">
+              <button type="button" class="md-btn" data-md="bold"><b>B</b></button><button type="button" class="md-btn" data-md="italic"><i>I</i></button><button type="button" class="md-btn" data-md="underline"><u>U</u></button><button type="button" class="md-btn" data-md="h2">H2</button><button type="button" class="md-btn" data-md="quote">“”</button><button type="button" class="md-btn" data-md="ul">• 列表</button><button type="button" class="md-btn" data-md="ol">1. 列表</button><button type="button" class="md-btn" data-md="link">链接</button><button type="button" class="md-btn" data-md="code">&lt;/&gt;</button><button type="button" class="md-btn" data-md="hr">—</button>
+            </div>
+            <textarea id="travelRemarkInput" rows="3" placeholder="支持 Markdown：**加粗**、- 列表、[链接](url)…"></textarea>
+          </div>
+          <div class="field field-wide travel-md-field">
+            <label for="travelPrepInput">旅行前准备（Markdown）</label>
+            <div class="blog-md-toolbar travel-md-toolbar" data-target="travelPrepInput">
+              <button type="button" class="md-btn" data-md="bold"><b>B</b></button><button type="button" class="md-btn" data-md="italic"><i>I</i></button><button type="button" class="md-btn" data-md="underline"><u>U</u></button><button type="button" class="md-btn" data-md="h2">H2</button><button type="button" class="md-btn" data-md="quote">“”</button><button type="button" class="md-btn" data-md="ul">• 列表</button><button type="button" class="md-btn" data-md="ol">1. 列表</button><button type="button" class="md-btn" data-md="link">链接</button><button type="button" class="md-btn" data-md="code">&lt;/&gt;</button><button type="button" class="md-btn" data-md="hr">—</button>
+            </div>
+            <textarea id="travelPrepInput" rows="3" placeholder="出发前的清单、证件预订、行李打包…"></textarea>
           </div>
           <div class="form-actions">
             <button type="button" class="btn btn-primary" id="travelSaveBtn">保存</button>
@@ -2761,6 +2771,6 @@
 <script defer src="solarlunar.min.js"></script>
 <script defer src="reminder-dates.js?v=2"></script>
 <script defer src="page-refresh.js?v=3"></script>
-<script defer src="app.js?v=fa2e92dd" onerror="StartupTiming.scriptsFailed()"></script>
+<script defer src="app.js?v=ed5565c0" onerror="StartupTiming.scriptsFailed()"></script>
 </body>
 </html>

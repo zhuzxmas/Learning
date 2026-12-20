@@ -1101,6 +1101,7 @@ blogSaveBtn: $("blogSaveBtn"),
   travelLngInput: $("travelLngInput"),
   travelLatInput: $("travelLatInput"),
   travelRemarkInput: $("travelRemarkInput"),
+  travelPrepInput: $("travelPrepInput"),
   travelPeopleBox: $("travelPeopleBox"),
   travelPeopleExtra: $("travelPeopleExtra"),
   travelPeopleAddBtn: $("travelPeopleAddBtn"),
@@ -16627,6 +16628,7 @@ function travelNew(coords, place, preserveWishConversion) {
   els.travelLatInput.value = "";
   els.travelLngInput.value = "";
   els.travelRemarkInput.value = "";
+  if (els.travelPrepInput) els.travelPrepInput.value = "";
   travelPendingBlogId = "";
   travelRenderBlogOptions();
   travelEnsureBlogIndex();
@@ -16665,6 +16667,7 @@ function travelEdit(id) {
   els.travelLatInput.value = r.latitude;
   els.travelLngInput.value = r.longitude;
   els.travelRemarkInput.value = r.remark || "";
+  if (els.travelPrepInput) els.travelPrepInput.value = r.prep || "";
   travelPendingBlogId = r.blogId || "";
   travelRenderBlogOptions();
   travelEnsureBlogIndex();
@@ -16712,6 +16715,7 @@ async function travelSave() {
       title, date, endDate, latitude: lat, longitude: lng,
       blogId: blogId || "", blogTitle,
       remark: els.travelRemarkInput.value.trim(),
+      prep: els.travelPrepInput ? els.travelPrepInput.value.trim() : "",
       people,
       createdBy: (account && (account.name || account.username)) || "",
       modified: new Date().toISOString(),
@@ -16802,6 +16806,13 @@ function travelWireEvents() {
   els.travelWishSearch.addEventListener("input", () => travelRenderWishlist());
   els.travelWishStatusFilter.addEventListener("change", () => travelRenderWishlist());
   els.travelRemarkInput.addEventListener("input", travelAutoGrowRemark);
+  document.querySelectorAll("#travelTabEdit .travel-md-toolbar").forEach((toolbar) => {
+    toolbar.addEventListener("click", (e) => {
+      const btn = e.target.closest(".md-btn");
+      const target = document.getElementById(toolbar.dataset.target);
+      if (btn && btn.dataset.md && target) blogMdAction(btn.dataset.md, target);
+    });
+  });
   if (els.travelSpendToggle) els.travelSpendToggle.addEventListener("click", () => {
     if (els.travelSpendToggle.disabled) return;
     travelSetSpendExpanded(!travelSpendExpanded);
