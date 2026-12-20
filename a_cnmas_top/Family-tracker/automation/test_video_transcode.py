@@ -367,15 +367,21 @@ class VideoTranscodeTests(unittest.TestCase):
 
     def test_ffmpeg_command_audio_mapping(self):
         cmd = vt._ffmpeg_command("in.mov", "out.mp4", 1)
-        self.assertIn("-map", cmd)
         self.assertIn("0:1", cmd)
         self.assertNotIn("0:a?", cmd)
+        self.assertIn("aac", cmd)
+        copy = vt._ffmpeg_command("in.mov", "out.mp4", "copy")
+        self.assertIn("0:a:0", copy)
+        self.assertIn("copy", copy)
+        self.assertNotIn("aac", copy)
         no_audio = vt._ffmpeg_command("in.mov", "out.mp4", False)
         self.assertIn("-an", no_audio)
         self.assertNotIn("0:a?", no_audio)
+        self.assertNotIn("aac", no_audio)
         unknown = vt._ffmpeg_command("in.mov", "out.mp4", None)
         self.assertIn("0:a?", unknown)
         self.assertNotIn("-an", unknown)
+        self.assertIn("aac", unknown)
 
     def test_usable_audio_index_skips_none_codec(self):
         def probe(stdout):
@@ -390,19 +396,34 @@ class VideoTranscodeTests(unittest.TestCase):
         with mock.patch.object(vt.subprocess, "run", side_effect=OSError("no ffprobe")):
             self.assertIsNone(vt.usable_audio_index("in.mov"))
 
-    def test_transcode_retries_video_only_when_audio_fails(self):
+    def test_transcode_tries_copy_then_video_only(self):
         calls = []
         def run(cmd, **kwargs):
             calls.append(cmd)
-            if len(calls) == 1:
+            if len(calls) < 3:
                 raise vt.subprocess.CalledProcessError(1, cmd)
             return mock.Mock(returncode=0)
-        with mock.patch.object(vt, "usable_audio_index", return_value=2), \
+        with mock.patch.object(vt, "usable_audio_index", return_value=None), \
+                mock.patch.object(vt, "probe_audio_streams", return_value=[]), \
                 mock.patch.object(vt.subprocess, "run", side_effect=run):
             vt.transcode("in.mov", "out.mp4")
-        self.assertEqual(len(calls), 2)
-        self.assertIn("0:2", calls[0])
-        self.assertIn("-an", calls[1])
+        self.assertEqual(len(calls), 3)
+        self.assertIn("0:a?", calls[0])
+        self.assertIn("copy", calls[1])
+        self.assertIn("-an", calls[2])
+
+    def test_transcode_keeps_audio_by_copy_when_codec_unusable(self):
+        calls = []
+        def run(cmd, **kwargs):
+            calls.append(cmd)
+            if "copy" not in cmd:
+                raise vt.subprocess.CalledProcessError(1, cmd)
+            return mock.Mock(returncode=0)
+        with mock.patch.object(vt, "usable_audio_index", return_value=False), \
+                mock.patch.object(vt.subprocess, "run", side_effect=run):
+            vt.transcode("in.mov", "out.mp4")
+        self.assertEqual(len(calls), 1)
+        self.assertIn("copy", calls[0])
 
     def test_notifications_are_best_effort(self):
         with mock.patch.dict(os.environ, {"QY_WECHAT_API_KEY": "key"}), \

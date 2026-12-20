@@ -411,8 +411,22 @@ def probe_video(filename):
 UNUSABLE_AUDIO_CODECS = ("", "none", "unknown", "data")
 
 
+def probe_audio_streams(filename):
+    """List audio streams from ffprobe; [] on failure."""
+    try:
+        result = subprocess.run([
+            "ffprobe", "-v", "error", "-select_streams", "a",
+            "-show_entries", "stream=index,codec_name,codec_tag_string,channels,sample_rate",
+            "-of", "json", filename],
+            check=True, capture_output=True, text=True, timeout=60)
+        streams = json.loads(result.stdout).get("streams") or []
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError):
+        return []
+    return [stream for stream in streams if isinstance(stream, dict)]
+
+
 def usable_audio_index(filename):
-    """Return the first audio stream index with a real decoder, or None/False.
+    """Return the first audio stream index with a real decoder.
 
     Some phone recordings carry an audio track whose codec is reported as
     "none"; mapping it makes ffmpeg fail with "no decoder found for: none".
@@ -437,39 +451,57 @@ def usable_audio_index(filename):
     return False
 
 
-def _ffmpeg_command(source, output, audio_index):
+def _ffmpeg_command(source, output, audio):
+    """Build the ffmpeg command.
+
+    audio:
+      int          -> map that audio stream and re-encode to AAC
+      None         -> map any audio (-map 0:a?) and re-encode to AAC
+      "copy"       -> map the first audio stream and copy it (keep sound as-is)
+      False        -> no audio at all (-an)
+    """
     command = [
         "ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", source,
         "-map", "0:v:0"]
-    if audio_index is False:
+    if audio is False:
         command += ["-an"]
-    elif audio_index is None:
+    elif audio == "copy":
+        command += ["-map", "0:a:0", "-c:a", "copy"]
+    elif audio is None:
         command += ["-map", "0:a?"]
     else:
-        command += ["-map", "0:%d" % audio_index]
+        command += ["-map", "0:%d" % audio]
     command += [
         "-vf",
         "scale=w='min(1920,iw)':h='min(1080,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
-        "-c:v", "libx264", "-preset", "medium", "-crf", "23", "-pix_fmt", "yuv420p",
-        "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", output]
+        "-c:v", "libx264", "-preset", "medium", "-crf", "23", "-pix_fmt", "yuv420p"]
+    if audio is not False and audio != "copy":
+        command += ["-c:a", "aac", "-b:a", "128k"]
+    command += ["-movflags", "+faststart", output]
     return command
 
 
 def transcode(source, output):
     audio_index = usable_audio_index(source)
-    command = _ffmpeg_command(source, output, audio_index)
-    try:
-        subprocess.run(command, check=True, timeout=120 * 60)
-    except (OSError, subprocess.SubprocessError) as exc:
-        # If the chosen audio stream still cannot be decoded (or ffprobe could
-        # not tell), retry video-only so one bad track never fails the job.
-        if audio_index is not False:
-            try:
-                subprocess.run(_ffmpeg_command(source, output, False), check=True, timeout=120 * 60)
-                return
-            except (OSError, subprocess.SubprocessError) as retry_exc:
-                raise JobError("ffmpeg failed: %s" % retry_exc, "transcode", True) from retry_exc
-        raise JobError("ffmpeg failed: %s" % exc, "transcode", True) from exc
+    if audio_index is False:
+        # There is audio, but ffprobe reported no decodable codec. Try to keep
+        # the original sound by copying the audio stream before dropping it.
+        attempts = ["copy", False]
+    elif audio_index is None:
+        attempts = [None, "copy", False]
+    else:
+        attempts = [audio_index, "copy", False]
+    last = None
+    for attempt in attempts:
+        try:
+            subprocess.run(_ffmpeg_command(source, output, attempt), check=True, timeout=120 * 60)
+            if attempt is False:
+                log("WARN: audio could not be kept; transcoded video without audio "
+                    "(audio streams: %s)" % probe_audio_streams(source))
+            return
+        except (OSError, subprocess.SubprocessError) as exc:
+            last = exc
+    raise JobError("ffmpeg failed: %s" % last, "transcode", True)
 
 
 def replace_target_reference(graph, manifest, job_id):
