@@ -1,4 +1,4 @@
-﻿const assert = require("node:assert/strict");
+const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
@@ -44,7 +44,7 @@ class GroupElement extends Element {
   }
 }
 const els = Object.fromEntries(["incChartYear", "incChartTitle", "incChartTotal",
-  "incChartGrossTotal", "incChartHousingFund", "incChartIncomeTax",
+  "incChartGrossTotal", "incChartHousingFund", "incChartSocialSecurity", "incChartIncomeTax",
   "incChartEmpty", "incWaterfall", "incMonthBars", "incCatLegend",
   "incGroupPie", "incGroupLegend", "incGroupNegNote", "incGroupDetails", "incMonthDetails",
   "incMonthHint"].map((key) => [key, new GroupElement()]));
@@ -136,7 +136,7 @@ async function main() {
   await context.incLoadChart();
   assert.equal(downloads, 1, "opening income first loads latest stock records");
   assert.equal(context.incChartStockReady, true);
-  assert.equal(els.incChartTotal.textContent, "1425.79");
+  assert.equal(els.incChartTotal.textContent, "1426");
   // List rows share the chart basis: stored stock income is ignored and replaced
   // by the live stock realized rows (including unmapped accounts).
   {
@@ -171,13 +171,13 @@ async function main() {
   context.incRenderTable = () => {};
   context.stockRecords = records.filter((r) => r.id !== "dividend");
   context.incRender();
-  assert.equal(els.incChartTotal.textContent, "1400.45");
+  assert.equal(els.incChartTotal.textContent, "1400");
   context.stockRecords = context.stockRecords.map((r) => r.id === "close" ? { ...r, total: 1000.23 } : r);
   context.incRender();
-  assert.equal(els.incChartTotal.textContent, "1500.45");
+  assert.equal(els.incChartTotal.textContent, "1500");
   context.stockRecords = original;
   context.incRender();
-  assert.equal(els.incChartTotal.textContent, "1425.79");
+  assert.equal(els.incChartTotal.textContent, "1426");
   context.idbGet = async () => ({ etag: "live", records: original });
   await context.incLoadChart();
   assert.equal(downloads, 1, "validated cache avoids another download");
@@ -189,7 +189,7 @@ async function main() {
   context.incomeRecords = [];
   context.incChartStockReady = true;
   context.incRenderChart();
-  assert.equal(els.incChartTotal.textContent, "0.00");
+  assert.equal(els.incChartTotal.textContent, "0");
   assert.equal(els.incChartEmpty.classes.has("hidden"), false);
   assert.match(app, /function stkRender\(\) \{\s*if \(incomeLoaded && incTab === "chart"\) incRenderChart\(\);/,
     "stock edits refresh the income chart");
@@ -391,31 +391,34 @@ async function main() {
     context.incChartYearVal = "2026";
     context.incomeRecords = [
       { id: "salary", title: "工资收入", date: "2026-01-01", grossTotal: 20000, netAmount: 15000,
-        housingFund: 1200, incomeTax: 800 },
+        socialSecurity: 1500, housingFund: 1200, incomeTax: 800 },
       { id: "bonus", title: "项目奖金收入", date: "2026-02-01", grossTotal: 8000, netAmount: 6400,
-        housingFund: 400, incomeTax: 900 },
+        socialSecurity: 700, housingFund: 400, incomeTax: 900 },
     ];
     context.stockRecords = [
       trade("buy-hf", "2026-03-01", -100, -1000),
       trade("sell-hf", "2026-04-01", 100, 1250),
     ];
     context.incRenderChart();
+    // All header totals are whole numbers (no decimals).
     // 税后: 15000 + 6400 + 250 = 21650
-    assert.equal(els.incChartTotal.textContent, "21650.00");
+    assert.equal(els.incChartTotal.textContent, "21650");
     // 税前口径: 20000 + 8000 + 股票税后 250 = 28250
-    assert.equal(els.incChartGrossTotal.textContent, "28250.00");
-    assert.equal(els.incChartHousingFund.textContent, "1600.00");
-    assert.equal(els.incChartIncomeTax.textContent, "1700.00");
-    // Stock not ready -> all four totals show a placeholder.
+    assert.equal(els.incChartGrossTotal.textContent, "28250");
+    assert.equal(els.incChartHousingFund.textContent, "1600");
+    assert.equal(els.incChartSocialSecurity.textContent, "2200");
+    assert.equal(els.incChartIncomeTax.textContent, "1700");
+    // Stock not ready -> all five totals show a placeholder.
     context.incChartStockReady = false;
     context.incRenderChart();
-    for (const key of ["incChartTotal", "incChartGrossTotal", "incChartHousingFund", "incChartIncomeTax"]) {
+    for (const key of ["incChartTotal", "incChartGrossTotal", "incChartHousingFund",
+      "incChartSocialSecurity", "incChartIncomeTax"]) {
       assert.equal(els[key].textContent, "—", key);
     }
   }
-  // Labels: chart total is 税后收入合计, list summary is 税后合计.
-  assert.ok(html.includes('<div class="chart-total-label">税后收入合计</div>'));
-  assert.ok(!html.includes('<div class="chart-total-label">实际收入合计</div>'));
+  // Labels: chart total is 税后合计, list summary is 税后合计.
+  assert.ok(html.includes('<div class="chart-total-label">税后合计</div>'));
+  assert.ok(!html.includes("实际收入合计"));
   assert.match(app, /税后合计 \$\{fmtAmount\(sum\)\}/);
   // Income chart section titles all use .chart-cell-title directly (no extra head wrapper).
   assert.ok(app.length > 0);
@@ -425,14 +428,23 @@ async function main() {
   assert.ok(!incChartHtml.includes('class="chart-cell-head"'),
     "no head wrapper around the 各月收入 title");
   // Header labels + year selector inside the title block, no 「年度：」 text.
-  for (const label of ["税后收入合计", "税前收入合计（股票按税后计）", "个人缴纳公积金总额", "个税缴纳总额"]) {
+  for (const label of ["税后合计", "税前合计（股票按税后计）", "个人缴纳公积金总额",
+    "社保缴纳合计", "个税缴纳总额"]) {
     assert.ok(incChartHtml.includes(`>${label}<`), label);
   }
   assert.ok(!incChartHtml.includes("年度："), "no 年度: label");
   {
     const titleBlock = incChartHtml.slice(incChartHtml.indexOf('class="chart-title"'),
-      incChartHtml.indexOf('class="chart-total-box"'));
+      incChartHtml.indexOf('id="incChartTotals"'));
     assert.ok(titleBlock.includes('id="incChartYear"'), "year selector inside the title block");
+    assert.ok(!titleBlock.includes('class="chart-total-box"'), "totals are not inside the title row");
+    const totalsBlock = incChartHtml.slice(incChartHtml.indexOf('id="incChartTotals"'),
+      incChartHtml.indexOf('class="chart-cell"'));
+    assert.equal((totalsBlock.match(/class="chart-total-box"/g) || []).length, 5,
+      "five totals in the totals row");
+    assert.ok(totalsBlock.indexOf("incChartHousingFund") < totalsBlock.indexOf("incChartSocialSecurity"));
+    assert.ok(totalsBlock.indexOf("incChartSocialSecurity") < totalsBlock.indexOf("incChartIncomeTax"),
+      "个税 after 社保");
   }
   console.log("income/stock chart parity, loading, dates, precision and refresh tests passed");
 }

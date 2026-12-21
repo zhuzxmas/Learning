@@ -1421,6 +1421,29 @@ body.info-modal-open { overflow: hidden; }
   font-size: 13px;
   color: #333;
 }
+/* Income chart header: title row on top, totals row underneath */
+#incTabChart .chart-header {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+}
+.inc-chart-totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 24px;
+  align-items: flex-start;
+}
+.inc-chart-totals .chart-total-box { min-width: 0; }
+.inc-chart-totals .chart-total { font-size: 22px; line-height: 1.25; }
+@media (max-width: 600px) {
+  .inc-chart-totals {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 14px;
+  }
+  .inc-chart-totals .chart-total { font-size: 19px; }
+  .inc-chart-totals .chart-total-label { font-size: 12px; }
+}
 /* Income chart tab: identical heading style for every section */
 #incTabChart .chart-cell-title {
   margin: 0 0 10px;
