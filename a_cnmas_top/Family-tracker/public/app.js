@@ -4061,19 +4061,21 @@ let incMonthBarsLast = null;   // last rendered month-bar inputs, for click deta
 // same baseline so it no longer appears detached from the monthly bars.
 function incBuildMonthBars(monthTotals, monthCat, colorOf, year) {
   if (year === undefined) year = incChartYearVal;
-  let maxSide = 1;
-  let hasNegative = false;
+  let maxPos = 1, maxNeg = 0;
   for (const m of monthCat) {
     let pos = 0, neg = 0;
     for (const v of m.values()) {
       if (v >= 0) pos += v;
-      else { neg += -v; hasNegative = true; }
+      else neg += -v;
     }
-    maxSide = Math.max(maxSide, pos, neg);
+    maxPos = Math.max(maxPos, pos);
+    maxNeg = Math.max(maxNeg, neg);
   }
+  const maxSide = maxPos + maxNeg;
   incMonthBarsLast = { monthTotals, monthCat, colorOf, year };
-  const zeroPct = hasNegative ? 50 : 0;
-  const scalePct = hasNegative ? 50 : 100;
+  // Zero axis sits just above the bottom: only as high as negative amounts need.
+  const zeroPct = maxNeg > 0 ? (maxNeg / maxSide) * 100 : 0;
+  const scalePct = 100;
   const TRACK_PX = 190; // approx track pixel height for label-fit estimation
   els.incMonthBars.innerHTML = "";
   for (let m = 0; m < 12; m++) {
@@ -4105,7 +4107,7 @@ function incBuildMonthBars(monthTotals, monthCat, colorOf, year) {
       inner += `<div class="mb-seg" style="position:absolute;left:0;bottom:${bottom}%;height:${h}%;background:${colorOf.get(name) || "#D64550"}" title="${escapeHtml(name)}：${fmtInt(val)}">${label}</div>`;
       negCum += mag;
     }
-    const zeroLine = hasNegative ? `<div class="stk-zero" style="bottom:${zeroPct}%"></div>` : "";
+    const zeroLine = maxNeg > 0 ? `<div class="stk-zero" style="bottom:${zeroPct}%"></div>` : "";
     col.innerHTML =
       `<div class="mb-val">${total ? fmtInt(total) : ""}</div>` +
       `<div class="mb-track">${zeroLine}${inner}</div>` +
@@ -4122,12 +4124,12 @@ function incBuildMonthBars(monthTotals, monthCat, colorOf, year) {
   const grand = round2(monthTotals.reduce((a, b) => a + b, 0));
   const tot = document.createElement("div");
   tot.className = "mb-col mb-total";
-  const totZero = hasNegative ? `<div class="stk-zero" style="bottom:${zeroPct}%"></div>` : "";
-  const fill = hasNegative
+  const totZero = maxNeg > 0 ? `<div class="stk-zero" style="bottom:${zeroPct}%"></div>` : "";
+  const fill = maxNeg > 0
     ? (grand >= 0
       ? `<div class="mb-total-fill" style="top:auto;bottom:${zeroPct}%;height:${(grand / maxSide) * scalePct}%"></div>`
       : `<div class="mb-total-fill neg" style="top:auto;bottom:${zeroPct - (Math.abs(grand) / maxSide) * scalePct}%;height:${(Math.abs(grand) / maxSide) * scalePct}%"></div>`)
-    : `<div class="mb-total-fill"></div>`;
+    : `<div class="mb-total-fill" style="top:auto;bottom:${zeroPct}%;height:100%"></div>`;
   tot.innerHTML =
     `<div class="mb-val mb-total-val">${fmtInt(grand)}</div>` +
     `<div class="mb-track">${totZero}${fill}</div>` +

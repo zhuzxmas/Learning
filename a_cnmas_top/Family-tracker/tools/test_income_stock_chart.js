@@ -243,10 +243,13 @@ async function main() {
     assert.match(monthCols[12].innerHTML, /总计|合计/);
     assert.ok(monthCols[12].innerHTML.includes("合计") && monthCols[12].innerHTML.includes("1595"), monthCols[12].innerHTML);
     assert.ok(monthCols[12].innerHTML.includes("mb-total-fill"));
-    // Year has negative categories (看病报销 -30, 股票投资收入 -200): 50% zero axis kept
-    // and the 合计 column is scaled from that zero axis, not a detached full bar.
-    assert.ok(monthCols[0].innerHTML.includes("bottom:50%"), "zero axis kept for mixed-sign year");
-    assert.match(monthCols[12].innerHTML, /mb-total-fill" style="top:auto;bottom:50%;height:/,
+    // Mixed-sign year: max negative is 200 (4月 stock loss), max positive month is 1000,
+    // so the zero axis sits at 200/1200 = 16.67% instead of half height (bars no longer float).
+    const zeroPct = (200 / 1200) * 100;
+    assert.ok(monthCols[0].innerHTML.includes(`bottom:${zeroPct}%`), "zero axis sits above the bottom only for negatives");
+    assert.ok(monthCols[0].innerHTML.includes(`bottom:${zeroPct}%;height:${(1000 / 1200) * 100}%`),
+      "positive bars stack from the low zero axis");
+    assert.ok(monthCols[12].innerHTML.includes(`mb-total-fill" style="top:auto;bottom:${zeroPct}%;height:`),
       "total column shares the zero axis in a mixed-sign year");
     // Month bars are clickable: clicking 1月 shows only category totals below the chart.
     assert.equal(monthCols[0].dataset.month, "0");
