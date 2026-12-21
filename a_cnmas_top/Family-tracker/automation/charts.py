@@ -140,10 +140,21 @@ def expense_category(labels, values_this, values_prev, title, xlabel="金额（�
     return _horizontal_bars(labels, values_this, values_prev, title, xlabel, top=top)
 
 
+def _group_by_4(text):
+    """Group digits by 4 (万分位): 1234567 -> "123,4567"."""
+    whole, dot, frac = text.partition(".")
+    groups = []
+    while len(whole) > 4:
+        groups.insert(0, whole[-4:])
+        whole = whole[:-4]
+    groups.insert(0, whole)
+    return ",".join(groups) + dot + frac
+
+
 def _money(value):
     value = float(value or 0)
-    exact = (format(int(round(abs(value))), ",") if abs(value - round(value)) < 0.00001
-             else format(abs(value), ",.2f"))
+    exact = (_group_by_4(str(int(round(abs(value))))) if abs(value - round(value)) < 0.00001
+             else _group_by_4(format(abs(value), ".2f")))
     sign = "-" if value < 0 else ""
     if abs(value) >= 10000:
         return "%s%.1f万（%s%s元）" % (sign, abs(value) / 10000, sign, exact)

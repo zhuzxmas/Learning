@@ -44,8 +44,11 @@ const context = vm.createContext({
   STK_HOLDING_STOCK_COLORS: ["#111111", "#222222", "#333333"],
   STK_FUND_COLORS: ["#f11111", "#f22222"],
   round2: (n) => Math.round((Number(n) || 0) * 100) / 100,
-  fmtAmount: (n) => (Number(n) || 0).toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
-  fmtInt: (n) => Math.round(Number(n) || 0).toLocaleString("zh-CN"),
+  fmtAmount: (n) => {
+    const [whole, frac] = Math.abs(Number(n) || 0).toFixed(2).split(".");
+    return (Number(n) < 0 ? "-" : "") + whole.replace(/\B(?=(\d{4})+(?!\d))/g, ",") + "." + frac;
+  },
+  fmtInt: (n) => String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{4})+(?!\d))/g, ","),
   escapeHtml: (value) => String(value == null ? "" : value)
     .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"),
 });
@@ -146,7 +149,7 @@ assert.equal(eduCard.children[0].textContent, "15教育账户");
 assert.equal(mainCard.children[0].textContent, "88主账户");
 assert.equal(eduCard.children[1].children[0].attributes["aria-label"], "15教育账户 持仓成本占比饼图");
 
-// Education account: stock 2,005 + fund 3,000 = 5,005; stocks come first.
+// Education account: stock 2005 + fund 3000 = 5005; stocks come first.
 const eduPie = eduCard.children[1].children[0];
 assert.match(eduPie.style.background, /^conic-gradient\(#222222 0%.*#f11111/);
 assert.equal(eduPie.children.length, 1, "fund slices get a hatch overlay");
@@ -154,13 +157,13 @@ assert.equal(eduPie.children[0].className, "stk-fund-pattern");
 assert.match(eduPie.children[0].style.maskImage, /conic-gradient\(.*#000/);
 assert.match(eduPie.children[0].style.maskImage, /transparent/);
 assert.match(eduCard.children[2].innerHTML, /股票总成本/);
-assert.match(eduCard.children[2].innerHTML, /2,005\.00/);
+assert.match(eduCard.children[2].innerHTML, /2005\.00/);
 assert.match(eduCard.children[2].innerHTML, /基金总成本/);
-assert.match(eduCard.children[2].innerHTML, /3,000\.00/);
+assert.match(eduCard.children[2].innerHTML, /3000\.00/);
 assert.match(eduCard.children[2].innerHTML, /持仓总成本/);
-assert.match(eduCard.children[2].innerHTML, /5,005\.00/);
+assert.match(eduCard.children[2].innerHTML, /5005\.00/);
 
-// Main account: stock 603 + fund 5,000 = 5,603; stocks come first.
+// Main account: stock 603 + fund 5000 = 5603; stocks come first.
 const mainPie = mainCard.children[1].children[0];
 assert.match(mainPie.style.background, /^conic-gradient\(#111111 0%.*#f22222/);
 assert.equal(mainPie.children.length, 1);
@@ -168,17 +171,17 @@ assert.match(mainPie.children[0].style.maskImage, /conic-gradient\(.*#000/);
 assert.match(mainCard.children[2].innerHTML, /股票总成本/);
 assert.match(mainCard.children[2].innerHTML, /603\.00/);
 assert.match(mainCard.children[2].innerHTML, /基金总成本/);
-assert.match(mainCard.children[2].innerHTML, /5,000\.00/);
+assert.match(mainCard.children[2].innerHTML, /5000\.00/);
 assert.match(mainCard.children[2].innerHTML, /持仓总成本/);
-assert.match(mainCard.children[2].innerHTML, /5,603\.00/);
+assert.match(mainCard.children[2].innerHTML, /5603\.00/);
 
 assert.equal(eduCard.children[3].children.length, 2);
 assert.match(eduCard.children[3].children[0].innerHTML, /000002&lt;测试&gt;/);
 assert.match(eduCard.children[3].children[0].innerHTML, /stk-kind-stock.*股票/);
-assert.match(eduCard.children[3].children[0].innerHTML, /100 股 · 总成本 2,005\.00/);
+assert.match(eduCard.children[3].children[0].innerHTML, /100 股 · 总成本 2005\.00/);
 assert.match(eduCard.children[3].children[1].innerHTML, /159915创业板ETF/);
 assert.match(eduCard.children[3].children[1].innerHTML, /stk-kind-fund.*基金/);
-assert.match(eduCard.children[3].children[1].innerHTML, /100 股 · 总成本 3,000\.00/);
+assert.match(eduCard.children[3].children[1].innerHTML, /100 股 · 总成本 3000\.00/);
 assert.doesNotMatch(eduCard.children[3].innerHTML, /20\.05|平均|单价/);
 
 assert.equal(mainCard.children[3].children.length, 2);
@@ -187,17 +190,17 @@ assert.match(mainCard.children[3].children[0].innerHTML, /stk-kind-stock.*股票
 assert.match(mainCard.children[3].children[0].innerHTML, /60 股 · 总成本 603\.00/);
 assert.match(mainCard.children[3].children[1].innerHTML, /510300沪深300ETF/);
 assert.match(mainCard.children[3].children[1].innerHTML, /stk-kind-fund.*基金/);
-assert.match(mainCard.children[3].children[1].innerHTML, /100 股 · 总成本 5,000\.00/);
+assert.match(mainCard.children[3].children[1].innerHTML, /100 股 · 总成本 5000\.00/);
 assert.doesNotMatch(mainCard.children[3].innerHTML, /10\.05|平均|单价/);
 
 // Table follows the same account -> stock -> fund order as the pies.
 assert.equal(els.stkHoldingsBody.children[0].innerHTML,
   "<td><span class=\"stk-kind-badge stk-kind-stock\">股票</span></td>" +
   "<td>000002&lt;测试&gt;</td><td>15教育账户</td><td class=\"num\">100</td>" +
-  "<td class=\"num strong\">2,005.00</td><td class=\"num\">18.9%</td>");
+  "<td class=\"num strong\">2005.00</td><td class=\"num\">18.9%</td>");
 assert.match(els.stkHoldingsBody.children[1].innerHTML, /159915创业板ETF/);
 assert.match(els.stkHoldingsBody.children[1].innerHTML, /stk-kind-fund.*基金/);
-assert.match(els.stkHoldingsBody.children[1].innerHTML, /3,000\.00/);
+assert.match(els.stkHoldingsBody.children[1].innerHTML, /3000\.00/);
 assert.match(els.stkHoldingsBody.children[1].innerHTML, /28\.3%/);
 assert.match(els.stkHoldingsBody.children[2].innerHTML, /000001测试/);
 assert.match(els.stkHoldingsBody.children[2].innerHTML, /stk-kind-stock.*股票/);
@@ -206,7 +209,7 @@ assert.match(els.stkHoldingsBody.children[2].innerHTML, /603\.00/);
 assert.match(els.stkHoldingsBody.children[2].innerHTML, /5\.7%/);
 assert.match(els.stkHoldingsBody.children[3].innerHTML, /510300沪深300ETF/);
 assert.match(els.stkHoldingsBody.children[3].innerHTML, /stk-kind-fund.*基金/);
-assert.match(els.stkHoldingsBody.children[3].innerHTML, /5,000\.00/);
+assert.match(els.stkHoldingsBody.children[3].innerHTML, /5000\.00/);
 assert.match(els.stkHoldingsBody.children[3].innerHTML, /47\.1%/);
 assert.doesNotMatch(els.stkHoldingsBody.innerHTML, /成交价|平均成本/);
 

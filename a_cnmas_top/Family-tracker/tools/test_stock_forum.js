@@ -8,6 +8,13 @@ const app = fs.readFileSync(path.join(__dirname, "../public/app.js"), "utf8");
 const context = vm.createContext({
   StockRealization, console,
   round2: (n) => Math.round(n * 100) / 100,
+  groupBy4: (text) => {
+    const neg = String(text).startsWith("-");
+    const body = neg ? String(text).slice(1) : String(text);
+    const parts = body.split(".");
+    parts[0] = parts[0].replace(/\B(?=(\d{4})+(?!\d))/g, ",");
+    return (neg ? "-" : "") + parts.join(".");
+  },
   fmtInt: (n) => String(Math.round(n)),
   stockRecords: [], stockLoaded: false, incomeLoaded: false,
   forumLoaded: false, forumCurTopicId: "", forumTopics: [],

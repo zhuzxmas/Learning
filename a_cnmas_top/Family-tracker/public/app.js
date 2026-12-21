@@ -1140,9 +1140,18 @@ function uuid() {
     return (c === "x" ? r : (r & 0x3) | 0x8).toString(16);
   });
 }
+// Group digits by 4 (万分位): 1234567 -> "123,4567".
+function groupBy4(text) {
+  const s = String(text);
+  const neg = s.startsWith("-");
+  const body = neg ? s.slice(1) : s;
+  const parts = body.split(".");
+  parts[0] = parts[0].replace(/\B(?=(\d{4})+(?!\d))/g, ",");
+  return (neg ? "-" : "") + parts.join(".");
+}
 function fmtAmount(n) {
   const v = Number(n) || 0;
-  return v.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return groupBy4(v.toFixed(2));
 }
 let statusTimer = null;
 function setStatus(msg, kind, autoHideMs) {
@@ -2953,7 +2962,7 @@ function syncTopButtons() {
   });
 }
 
-function fmtInt(n) { return Math.round(Number(n) || 0).toLocaleString("zh-CN"); }
+function fmtInt(n) { return groupBy4(Math.round(Number(n) || 0)); }
 
 /* --------------------------- Tabs ---------------------------------------- */
 function switchTab(name) {
@@ -4735,8 +4744,10 @@ async function sbtRenderChip(code) {
 
  function sbtValMoney(value, currency) {
    if (value == null || !isFinite(value)) return "—";
-   return new Intl.NumberFormat("zh-CN", { style: "currency", currency: currency || "CNY",
-     minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
+   const cur = String(currency || "CNY").toUpperCase();
+   const symbol = cur === "CNY" ? "¥" : cur === "USD" ? "US$" : cur === "HKD" ? "HK$" : cur + " ";
+   const v = Number(value);
+   return (v < 0 ? "-" : "") + symbol + groupBy4(Math.abs(v).toFixed(2));
  }
 
  function sbtRenderValuationCalculation(code, valuation, assumptions) {
@@ -6738,7 +6749,7 @@ function stkForumAccountLabel(accountName) {
 }
 
 function stkForumMoney(value) {
-  return Math.round(Number(value) || 0).toLocaleString("zh-CN") + "元";
+  return groupBy4(Math.round(Number(value) || 0)) + "元";
 }
 
 function stkForumCompactMoney(value) {

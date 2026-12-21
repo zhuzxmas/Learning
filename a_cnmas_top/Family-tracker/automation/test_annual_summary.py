@@ -75,11 +75,14 @@ class AnnualSummaryTests(unittest.TestCase):
         self.assertNotIn("generated_stock", stats["income"])
 
     def test_money_format_uses_wan_and_exact_amount(self):
-        self.assertEqual(annual_summary._fmt_money(486200), "48.6万（486,200元）")
-        self.assertEqual(annual_summary._fmt_money(42360.5), "4.2万（42,360.50元）")
-        self.assertEqual(annual_summary._fmt_money(8650), "8,650元")
-        self.assertEqual(annual_summary._fmt_money(-12345.67), "-1.2万（-12,345.67元）")
-        self.assertEqual(annual_summary._fmt_money(12000, signed=True), "+1.2万（+12,000元）")
+        # Exact amounts group digits by 4 (万分位).
+        self.assertEqual(annual_summary._fmt_money(486200), "48.6万（48,6200元）")
+        self.assertEqual(annual_summary._fmt_money(42360.5), "4.2万（4,2360.50元）")
+        self.assertEqual(annual_summary._fmt_money(8650), "8650元")
+        self.assertEqual(annual_summary._fmt_money(-12345.67), "-1.2万（-1,2345.67元）")
+        self.assertEqual(annual_summary._fmt_money(12000, signed=True), "+1.2万（+1,2000元）")
+        self.assertEqual(annual_summary._fmt(1234567), "123,4567")
+        self.assertEqual(annual_summary._fmt(1234), "1234")
 
     def test_income_category_uses_net_amount(self):
         stats = annual_summary.compute_stats(2024, {"income": {"records": [
@@ -154,7 +157,7 @@ class AnnualSummaryTests(unittest.TestCase):
         self.assertIn("annual-2024-income-category-pie.png", markdown)
         self.assertEqual(markdown.count("annual-2024-expense-l1-pie.png"), 1)
         self.assertGreaterEqual(markdown.count("**图表说明**"), len(names))
-        self.assertIn("12.0万（120,000元）", markdown)
+        self.assertIn("12.0万（12,0000元）", markdown)
 
     def test_summary_filename_date_and_rich_metrics(self):
         text = "summary-2024-12-28.md"
@@ -392,8 +395,8 @@ class AnnualSummaryTests(unittest.TestCase):
             annual_summary._fallback_prose(2024, current, annual_summary.compute_stats(2023, {})),
             {annual_summary.FOLDS[0]: names})
         self.assertIn("annual-2024-income-group-pie.png", markdown)
-        self.assertIn("工作收入 1,020元（97.0%）", markdown)
-        self.assertIn("工资收入 1,000元、出差补贴 20元", markdown)
+        self.assertIn("工作收入 1020元（97.0%）", markdown)
+        self.assertIn("工资收入 1000元、出差补贴 20元", markdown)
         self.assertIn("其他 -5元；负值不参与饼图占比。", markdown)
 
     def test_daily_living_expense_excludes_expat_and_parenting(self):
@@ -424,10 +427,10 @@ class AnnualSummaryTests(unittest.TestCase):
             ]}),
             annual_summary._fallback_prose(2024, annual_summary.compute_stats(2024, {"spending": spending}),
                                            annual_summary.compute_stats(2023, {})), {})
-        self.assertIn("日常生活支出（剔除南昌外派与育儿专项） | 1,000元 | 900元 | +100元 | +11.1%", markdown)
+        self.assertIn("日常生活支出（剔除南昌外派与育儿专项） | 1000元 | 900元 | +100元 | +11.1%", markdown)
         self.assertIn("育儿专项支出 | 200元 | 100元 | +100元 | +100.0%", markdown)
         self.assertIn("南昌外派支出 | 300元 | 50元 | +250元 | +500.0%", markdown)
-        self.assertIn("**日常生活支出（剔除南昌外派与育儿专项）：** 1,000元（上年 900元，+11.1%）", markdown)
+        self.assertIn("**日常生活支出（剔除南昌外派与育儿专项）：** 1000元（上年 900元，+11.1%）", markdown)
         self.assertIn("**育儿专项支出：** 200元（上年 100元，+100.0%）", markdown)
         self.assertIn("**南昌外派支出：** 300元（上年 50元）", markdown)
 

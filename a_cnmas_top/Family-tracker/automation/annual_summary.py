@@ -497,11 +497,24 @@ def yoy_table(rows):
     ])
 
 
+def _group_by_4(text):
+    """Group digits by 4 (万分位): 1234567 -> "123,4567"."""
+    negative = text.startswith("-")
+    body = text[1:] if negative else text
+    whole, dot, frac = body.partition(".")
+    groups = []
+    while len(whole) > 4:
+        groups.insert(0, whole[-4:])
+        whole = whole[:-4]
+    groups.insert(0, whole)
+    return ("-" if negative else "") + ",".join(groups) + dot + frac
+
+
 def _fmt(value):
     number = _num(value)
     if abs(number - round(number)) < 0.00001:
-        return format(int(round(number)), ",")
-    return format(number, ",.2f")
+        return _group_by_4(str(int(round(number))))
+    return _group_by_4(format(number, ".2f"))
 
 
 def _fmt_signed(value):
@@ -987,7 +1000,7 @@ def generate_prose(year, current, previous, api_key, model):
             quarter_notes.append("第%d季度没有可用的双周总结记录。" % quarter)
     evidence = json.dumps(_annual_ai_evidence(current), ensure_ascii=False, default=str)
     previous_evidence = json.dumps(_annual_ai_evidence(previous), ensure_ascii=False, default=str)
-    system = "你是家庭年度报告编辑。必须使用事实准确、克制自然的中文，不得虚构材料中没有的人物、事件、原因、情绪或结论；金额和数量不得自行改写。金额绝对值达到1万元时统一写成‘48.6万（486,200元）’，不足1万元只写精确元，负数保留负号。除年度概览、生活长文和结语外，每个短章节必须输出4至8条以‘- ’开头的简洁项目符号，不写表格、不写标题、不写连续长段落。"
+    system = "你是家庭年度报告编辑。必须使用事实准确、克制自然的中文，不得虚构材料中没有的人物、事件、原因、情绪或结论；金额和数量不得自行改写。金额绝对值达到1万元时统一写成‘48.6万（48,6200元）’，不足1万元只写精确元，负数保留负号。除年度概览、生活长文和结语外，每个短章节必须输出4至8条以‘- ’开头的简洁项目符号，不写表格、不写标题、不写连续长段落。"
     prompts = {
         "overview": "写4句年度概览，覆盖收支、投资、生活和健康。",
         "支出与收入": "用项目符号说明支出与收入，使用完整名称‘家庭税前总收入（含投资收益）’和‘家庭税后总收入（含投资收益）’。income.by_title 是按收入类型汇总的税后/实际收入，income.groups 是收入大类（工作收入、投资理财、其他及未归入大类的独立分类）及其小类明细；分析税后收入构成、一级与二级支出中最明显的同比增减，以及正净支出最大的四个一级分类及其二级构成。expense.daily_total 是剔除一级分类“南昌外派”和“育儿专项”后的日常生活总支出，必须与上年比较金额变化；expense.expat 与 expense.parenting 分别单列，育儿专项需比较每年的金额变化。结余基于税后总收入。负值是退款或亏损调整，不得改写成正值。",
