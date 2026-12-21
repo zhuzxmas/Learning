@@ -85,10 +85,10 @@
       }, 800);
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=128" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
-  <noscript><link rel="stylesheet" href="style.css?v=128" /></noscript>
+  <link rel="stylesheet" href="style.css?v=129" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
+  <noscript><link rel="stylesheet" href="style.css?v=129" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
-  <link rel="preload" href="app.js?v=32fc11b4" as="script" />
+  <link rel="preload" href="app.js?v=25c70367" as="script" />
 </head>
 <body>
   <header class="topbar">
@@ -424,6 +424,7 @@
           <h2>收入明细</h2>
           <span id="incRecordCount" class="muted"></span>
         </div>
+        <p class="muted mini inc-list-hint">股票投资收入按股票交易实时计算（历史清仓 / 每笔卖出 / 股息），与图表口径一致。</p>
         <div class="filter-bar">
           <label for="incFilterDate">按日期：</label>
           <input type="date" id="incFilterDate" />
@@ -2784,6 +2785,6 @@
 <script defer src="solarlunar.min.js"></script>
 <script defer src="reminder-dates.js?v=2"></script>
 <script defer src="page-refresh.js?v=3"></script>
-<script defer src="app.js?v=32fc11b4" onerror="StartupTiming.scriptsFailed()"></script>
+<script defer src="app.js?v=25c70367" onerror="StartupTiming.scriptsFailed()"></script>
 </body>
 </html>

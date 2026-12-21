@@ -60,8 +60,9 @@ const context = vm.createContext({
 vm.runInContext(app.match(/^const STK_(?:INCOME|REALIZED)\w* = .*;$/gm).join("\n"), context);
 for (const name of ["stkSortTrades", "stkDeriveClosedCycles", "stkDeriveRealizedEvents",
   "stkRealizedRows", "stkRecordTotal", "stkRealizedSortKey", "stkRealizedYear",
-  "stkIsGeneratedIncome", "stkRealizedByYearAccount", "stkReadLatestRecords",
-  "incChartRows", "incYears", "incRenderChart", "incLoadChart", "incBuildCatLegend",
+  "stkIsGeneratedIncome", "stkIncomePayee", "stkRealizedByYearAccount", "stkReadLatestRecords",
+  "incChartRows", "incListRows", "stkRealizedRowsSafe", "incYears", "incRenderChart", "incLoadChart", "incLoadStockForIncome",
+  "incBuildCatLegend",
   "incBuildMonthBars", "incBuildWaterfall", "incHideMonthDetails", "incSyncMonthHint",
   "incBuildMonthDetails", "incToggleMonth", "incRender"]) {
   const match = app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, "m"));
@@ -129,11 +130,26 @@ async function main() {
     stkReadJson: async () => { downloads++; return { exists: true, etag: "live", data: { records } }; },
     idbSet: () => {}, STOCK_RECORDS_FILE: "stock-records.json",
     setStatus: (message) => { context.status = message; },
+    incFillFilterSelects: () => {}, incRenderTable: () => {},
   });
   await context.incLoadChart();
   assert.equal(downloads, 1, "opening income first loads latest stock records");
   assert.equal(context.incChartStockReady, true);
   assert.equal(els.incChartTotal.textContent, "1425.79");
+  // List rows share the chart basis: stored stock income is ignored and replaced
+  // by the live stock realized rows (including unmapped accounts).
+  {
+    const listRows = context.incListRows(true);
+    const rowTotal = listRows.reduce((s, r) => s + (Number(r.netAmount) || 0), 0);
+    const chartTotal = context.incChartRows().reduce((s, r) => s + (Number(r.netAmount) || 0), 0);
+    assert.equal(context.round2(rowTotal), context.round2(chartTotal), "list and chart totals match");
+    assert.ok(!listRows.some((r) => r.id === "manual-stock" || r.id === "obsolete-stock"),
+      "manual/obsolete stored stock income rows are excluded from the list");
+    const synced = listRows.find((r) => r.title === "股票投资收入" && r.generated === true);
+    assert.ok(synced, "live stock rows are generated/read-only in the list");
+    assert.ok(context.stkIsGeneratedIncome(synced));
+    assert.ok(synced.note.includes("已实现收益"));
+  }
   assert.equal(context.monthCat[0].get("股票投资收入"), -99.9);
   assert.equal(context.monthCat[2].get("股票投资收入"), 200.12);
   assert.equal(context.monthCat[3].get("股票投资收入"), 300.23);
@@ -174,7 +190,8 @@ async function main() {
   context.incRenderChart();
   assert.equal(els.incChartTotal.textContent, "0.00");
   assert.equal(els.incChartEmpty.classes.has("hidden"), false);
-  assert.match(app, /function stkRender\(\) \{\s*if \(incomeLoaded && incTab === "chart"\) incRenderChart\(\);/);
+  assert.match(app, /function stkRender\(\) \{\s*if \(incomeLoaded && incTab === "chart"\) incRenderChart\(\);/,
+    "stock edits refresh the income chart");
 
   // Negative group: excluded from pie slices, noted below the pie, still in legend.
   context.incChartStockReady = true;

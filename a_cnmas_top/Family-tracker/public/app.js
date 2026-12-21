@@ -3205,12 +3205,15 @@ function incBindMsOutsideClose() {
 function incFillFilterSelects() {
   if (!els.incFilterCat || !els.incFilterPayee || !els.incFilterYear) return;
   incBindMsOutsideClose();
+  const rows = incListRows();
   const union = (visible, field) => {
     const set = new Set(visible);
-    for (const r of incomeRecords) { const v = r[field]; if (v) set.add(v); }
+    for (const r of rows) { const v = r[field]; if (v) set.add(v); }
     return [...set].sort((a, b) => String(a).localeCompare(String(b), "zh"));
   };
-  const years = incYears();
+  // Years: include stock-record years even before stock data is loaded, so a
+  // year filter is never pruned away while waiting for the list to refresh.
+  const years = incYears(rows.concat(incChartStockReady ? [] : stkRealizedRowsSafe()));
   const cats = union(incVisTitles(), "title");
   const payees = union(incVisPayees(), "payee");
   const prune = (sel, valid) => { for (const v of [...sel]) if (!valid.includes(v)) sel.delete(v); };
@@ -3570,10 +3573,51 @@ function incRender() {
   if (incTab === "chart") incRenderChart();
 }
 
+// Rows for the income list/table: same basis as incChartRows() so the list
+// totals always match the chart. Stored/generated stock income is replaced by
+// the live realized rows from the stock module (historical cycles, each v2
+// sale, and dividends), including unmapped accounts.
+function stkRealizedRowsSafe() {
+  try { return stkRealizedRows(stockRecords); } catch (e) { return []; }
+}
+
+function incListRows(includeStock) {
+  const usesStock = includeStock === undefined
+    ? incChartStockReady
+    : includeStock;
+  let stockRows = [];
+  if (usesStock) {
+    stockRows = stkRealizedRowsSafe().map((row) => {
+      const date = row.date || row.endDate || "";
+      const pnl = round2(row.pnl);
+      const isDiv = row.kind === "dividend";
+      const kindText = isDiv ? "股息" : `卖出 ${fmtInt(row.shares)} 股`;
+      const payee = stkIncomePayee(row.account) || String(row.account || "");
+      const id = isDiv || row.kind === "sale"
+        ? STK_REALIZED_ID_PREFIX + row.transactionId
+        : STK_INCOME_ID_PREFIX + row.closingTransactionId;
+      return {
+        id, title: "股票投资收入", payee, date,
+        baseSalary: 0, overtime: 0, bonus: 0, otherIncome: pnl,
+        grossTotal: pnl, socialSecurity: 0, housingFund: 0,
+        incomeTax: 0, netAmount: pnl,
+        note: `${row.code || ""} / ${row.account || ""}；${kindText}已实现收益`,
+        createdBy: "股票模块自动同步", modified: row.modified || "",
+        generated: true,
+        source: isDiv || row.kind === "sale"
+          ? { module: "stock", type: STK_REALIZED_SOURCE_TYPE, version: 2 }
+          : { module: "stock", type: STK_INCOME_SOURCE_TYPE, version: 1 },
+        };
+      });
+  }
+  return incomeRecords.filter((r) => r.title !== "股票投资收入" && !stkIsGeneratedIncome(r))
+    .concat(stockRows);
+}
+
 function incRenderTable() {
   const monthFilter = incFilterOn && els.incFilterDate ? els.incFilterDate.value.slice(0, 7) : "";
   const attrFilter = !!(incSelYears.size || incSelCats.size || incSelPayees.size);
-  const sorted = [...incomeRecords].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  const sorted = [...incListRows()].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   let view, limited = false;
   if (monthFilter) view = sorted.filter((r) => (r.date || "").slice(0, 7) === monthFilter);
   else if (incShowAll || attrFilter) view = sorted;
@@ -3616,7 +3660,7 @@ function incRenderTable() {
     els.incBody.appendChild(tr);
   }
 
-  const total = incomeRecords.length;
+  const total = sorted.length;
   const sum = view.reduce((s, r) => s + (Number(r.netAmount) || 0), 0);
   if (monthFilter || attrFilter) els.incRecordCount.textContent = `${view.length} 条，实际合计 ${fmtAmount(sum)}`;
   else if (incShowAll) els.incRecordCount.textContent = `显示全部 ${total} 条`;
@@ -3661,17 +3705,30 @@ function incCatColor(name, index) { return INC_CAT_COLORS[index % INC_CAT_COLORS
 let incChartStockReady = false;
 
 function incChartRows() {
-  return incomeRecords.filter((r) => r.title !== "股票投资收入" && !stkIsGeneratedIncome(r))
-    .concat(stkRealizedRows(stockRecords).map((row) => ({
-      title: "股票投资收入", date: row.date || row.endDate, netAmount: row.pnl,
-    })));
+  return incListRows(true).map((r) => ({
+    title: r.title, date: r.date, netAmount: r.netAmount,
+  }));
+}
+
+// Load stock transactions for the income list and chart, then refresh both so
+// they share the same realized-income basis. Failures leave the previous state.
+async function incLoadStockForIncome() {
+  try {
+    const token = await getToken();
+    await stkReadLatestRecords(token);
+    if (incomeLoaded) incRender();
+    return true;
+  } catch (e) {
+    setStatus("股票已实现收益载入失败：" + (e.message || e), "warn", 6000);
+    return false;
+  }
 }
 
 async function incLoadChart() {
   try {
     await incLoad();
-    const token = await getToken();
-    await stkReadLatestRecords(token);
+    const ok = await incLoadStockForIncome();
+    if (!ok) incChartStockReady = false;
     incRenderChart();
   } catch (e) {
     incChartStockReady = false;
@@ -6578,6 +6635,7 @@ async function setMode(next, options) {
     try {
       await incLoad();
       if (incTab === "chart") await incLoadChart();
+      else await incLoadStockForIncome();
     }
     catch (e) { setStatus("收入数据载入失败：" + (e.message || e), "error"); }
   } else if (isStk) {
@@ -7134,7 +7192,11 @@ async function stkReadLatestRecords(token) {
     if (r.exists && r.etag) idbSet(STOCK_RECORDS_FILE, r.etag, stockRecords);
   }
   incChartStockReady = true;
-  if (incomeLoaded && incTab === "chart") incRenderChart();
+  // Refresh the income list too: its stock rows are derived from stockRecords.
+  if (incomeLoaded) {
+    if (incTab === "chart") incRender();
+    else incRenderTable();
+  }
   if (stockLoaded && stkTab === "chart") stkRenderChart();
   if (stockLoaded && stkTab === "holdings") stkRenderHoldings();
 }
@@ -7881,6 +7943,10 @@ function stkFillFilters() {
 /* ---------------------------- Stock table -------------------------------- */
 function stkRender() {
   if (incomeLoaded && incTab === "chart") incRenderChart();
+  // Stock edits/deletes also change derived stock rows in the income list;
+  // refresh it unless the user is mid-edit on the income form.
+  else if (incomeLoaded && mode === "income" && incTab === "list" &&
+      !els.incEditId.value) incRenderTable();
   if (stkTab === "chart") stkRenderChart();
   if (stkTab === "holdings") stkRenderHoldings();
   const monthFilter = stkFilterOn && els.stkFilterDate ? els.stkFilterDate.value.slice(0, 7) : "";
