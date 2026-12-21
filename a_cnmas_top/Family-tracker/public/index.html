@@ -85,8 +85,8 @@
       }, 800);
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=132" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
-  <noscript><link rel="stylesheet" href="style.css?v=132" /></noscript>
+  <link rel="stylesheet" href="style.css?v=133" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
+  <noscript><link rel="stylesheet" href="style.css?v=133" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
   <link rel="preload" href="app.js?v=e0a7ba9d" as="script" />
 </head>
@@ -520,6 +520,7 @@
       <div class="card">
         <h2>设置</h2>
         <p class="muted mini"><b>自动同步说明：</b>历史清仓收益以及新交易的每笔卖出、股息收益会写入“股票投资收入”，盈利为正、亏损为负；此类记录只读，请在股票交易中修改或删除。</p>
+        <p class="muted mini"><b>自动导出 CSV：</b>每次新增、编辑或删除收入，以及股票同步后，会自动重写 OneDrive 收入文件夹中的 <code>income-records.csv</code>（Excel 可直接打开），内容与收入列表一致（含股票投资收入）。</p>
         <div class="cat-manager">
           <h3>管理隐藏分类</h3>
           <div id="incHiddenCats"></div>
