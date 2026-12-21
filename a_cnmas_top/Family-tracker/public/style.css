@@ -1376,6 +1376,7 @@ body.info-modal-open { overflow: hidden; }
 .mb-col.mb-active { background: rgba(17, 141, 255, 0.1); }
 .mb-col.mb-active .mb-name { color: #118DFF; font-weight: 700; }
 .mb-total-fill.neg { background: #D64550; }
+.inc-month-hint { margin: 8px 0 0; }
 .inc-month-details { margin-top: 14px; padding-top: 12px; border-top: 1px solid #ddd; }
 .inc-month-details-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .inc-month-details-head h3 { margin: 0; font-size: 15px; }

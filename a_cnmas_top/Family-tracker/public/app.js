@@ -395,6 +395,7 @@ const els = {
   incMonthBars: $("incMonthBars"),
   incCatLegend: $("incCatLegend"),
   incMonthDetails: $("incMonthDetails"),
+  incMonthHint: $("incMonthHint"),
   incGroupPie: $("incGroupPie"),
   incGroupLegend: $("incGroupLegend"),
   incGroupNegNote: $("incGroupNegNote"),
@@ -3755,6 +3756,7 @@ function incRenderChart() {
   incBuildCatLegend(catOrder, catTotals, colorOf);
   if (incMonthSelected !== null && monthCat[incMonthSelected]) {
     incBuildMonthDetails(monthCat, colorOf, monthTotals, incMonthSelected, year);
+    incSyncMonthHint();
   } else {
     incHideMonthDetails();
   }
@@ -3993,10 +3995,17 @@ function incBuildWaterfall(monthTotals, grand) {
   els.incWaterfall.appendChild(tot);
 }
 
+function incSyncMonthHint() {
+  if (!els.incMonthHint) return;
+  const detailsShown = els.incMonthDetails && !els.incMonthDetails.classList.contains("hidden");
+  els.incMonthHint.classList.toggle("hidden", !!detailsShown);
+}
+
 function incHideMonthDetails() {
   if (!els.incMonthDetails) return;
   els.incMonthDetails.innerHTML = "";
   els.incMonthDetails.classList.add("hidden");
+  incSyncMonthHint();
 }
 
 // Detail list below the stacked chart for the clicked month: category totals only.
@@ -4036,6 +4045,7 @@ function incBuildMonthDetails(monthCat, colorOf, monthTotals, monthIndex, year) 
   wrap.appendChild(table);
   els.incMonthDetails.appendChild(wrap);
   els.incMonthDetails.classList.remove("hidden");
+  incSyncMonthHint();
 }
 
 function incToggleMonth(monthIndex) {
@@ -4051,6 +4061,7 @@ function incToggleMonth(monthIndex) {
   if (!month || !month.size) { incHideMonthDetails(); return; }
   incBuildMonthDetails(incMonthBarsLast.monthCat, incMonthBarsLast.colorOf,
     incMonthBarsLast.monthTotals, incMonthSelected, incMonthBarsLast.year);
+  incSyncMonthHint();
 }
 
 let incMonthBarsLast = null;   // last rendered month-bar inputs, for click details
@@ -4135,7 +4146,7 @@ function incBuildMonthBars(monthTotals, monthCat, colorOf, year) {
       : `<div class="mb-total-fill neg" style="top:auto;bottom:${zeroPct - (Math.abs(grand) / maxNeg) * negScale}%;height:${(Math.abs(grand) / maxNeg) * negScale}%"></div>`)
     : `<div class="mb-total-fill" style="top:auto;bottom:${zeroPct}%;height:100%"></div>`;
   tot.innerHTML =
-    `<div class="mb-val mb-total-val">${fmtInt(grand)}</div>` +
+    `<div class="mb-val mb-total-val"></div>` +
     `<div class="mb-track">${totZero}${fill}</div>` +
     `<div class="mb-name">合计</div>`;
   els.incMonthBars.appendChild(tot);

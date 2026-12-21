@@ -4,6 +4,7 @@ const path = require("node:path");
 const vm = require("node:vm");
 const StockRealization = require("../public/stock-realization.js");
 const app = fs.readFileSync(path.join(__dirname, "../public/app.js"), "utf8");
+const html = fs.readFileSync(path.join(__dirname, "../public/index.html"), "utf8");
 class Element {
   constructor() {
     this.children = []; this.classes = new Set();
@@ -44,7 +45,8 @@ class GroupElement extends Element {
 }
 const els = Object.fromEntries(["incChartYear", "incChartTitle", "incChartTotal",
   "incChartEmpty", "incWaterfall", "incMonthBars", "incCatLegend",
-  "incGroupPie", "incGroupLegend", "incGroupNegNote", "incGroupDetails", "incMonthDetails"].map((key) => [key, new GroupElement()]));
+  "incGroupPie", "incGroupLegend", "incGroupNegNote", "incGroupDetails", "incMonthDetails",
+  "incMonthHint"].map((key) => [key, new GroupElement()]));
 const context = vm.createContext({
   StockRealization, els, document: { createElement: () => new GroupElement() },
   incomeRecords: [], stockRecords: [], incomeLoaded: true, stockLoaded: false,
@@ -60,8 +62,8 @@ for (const name of ["stkSortTrades", "stkDeriveClosedCycles", "stkDeriveRealized
   "stkRealizedRows", "stkRecordTotal", "stkRealizedSortKey", "stkRealizedYear",
   "stkIsGeneratedIncome", "stkRealizedByYearAccount", "stkReadLatestRecords",
   "incChartRows", "incYears", "incRenderChart", "incLoadChart", "incBuildCatLegend",
-  "incBuildMonthBars", "incBuildWaterfall", "incHideMonthDetails", "incBuildMonthDetails",
-  "incToggleMonth", "incRender"]) {
+  "incBuildMonthBars", "incBuildWaterfall", "incHideMonthDetails", "incSyncMonthHint",
+  "incBuildMonthDetails", "incToggleMonth", "incRender"]) {
   const match = app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, "m"));
   assert.ok(match, name);
   vm.runInContext(match[0], context);
@@ -241,8 +243,16 @@ async function main() {
     assert.equal(monthCols.length, 13);
     assert.ok(monthCols[12].classes.has("mb-total"));
     assert.match(monthCols[12].innerHTML, /总计|合计/);
-    assert.ok(monthCols[12].innerHTML.includes("合计") && monthCols[12].innerHTML.includes("1595"), monthCols[12].innerHTML);
+    assert.ok(monthCols[12].innerHTML.includes("合计"), monthCols[12].innerHTML);
+    // The 合计 column no longer prints the amount above the bar.
+    assert.ok(monthCols[12].innerHTML.includes('<div class="mb-val mb-total-val"></div>'));
+    assert.ok(!monthCols[12].innerHTML.includes("1595"), "合计 column hides the amount");
     assert.ok(monthCols[12].innerHTML.includes("mb-total-fill"));
+    // Default hint below the chart is visible until a month is clicked.
+    assert.equal(els.incMonthHint.classes.has("hidden"), false);
+    assert.match(html, /id="incMonthHint"[^>]*>点击柱子可以显示该月收入明细。</);
+    assert.ok(html.indexOf('id="incMonthHint"') < html.indexOf('id="incMonthDetails"'),
+      "hint sits above the detail list");
     // Mixed-sign year: positives use 85% of the track above a 15% zero axis
     // (independent of how big the negative amounts are), so bars never float.
     assert.ok(monthCols[0].innerHTML.includes("bottom:15%"), "zero axis fixed at 15% for mixed-sign years");
@@ -259,6 +269,7 @@ async function main() {
     assert.equal(els.incMonthDetails.classes.has("hidden"), true);
     monthCols[0].onclick();
     assert.equal(els.incMonthDetails.classes.has("hidden"), false);
+    assert.equal(els.incMonthHint.classes.has("hidden"), true, "hint hides while details show");
     assert.ok(els.incMonthDetails.children[0].innerHTML.includes("2026年1月 收入分类"));
     {
       const rows = els.incMonthDetails.children[1].children[0].children[1].children;
@@ -273,6 +284,7 @@ async function main() {
     // Clicking the same month collapses; clicking another month switches.
     monthCols[0].onclick();
     assert.equal(els.incMonthDetails.classes.has("hidden"), true);
+    assert.equal(els.incMonthHint.classes.has("hidden"), false, "hint returns after collapsing");
     assert.ok(!monthCols[0].classes.has("mb-active"));
     monthCols[1].onclick();
     assert.equal(els.incMonthDetails.classes.has("hidden"), false);
@@ -313,6 +325,7 @@ async function main() {
       const cols = els.incMonthBars.children;
       assert.ok(cols[6].innerHTML.includes("bottom:0%;height:100%"), cols[6].innerHTML);
       assert.ok(!cols[6].innerHTML.includes("stk-zero"), "no 50% zero axis for positive-only year");
+      assert.ok(cols[12].innerHTML.includes('<div class="mb-val mb-total-val"></div>'));
       assert.ok(cols[12].innerHTML.includes("mb-total-fill")
         && cols[12].innerHTML.includes('class="mb-total-fill"')
         && !cols[12].innerHTML.includes("stk-zero"));
@@ -345,6 +358,7 @@ async function main() {
     context.incRenderChart();
     assert.equal(vm.runInContext("incChartYearVal", context), "2025");
     assert.equal(els.incMonthDetails.classes.has("hidden"), true);
+    assert.equal(els.incMonthHint.classes.has("hidden"), false, "hint shows again after switching year");
     context.incChartYearVal = "2026";
     context.incRenderChart();
     els.incGroupLegend.children.find((r) => r.dataset.group === "其他").onclick();
