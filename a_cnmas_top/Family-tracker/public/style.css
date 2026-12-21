@@ -1445,6 +1445,31 @@ body.info-modal-open { overflow: hidden; }
   pointer-events: none;
   text-shadow: 0 0 2px rgba(0,0,0,0.35);
 }
+/* Income group pie (bottom of the income chart tab) */
+.inc-group-pie-cell { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+.inc-group-pie { cursor: pointer; }
+.inc-group-row {
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+.inc-group-row:hover { background: #f3f4f6; }
+.inc-group-row.active { border-color: #118DFF; background: rgba(17, 141, 255, 0.08); }
+.inc-group-row.active .legend-name { font-weight: 700; color: #118DFF; }
+.inc-group-row.neg .legend-val { color: var(--red); }
+.inc-group-row:focus-visible { outline: 2px solid #118DFF; outline-offset: 1px; }
+.inc-group-neg-note { margin: 10px 0 0; font-size: 12px; color: var(--red); }
+.inc-group-details { margin-top: 14px; padding-top: 12px; border-top: 1px solid #ddd; }
+.inc-group-details-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.inc-group-details-head h3 { margin: 0; font-size: 15px; }
+.inc-group-details-table { margin-top: 8px; }
+.inc-group-details-table .inc-group-neg { color: var(--red); }
 .cat-legend {
   flex-flow: row wrap;
   gap: 6px 16px;

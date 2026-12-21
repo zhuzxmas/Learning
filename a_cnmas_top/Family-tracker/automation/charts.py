@@ -194,6 +194,77 @@ def category_pie(values_by_name, title):
     return _finish(fig)
 
 
+# Income category groups (keep in sync with INC_GROUP_MAP in public/app.js).
+INCOME_GROUPS = (
+    ("工作收入", ("工资收入", "年终奖(含13薪)", "南昌外派补贴", "Ford储蓄计划", "项目奖金收入", "出差补贴")),
+    ("投资理财", ("股票投资收入", "理财收益")),
+    ("其他", ("看病报销", "闲鱼卖出")),
+)
+_INCOME_GROUP_OF = {title: group for group, titles in INCOME_GROUPS for title in titles}
+
+
+def group_income_totals(values_by_name):
+    """Group income-category totals like the web income chart.
+
+    Returns ``[(group, val, [(title, val), ...]), ...]`` sorted by val desc.
+    Categories not listed in INCOME_GROUPS stay as their own group.
+    """
+    groups = {}
+    for title, value in (values_by_name or {}).items():
+        name = str(title)
+        group = _INCOME_GROUP_OF.get(name, name)
+        entry = groups.setdefault(group, {"val": 0.0, "slices": {}})
+        val = float(value or 0)
+        entry["val"] += val
+        entry["slices"][name] = entry["slices"].get(name, 0.0) + val
+    rows = [(group, entry["val"],
+             sorted(entry["slices"].items(), key=lambda item: (-item[1], item[0])))
+            for group, entry in groups.items()]
+    return sorted(rows, key=lambda row: (-row[1], row[0]))
+
+
+def income_group_pie(values_by_name, title="税后/实际收入大类构成"):
+    """Grouped income pie with sub-category breakdown in the legend."""
+    _apply_font()
+    groups = group_income_totals(values_by_name)
+    positive = [row for row in groups if row[1] > 0]
+    negative = [row for row in groups if row[1] < 0]
+    if not positive:
+        return None
+    total = sum(row[1] for row in positive)
+    slice_count = sum(len(row[2]) for row in positive)
+    height = max(4.8, 1.6 + slice_count * 0.42 + (0.6 if negative else 0))
+    fig, ax = plt.subplots(figsize=(12, height))
+    colors = plt.get_cmap("tab20c")([index / max(1, len(positive))
+                                      for index in range(len(positive))])
+    # No labels on the wedges (they overlap for thin slices); the legend
+    # carries the numbered group name, amount, share and sub-categories.
+    wedges, _labels = ax.pie(
+        [row[1] for row in positive],
+        colors=colors,
+        startangle=90,
+        counterclock=False,
+        wedgeprops={"linewidth": 1, "edgecolor": "white"},
+    )
+    legend = []
+    for index, (group, value, slices) in enumerate(positive, 1):
+        detail = " · ".join("%s %s" % (name, _money(val)) for name, val in slices)
+        wrapped = "\n".join(textwrap.wrap(detail, width=44))
+        legend.append("%d  %s  %s  %.1f%%\n%s" %
+                      (index, group, _money(value), value / total * 100, wrapped))
+    ax.legend(wedges, legend, loc="center left", bbox_to_anchor=(1.02, 0.5),
+              frameon=False, fontsize=9.5, labelspacing=1.25, handlelength=1.2)
+    ax.set_title(title, fontsize=14, pad=12)
+    ax.axis("equal")
+    if negative:
+        note = "负值调整（不计入饼图）：" + "；".join(
+            "%s %s" % (group, _money(value)) for group, value, _slices in negative)
+        fig.text(0.02, 0.02, "\n".join(textwrap.wrap(note, width=85)),
+                 ha="left", va="bottom", fontsize=9, color=LOSS)
+    fig.subplots_adjust(right=0.55, bottom=0.12 if negative else 0.05)
+    return _finish(fig)
+
+
 def income_expense_net(months, income, expense, net, title="收入 / 支出 / 结余（月度）"):
     _apply_font()
     if not any(income) and not any(expense):

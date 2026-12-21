@@ -356,6 +356,46 @@ class AnnualSummaryTests(unittest.TestCase):
         self.assertNotIn("Failed to find font weight bold", log.getvalue())
         self.assertIsNone(charts.category_pie({"退款": -1000, "零": 0}, "支出"))
 
+    def test_income_group_totals_pie_and_markdown(self):
+        grouped = charts.group_income_totals({
+            "工资收入": 1000, "年终奖(含13薪)": 500, "出差补贴": 20,
+            "股票投资收入": -200, "理财收益": 320,
+            "看病报销": -30, "闲鱼卖出": 5, "育儿补贴": 7, "自定义X": 1.5,
+        })
+        self.assertEqual([g[0] for g in grouped], ["工作收入", "投资理财", "育儿补贴", "自定义X", "其他"])
+        by_name = {g[0]: (g[1], g[2]) for g in grouped}
+        self.assertEqual(by_name["工作收入"][0], 1520)
+        self.assertEqual([s[0] for s in by_name["工作收入"][1]], ["工资收入", "年终奖(含13薪)", "出差补贴"])
+        self.assertEqual(by_name["投资理财"][0], 120)
+        self.assertEqual(by_name["其他"][0], -25)
+        self.assertEqual(by_name["育儿补贴"][0], 7)
+        image = charts.income_group_pie({"工资收入": 1000, "股票投资收入": -200, "育儿补贴": 7},
+                                        "收入大类")
+        self.assertTrue(image.startswith(b"\x89PNG\r\n\x1a\n"))
+        self.assertIsNone(charts.income_group_pie({"看病报销": -30}, "收入大类"))
+
+        incomes = [
+            {"date": "2024-01-01", "title": "工资收入", "netAmount": 1000},
+            {"date": "2024-02-01", "title": "出差补贴", "netAmount": 20},
+            {"date": "2024-03-01", "title": "股票投资收入", "netAmount": 30},
+            {"date": "2024-04-01", "title": "闲鱼卖出", "netAmount": -5},
+            {"date": "2024-05-01", "title": "自定义X", "netAmount": 1.5},
+        ]
+        current = annual_summary.compute_stats(2024, {"income": incomes})
+        self.assertEqual([(g["name"], g["val"]) for g in current["income"]["groups"]],
+                         [("工作收入", 1020), ("投资理财", 30), ("自定义X", 1.5), ("其他", -5)])
+        chart_data = annual_summary.generate_charts(2024, current, annual_summary.compute_stats(2023, {}))
+        names = [name for name, _image in chart_data[annual_summary.FOLDS[0]]]
+        self.assertIn("annual-2024-income-group-pie.png", names)
+        markdown = annual_summary.render_markdown(
+            2024, current, annual_summary.compute_stats(2023, {}),
+            annual_summary._fallback_prose(2024, current, annual_summary.compute_stats(2023, {})),
+            {annual_summary.FOLDS[0]: names})
+        self.assertIn("annual-2024-income-group-pie.png", markdown)
+        self.assertIn("工作收入 1,020元（97.0%）", markdown)
+        self.assertIn("工资收入 1,000元、出差补贴 20元", markdown)
+        self.assertIn("其他 -5元；负值不参与饼图占比。", markdown)
+
     def test_word_cloud_is_png_when_dependency_available(self):
         image = charts.word_cloud({"家庭": 3, "成长": 2})
         if image is None:

@@ -229,6 +229,8 @@ def compute_stats(year, data):
         _add(by_title, row.get("title"), amount)
         _add(by_payee, row.get("payee"), amount)
     income.update({"by_title": _plain(by_title), "by_payee": _plain(by_payee)})
+    income["groups"] = [{"name": group, "val": value, "slices": dict(slices)}
+                        for group, value, slices in charts.group_income_totals(income["by_title"])]
 
     realized = [event for event in _expanded_stock_events(stocks)
                 if str(event.get("date") or "").startswith(str(year) + "-")]
@@ -600,6 +602,25 @@ def _chart_explanation(slug, current, previous, index=0):
             _bullet("税后收入来源", "；".join("%s %s（%.1f%%）" % (name, _fmt_money(value), value / total * 100) for name, value in _top_positive(group))),
             _bullet("口径", "使用 netAmount 汇总；股票亏损等负收入单独作为调整，不占饼图面积。"),
         ]
+    elif slug == "income-group-pie":
+        groups = current["income"].get("groups", [])
+        positive = [g for g in groups if _num(g.get("val")) > 0]
+        negative = [g for g in groups if _num(g.get("val")) < 0]
+        total = sum(_num(g.get("val")) for g in positive) or 1
+        lines += [
+            _bullet("收入大类", "；".join(
+                "%s %s（%.1f%%）：%s" % (
+                    g["name"], _fmt_money(g["val"]), _num(g["val"]) / total * 100,
+                    "、".join("%s %s" % (name, _fmt_money(value))
+                             for name, value in sorted(g.get("slices", {}).items(),
+                                                       key=lambda kv: -_num(kv[1]))))
+                for g in positive) or "无正值大类"),
+            _bullet("分组口径",
+                    "工作收入 = 工资收入、年终奖(含13薪)、南昌外派补贴、Ford储蓄计划、项目奖金收入、出差补贴；"
+                    "投资理财 = 股票投资收入、理财收益；其他 = 看病报销、闲鱼卖出；其余分类各自单独成类。"),
+            _bullet("负值", "；".join("%s %s" % (g["name"], _fmt_money(g["val"])) for g in negative)
+                    + "；负值不参与饼图占比。" if negative else "无负值大类。"),
+        ]
     elif slug.startswith("stock-events-"):
         events = current["stock"]["events"][index * 25:(index + 1) * 25]
         values = [_num(event.get("pnl")) for event in events]
@@ -942,7 +963,7 @@ def generate_prose(year, current, previous, api_key, model):
     system = "你是家庭年度报告编辑。必须使用事实准确、克制自然的中文，不得虚构材料中没有的人物、事件、原因、情绪或结论；金额和数量不得自行改写。金额绝对值达到1万元时统一写成‘48.6万（486,200元）’，不足1万元只写精确元，负数保留负号。除年度概览、生活长文和结语外，每个短章节必须输出4至8条以‘- ’开头的简洁项目符号，不写表格、不写标题、不写连续长段落。"
     prompts = {
         "overview": "写4句年度概览，覆盖收支、投资、生活和健康。",
-        "支出与收入": "用项目符号说明支出与收入，使用完整名称‘家庭税前总收入（含投资收益）’和‘家庭税后总收入（含投资收益）’。income.by_title 是按收入类型汇总的税后/实际收入；分析税后收入构成、一级与二级支出中最明显的同比增减，以及正净支出最大的四个一级分类及其二级构成。结余基于税后总收入。负值是退款或亏损调整，不得改写成正值。",
+        "支出与收入": "用项目符号说明支出与收入，使用完整名称‘家庭税前总收入（含投资收益）’和‘家庭税后总收入（含投资收益）’。income.by_title 是按收入类型汇总的税后/实际收入，income.groups 是收入大类（工作收入、投资理财、其他及未归入大类的独立分类）及其小类明细；分析税后收入构成、一级与二级支出中最明显的同比增减，以及正净支出最大的四个一级分类及其二级构成。结余基于税后总收入。负值是退款或亏损调整，不得改写成正值。",
         "投资（股票 / 理财）": "用项目符号说明股票已实现盈亏、账户表现、年末持仓项数与理财收益；明确这些投资收益已包含在收入中，此处只作分析、不再次加总。不要输出买入总金额、卖出总金额、理财本金或成本。",
         "Celine 存钱罐": "用项目符号说明存钱罐存入、取出、净变化和年末余额。",
         "播客": "用项目符号回顾播客收听、总时长、节目主题和评价。",
@@ -1012,6 +1033,10 @@ def generate_charts(year, current, previous):
             current["income"]["by_title"], "税后/实际收入构成（按收入类型）")
         if income_pie:
             add(FOLDS[0], "income-category-pie", income_pie)
+        income_group_pie = charts.income_group_pie(
+            current["income"]["by_title"], "税后/实际收入大类构成（含小类明细）")
+        if income_group_pie:
+            add(FOLDS[0], "income-group-pie", income_group_pie)
     for index in range(0, len(current["stock"]["events"]), 25):
         chunk = current["stock"]["events"][index:index + 25]
         add(FOLDS[1], "stock-events-%02d" % (index // 25 + 1),

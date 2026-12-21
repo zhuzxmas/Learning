@@ -85,10 +85,10 @@
       }, 800);
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=121" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
-  <noscript><link rel="stylesheet" href="style.css?v=121" /></noscript>
+  <link rel="stylesheet" href="style.css?v=122" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
+  <noscript><link rel="stylesheet" href="style.css?v=122" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
-  <link rel="preload" href="app.js?v=f366ce47" as="script" />
+  <link rel="preload" href="app.js?v=73296866" as="script" />
 </head>
 <body>
   <header class="topbar">
@@ -521,6 +521,15 @@
           </div>
           <div id="incMonthBars" class="month-bars"></div>
           <div id="incCatLegend" class="pie-legend cat-legend"></div>
+        </div>
+        <div class="chart-cell inc-group-pie-cell">
+          <div class="chart-cell-title">收入大类占比（点击扇区或图例查看小类明细）</div>
+          <div class="pie-wrap inc-group-pie-wrap">
+            <div id="incGroupPie" class="pie inc-group-pie" role="img" aria-label="收入大类占比饼图"></div>
+            <div id="incGroupLegend" class="pie-legend inc-group-legend"></div>
+          </div>
+          <p id="incGroupNegNote" class="inc-group-neg-note muted hidden"></p>
+          <section id="incGroupDetails" class="inc-group-details hidden" aria-live="polite"></section>
         </div>
         <p id="incChartEmpty" class="muted center hidden">该年度暂无收入数据。</p>
       </div>
@@ -2809,6 +2818,6 @@
 <script defer src="solarlunar.min.js"></script>
 <script defer src="reminder-dates.js?v=2"></script>
 <script defer src="page-refresh.js?v=3"></script>
-<script defer src="app.js?v=f366ce47" onerror="StartupTiming.scriptsFailed()"></script>
+<script defer src="app.js?v=73296866" onerror="StartupTiming.scriptsFailed()"></script>
 </body>
 </html>

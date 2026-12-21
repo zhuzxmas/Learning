@@ -398,6 +398,10 @@ const els = {
   incWaterfall: $("incWaterfall"),
   incMonthBars: $("incMonthBars"),
   incCatLegend: $("incCatLegend"),
+  incGroupPie: $("incGroupPie"),
+  incGroupLegend: $("incGroupLegend"),
+  incGroupNegNote: $("incGroupNegNote"),
+  incGroupDetails: $("incGroupDetails"),
   incChartEmpty: $("incChartEmpty"),
   // --- income settings ---
   incHiddenCats: $("incHiddenCats"),
@@ -3777,6 +3781,13 @@ function incRenderChart() {
     els.incWaterfall.innerHTML = "";
     els.incMonthBars.innerHTML = "";
     els.incCatLegend.innerHTML = "";
+    if (els.incGroupPie) {
+      els.incGroupPie.style.background = "";
+      els.incGroupLegend.innerHTML = "";
+      els.incGroupDetails.innerHTML = "";
+      els.incGroupDetails.classList.add("hidden");
+      els.incGroupNegNote.classList.add("hidden");
+    }
     return;
   }
   const chartRows = incChartRows();
@@ -3792,6 +3803,7 @@ function incRenderChart() {
   }
 
   const year = incChartYearVal;
+  if (year !== incGroupYear) { incGroupYear = year; incGroupSelected = null; }
   const rows = chartRows.filter((r) => r.date && r.date.slice(0, 4) === year);
   const monthTotals = new Array(12).fill(0);
   const catTotals = new Map();       // name -> total (for legend ordering)
@@ -3811,7 +3823,7 @@ function incRenderChart() {
 
   const has = rows.length > 0;
   els.incChartEmpty.classList.toggle("hidden", has);
-  if (!has) { els.incWaterfall.innerHTML = ""; els.incMonthBars.innerHTML = ""; els.incCatLegend.innerHTML = ""; return; }
+  if (!has) { els.incWaterfall.innerHTML = ""; els.incMonthBars.innerHTML = ""; els.incCatLegend.innerHTML = ""; incBuildGroupPie(catTotals); return; }
 
   // Stable color map ordered by descending total.
   const catOrder = [...catTotals.entries()].sort((a, b) => b[1] - a[1]).map((e) => e[0]);
@@ -3823,6 +3835,180 @@ function incRenderChart() {
     { labelSuffix: "" });
   incBuildMonthBars(monthTotals, monthCat, colorOf);
   incBuildCatLegend(catOrder, catTotals, colorOf);
+  incBuildGroupPie(catTotals);
+}
+
+/* Income category groups for the bottom pie chart. Titles not listed here
+   form their own single-member group. */
+const INC_GROUP_PIE_COLORS = [
+  "#118DFF", "#E66C37", "#26890D", "#9B57D3", "#F2C80F",
+  "#3599B8", "#E23DA8", "#6B007B", "#D64550", "#8AD4EB",
+  "#FE9666", "#12239E", "#A66999", "#4A588A",
+];
+const INC_GROUP_MAP = (() => {
+  const map = new Map();
+  const add = (group, titles) => titles.forEach((t) => map.set(t, group));
+  add("工作收入", ["工资收入", "年终奖(含13薪)", "南昌外派补贴", "Ford储蓄计划", "项目奖金收入", "出差补贴"]);
+  add("投资理财", ["股票投资收入", "理财收益"]);
+  add("其他", ["看病报销", "闲鱼卖出"]);
+  return map;
+})();
+function incGroupOf(title) { return INC_GROUP_MAP.get(title) || title; }
+
+let incGroupYear = null;       // year the current group selection belongs to
+let incGroupSelected = null;   // selected group name (null = default largest)
+
+// Aggregate income-category totals into groups:
+// [{ name, val, slices: [{ name, val }] }] sorted by val descending.
+function incGroupTotals(catTotals) {
+  const groups = new Map();
+  for (const [title, val] of catTotals) {
+    const g = incGroupOf(title);
+    let e = groups.get(g);
+    if (!e) { e = { name: g, val: 0, slices: new Map() }; groups.set(g, e); }
+    e.val = round2(e.val + val);
+    e.slices.set(title, round2((e.slices.get(title) || 0) + val));
+  }
+  return [...groups.values()].map((e) => ({
+    name: e.name,
+    val: e.val,
+    slices: [...e.slices.entries()].map(([name, val]) => ({ name, val })).sort((a, b) => b.val - a.val),
+  })).sort((a, b) => b.val - a.val);
+}
+
+// Render the grouped pie plus its clickable legend and the detail list.
+// Only positive group totals become pie slices; negative ones are listed in
+// the legend (marked negative) and explained in the note below the pie.
+function incBuildGroupPie(catTotals) {
+  if (!els.incGroupPie || !els.incGroupLegend || !els.incGroupDetails) return;
+  const groups = incGroupTotals(catTotals || new Map());
+  const positives = groups.filter((g) => g.val > 0);
+  const negatives = groups.filter((g) => g.val < 0);
+  const sum = positives.reduce((s, g) => s + g.val, 0);
+  if (!incGroupSelected || !groups.some((g) => g.name === incGroupSelected)) {
+    incGroupSelected = groups.length ? groups[0].name : null;
+  }
+  const colorOf = new Map();
+  positives.forEach((g, k) => colorOf.set(g.name, INC_GROUP_PIE_COLORS[k % INC_GROUP_PIE_COLORS.length]));
+
+  // Pie slices (positive groups only).
+  const stops = [];
+  let acc = 0;
+  positives.forEach((g) => {
+    const from = (acc / sum) * 100;
+    acc += g.val;
+    const to = (acc / sum) * 100;
+    stops.push(`${colorOf.get(g.name)} ${from}% ${to}%`);
+  });
+  els.incGroupPie.style.background = stops.length ? `conic-gradient(${stops.join(",")})` : "";
+  els.incGroupPie.onclick = (ev) => {
+    if (!positives.length) return;
+    const rect = els.incGroupPie.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const x = ev.clientX - rect.left - rect.width / 2;
+    const y = ev.clientY - rect.top - rect.height / 2;
+    if (Math.hypot(x, y) > rect.width / 2) return;
+    // Angle clockwise from 12 o'clock, matching conic-gradient's start.
+    let deg = Math.atan2(x, -y) * 180 / Math.PI;
+    if (deg < 0) deg += 360;
+    const pct = (deg / 360) * sum;
+    let run = 0;
+    for (const g of positives) {
+      run += g.val;
+      if (pct < run) { incGroupSelected = g.name; incBuildGroupDetails(groups); incSyncGroupSelection(); break; }
+    }
+  };
+
+  // Legend rows (all groups, including negative ones).
+  els.incGroupLegend.innerHTML = "";
+  for (const g of groups) {
+    const isNeg = g.val < 0;
+    const col = colorOf.get(g.name) || "#9ca3af";
+    const pct = !isNeg && sum ? ((g.val / sum) * 100).toFixed(0) : null;
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "legend-row inc-group-row";
+    if (isNeg) row.classList.add("neg");
+    row.dataset.group = g.name;
+    row.setAttribute("aria-expanded", g.name === incGroupSelected ? "true" : "false");
+    row.innerHTML =
+      `<span class="legend-dot" style="background:${col}"></span>` +
+      `<span class="legend-name">${escapeHtml(g.name)}</span>` +
+      `<span class="legend-val">${fmtAmount(g.val)}${pct !== null ? " (" + pct + "%)" : "（负值）"}</span>`;
+    row.onclick = () => {
+      incGroupSelected = incGroupSelected === g.name ? null : g.name;
+      incBuildGroupDetails(groups);
+      incSyncGroupSelection();
+    };
+    els.incGroupLegend.appendChild(row);
+  }
+
+  // Negative note below the pie.
+  if (els.incGroupNegNote) {
+    if (negatives.length) {
+      els.incGroupNegNote.textContent = "负值说明：" +
+        negatives.map((g) => `${g.name} ${fmtAmount(g.val)}`).join("、") +
+        "；负值不参与饼图占比。";
+      els.incGroupNegNote.classList.remove("hidden");
+    } else {
+      els.incGroupNegNote.textContent = "";
+      els.incGroupNegNote.classList.add("hidden");
+    }
+  }
+
+  incBuildGroupDetails(groups);
+}
+
+function incSyncGroupSelection() {
+  if (!els.incGroupLegend) return;
+  els.incGroupLegend.querySelectorAll(".inc-group-row").forEach((row) => {
+    const on = row.dataset.group === incGroupSelected;
+    row.classList.toggle("active", on);
+    row.setAttribute("aria-expanded", on ? "true" : "false");
+  });
+}
+
+function incBuildGroupDetails(groups) {
+  const box = els.incGroupDetails;
+  if (!box) return;
+  incSyncGroupSelection();
+  box.innerHTML = "";
+  const g = groups.find((x) => x.name === incGroupSelected);
+  if (!g) { box.classList.add("hidden"); return; }
+  box.classList.remove("hidden");
+  const head = document.createElement("div");
+  head.className = "inc-group-details-head";
+  head.innerHTML =
+    `<h3>${escapeHtml(g.name)} · 小类明细</h3>` +
+    `<span class="muted">合计 ${fmtAmount(g.val)}</span>`;
+  box.appendChild(head);
+  const wrap = document.createElement("div");
+  wrap.className = "table-wrap";
+  const table = document.createElement("table");
+  table.className = "stk-pnl-details-table inc-group-details-table";
+  const thead = document.createElement("thead");
+  const hr = document.createElement("tr");
+  ["小类别", "总金额", "占本类比例"].forEach((label, i) => {
+    const th = document.createElement("th");
+    if (i > 0) th.className = "num";
+    th.textContent = label;
+    hr.appendChild(th);
+  });
+  thead.appendChild(hr);
+  table.appendChild(thead);
+  const tbody = document.createElement("tbody");
+  for (const s of g.slices) {
+    const pct = g.val ? ((s.val / g.val) * 100).toFixed(1) : "—";
+    const tr = document.createElement("tr");
+    tr.innerHTML =
+      `<td>${escapeHtml(s.name)}</td>` +
+      `<td class="num${s.val < 0 ? " inc-group-neg" : ""}">${fmtAmount(s.val)}</td>` +
+      `<td class="num">${pct === "—" ? pct : pct + "%"}</td>`;
+    tbody.appendChild(tr);
+  }
+  table.appendChild(tbody);
+  wrap.appendChild(table);
+  box.appendChild(wrap);
 }
 
 const MONTH_LABELS = ["1月", "2月", "3月", "4月", "5月", "6月", "7月", "8月", "9月", "10月", "11月", "12月"];

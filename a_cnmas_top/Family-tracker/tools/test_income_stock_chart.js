@@ -1,4 +1,4 @@
-const assert = require("node:assert/strict");
+﻿const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
@@ -8,7 +8,9 @@ class Element {
   constructor() {
     this.children = []; this.classes = new Set();
     this.classList = {
-      add: (c) => this.classes.add(c),
+      add: (...cs) => cs.forEach((c) => this.classes.add(c)),
+      remove: (...cs) => cs.forEach((c) => this.classes.delete(c)),
+      contains: (c) => this.classes.has(c),
       toggle: (c, on) => on ? this.classes.add(c) : this.classes.delete(c),
     };
   }
@@ -16,10 +18,35 @@ class Element {
   get innerHTML() { return this.markup; }
   appendChild(child) { this.children.push(child); }
 }
+class GroupElement extends Element {
+  constructor() {
+    super();
+    this.style = {}; this.dataset = {}; this.attrs = {};
+  }
+  set className(v) {
+    this.classes = new Set(String(v || "").split(/\s+/).filter(Boolean));
+    for (const c of String(v || "").split(/\s+/).filter(Boolean)) this.classList.add(c);
+  }
+  get className() { return [...this.classes].join(" "); }
+  setAttribute(k, v) { this.attrs[k] = v; }
+  querySelectorAll(selector) {
+    const cls = selector.replace(/^\./, "");
+    const out = [];
+    const walk = (el) => {
+      for (const c of el.children || []) {
+        if (c.classes && c.classes.has(cls)) out.push(c);
+        walk(c);
+      }
+    };
+    walk(this);
+    return out;
+  }
+}
 const els = Object.fromEntries(["incChartYear", "incChartTitle", "incChartTotal",
-  "incChartEmpty", "incWaterfall", "incMonthBars", "incCatLegend"].map((key) => [key, new Element()]));
+  "incChartEmpty", "incWaterfall", "incMonthBars", "incCatLegend",
+  "incGroupPie", "incGroupLegend", "incGroupNegNote", "incGroupDetails"].map((key) => [key, new GroupElement()]));
 const context = vm.createContext({
-  StockRealization, els, document: { createElement: () => new Element() },
+  StockRealization, els, document: { createElement: () => new GroupElement() },
   incomeRecords: [], stockRecords: [], incomeLoaded: true, stockLoaded: false,
   incTab: "chart", incChartStockReady: false, incChartYearVal: null,
   round2: (n) => Math.round(n * 100) / 100,
@@ -37,6 +64,11 @@ for (const name of ["stkSortTrades", "stkDeriveClosedCycles", "stkDeriveRealized
   const match = app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, "m"));
   assert.ok(match, name);
   vm.runInContext(match[0], context);
+}
+{
+  const groups = app.match(/^\/\* Income category groups[^]*?^function incBuildGroupDetails\([^]*?^}/m);
+  assert.ok(groups, "income group pie section");
+  vm.runInContext(groups[0], context);
 }
 const trade = (id, date, shares, total, extra = {}) => ({
   id, date, shares, total, amount: total, code: "000001测试", account: "88主账户", ...extra,
@@ -60,6 +92,21 @@ context.incomeRecords = [
     generated: true, source: { module: "stock", type: "realized-transaction" } },
 ];
 async function main() {
+  // Grouped pie: 工作收入 groups six titles; 股票投资收入+理财收益 become 投资理财.
+  const sel = () => vm.runInContext("incGroupSelected", context);
+  const grouped = context.incGroupTotals(new Map(Object.entries({
+    "工资收入": 1000, "年终奖(含13薪)": 500, "出差补贴": 20, "理财收益": 30,
+    "股票投资收入": 49.9, "闲鱼卖出": 5, "育儿补贴": 7, "自定义X": 1.5,
+  })));
+  assert.deepEqual(Array.from(grouped, (g) => g.name), ["工作收入", "投资理财", "育儿补贴", "其他", "自定义X"]);
+  const byName = Object.fromEntries(Array.from(grouped, (g) => [g.name, g]));
+  assert.equal(byName["工作收入"].val, 1520);
+  assert.deepEqual(Array.from(byName["工作收入"].slices, (s) => s.name), ["工资收入", "年终奖(含13薪)", "出差补贴"]);
+  assert.equal(byName["投资理财"].val, 79.9);
+  assert.equal(byName["其他"].val, 5);
+  assert.equal(byName["育儿补贴"].val, 7, "unlisted categories stay as their own group");
+  assert.equal(byName["自定义X"].val, 1.5);
+
   context.incRenderChart();
   assert.equal(els.incChartTotal.textContent, "—", "do not show a mismatched total before stock loads");
   let downloads = 0;
@@ -116,6 +163,67 @@ async function main() {
   assert.equal(els.incChartTotal.textContent, "0.00");
   assert.equal(els.incChartEmpty.classes.has("hidden"), false);
   assert.match(app, /function stkRender\(\) \{\s*if \(incomeLoaded && incTab === "chart"\) incRenderChart\(\);/);
+
+  // Negative group: excluded from pie slices, noted below the pie, still in legend.
+  context.incChartStockReady = true;
+  context.incChartYearVal = "2026";
+  context.incomeRecords = [
+    { id: "salary", title: "工资收入", date: "2026-01-01", netAmount: 1000 },
+    { id: "bonus", title: "项目奖金收入", date: "2026-02-01", netAmount: 500 },
+    { id: "invest", title: "理财收益", date: "2026-03-01", netAmount: 320 },
+    { id: "refund", title: "看病报销", date: "2026-05-01", netAmount: -30 },
+    { id: "xianyu", title: "闲鱼卖出", date: "2026-06-01", netAmount: 5 },
+  ];
+  context.stockRecords = [
+    trade("loss-buy", "2026-03-20", -100, -1000),
+    trade("loss-sell", "2026-04-01", 100, 800),
+  ];
+  // 工作收入 1500, 投资理财 320-200=120 (positive), 其他 5-30=-25 (negative).
+  context.incRenderChart();
+  {
+    const bg = els.incGroupPie.style.background;
+    assert.ok(bg.startsWith("conic-gradient("), "pie rendered from positive groups");
+    const stops = bg.slice("conic-gradient(".length, -1).split(",");
+    assert.equal(stops.length, 2, "negative 其他 group is not a pie slice");
+    assert.match(stops[0], / 0% 92\.59\d*%$/, "工作收入 covers 1500 of the positive 1620 total");
+    assert.match(stops[1], / 92\.59\d*% 100%$/, "投资理财 covers the remaining 120");
+    assert.equal(els.incGroupNegNote.classes.has("hidden"), false);
+    assert.match(els.incGroupNegNote.textContent, /其他 -25\.00/);
+    assert.match(els.incGroupNegNote.textContent, /负值不参与饼图占比/);
+    const negRow = els.incGroupLegend.children.find((r) => r.dataset.group === "其他");
+    assert.ok(negRow, "negative group stays in legend");
+    assert.ok(negRow.classes.has("neg"));
+    assert.match(negRow.innerHTML, /-25\.00（负值）/);
+    assert.ok(!/%\)/.test(negRow.innerHTML), "negative group shows no pie share");
+    // Default selection = largest group 工作收入; details list its sub-categories.
+    assert.equal(sel(), "工作收入");
+    assert.ok(els.incGroupDetails.children[0].innerHTML.includes("工作收入"));
+    assert.ok(els.incGroupDetails.children[0].innerHTML.includes("1500.00"));
+    const table = els.incGroupDetails.children[1].children[0];
+    const rows = table.children[1].children;
+    assert.equal(rows.length, 2, "two sub-categories in 工作收入");
+    assert.ok(rows[0].innerHTML.includes("工资收入") && rows[0].innerHTML.includes("1000.00"));
+    assert.ok(rows[1].innerHTML.includes("项目奖金收入") && rows[1].innerHTML.includes("500.00"));
+    // Clicking 投资理财 selects it and shows its two sub-categories (含负的股票).
+    const invRow = els.incGroupLegend.children.find((r) => r.dataset.group === "投资理财");
+    invRow.onclick();
+    assert.equal(sel(), "投资理财");
+    const invRows = els.incGroupDetails.children[1].children[0].children[1].children;
+    assert.equal(invRows.length, 2);
+    assert.ok(invRows.some((r) => r.innerHTML.includes("理财收益") && r.innerHTML.includes("320.00")));
+    assert.ok(invRows.some((r) => r.innerHTML.includes("股票投资收入") && r.innerHTML.includes("-200.00")));
+    // Negative sub-category still listed with its negative amount.
+    const negDetail = els.incGroupLegend.children.find((r) => r.dataset.group === "其他");
+    negDetail.onclick();
+    const otherRows = els.incGroupDetails.children[1].children[0].children[1].children;
+    assert.ok(otherRows.some((r) => r.innerHTML.includes("看病报销") && r.innerHTML.includes("-30.00")));
+    assert.ok(otherRows.some((r) => r.innerHTML.includes("闲鱼卖出") && r.innerHTML.includes("5.00")));
+    // Clicking the selected group again collapses the details.
+    const otherRow = els.incGroupLegend.children.find((r) => r.dataset.group === "其他");
+    otherRow.onclick();
+    assert.equal(sel(), null);
+    assert.equal(els.incGroupDetails.classes.has("hidden"), true);
+  }
   console.log("income/stock chart parity, loading, dates, precision and refresh tests passed");
 }
 main().catch((error) => { console.error(error); process.exitCode = 1; });
