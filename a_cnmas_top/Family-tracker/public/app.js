@@ -263,8 +263,9 @@ let etagCold = null;       // eTag of the cold file
 let customCats = {};       // user-added categories (delta over base CATEGORIES)
 let hiddenCats = { l1: [], l2: {}, l3: {} }; // hidden categories per level
 let etagCats = null;       // eTag of categories-custom.json
-let secretExpiry = null;   // {createdDate, validityDays, modified}, stored with categories
-let secretExpiryLoaded = false;
+// Legacy field {createdDate, validityDays, modified} kept as-is when rewriting
+// categories-custom.json so older data is never dropped; no UI uses it.
+let legacySecretExpiry = null;
 // Blog form setup runs during boot, before the blog module's lazy-load block.
 let blogTagCandidates = [];
 let blogSelectedTags = new Set();
@@ -302,11 +303,6 @@ const els = {
   tabSettingsBtn: $("tabSettingsBtn"),
   tabSettings: $("tabSettings"),
   hiddenList: $("hiddenList"),
-  secretExpiryForm: $("secretExpiryForm"),
-  secretCreatedDate: $("secretCreatedDate"),
-  secretValidityDays: $("secretValidityDays"),
-  secretExpirySaveBtn: $("secretExpirySaveBtn"),
-  secretExpirySummary: $("secretExpirySummary"),
   amount: $("amount"),
   date: $("date"),
   note: $("note"),
@@ -1410,7 +1406,6 @@ function logout() {
   archiveRecords = [];
   etagHot = null;
   etagCold = null;
-  secretExpiryLoaded = false;
   setDirty(false);
   spendingLoaded = false;
   archiveLoaded = false;
@@ -1829,27 +1824,17 @@ function mergeHidden(target, src) {
   }
 }
 
-function normalizeSecretExpiry(value) {
-  const secret = (value && typeof value === "object") ? value : null;
-  const createdDate = secret && /^\d{4}-\d{2}-\d{2}$/.test(secret.createdDate || "")
-    ? secret.createdDate : "";
-  const validityDays = secret ? Math.floor(Number(secret.validityDays)) : 0;
-  return createdDate && validityDays > 0
-    ? { createdDate, validityDays, modified: secret.modified || "" }
-    : null;
-}
-
 // Interpret the stored file: {custom, hidden, secretExpiry} or legacy bare tree.
 function parseCatsFile(data) {
   const d = (data && typeof data === "object") ? data : {};
   if ("custom" in d || "hidden" in d || "secretExpiry" in d) {
     customCats = (d.custom && typeof d.custom === "object") ? d.custom : {};
     hiddenCats = normalizeHidden(d.hidden);
-    secretExpiry = normalizeSecretExpiry(d.secretExpiry);
+    legacySecretExpiry = (d.secretExpiry && typeof d.secretExpiry === "object") ? d.secretExpiry : null;
   } else {
     customCats = d;                     // legacy: whole file was the add-tree
     hiddenCats = normalizeHidden(null);
-    secretExpiry = null;
+    legacySecretExpiry = null;
   }
 }
 
@@ -1857,10 +1842,8 @@ async function loadCustomCats(token) {
   const r = await readJson(token, CATS_FILE);
   parseCatsFile(r.data);
   etagCats = r.etag;
-  secretExpiryLoaded = true;
   applyCustomCats();
   fillCatFilters();
-  renderSecretExpiry();
 }
 
 // Persist custom + hidden categories with optimistic concurrency.
@@ -1873,7 +1856,7 @@ async function saveCustomCats() {
       "Content-Type": "application/json; charset=utf-8",
     };
     if (etagCats) headers["If-Match"] = etagCats;
-    const body = "\uFEFF" + JSON.stringify({ custom: customCats, hidden: hiddenCats, secretExpiry });
+    const body = "\uFEFF" + JSON.stringify({ custom: customCats, hidden: hiddenCats, secretExpiry: legacySecretExpiry });
     const res = await fetch(content, { method: "PUT", headers, body });
     if (res.ok) {
       const item = await res.json();
@@ -1886,12 +1869,12 @@ async function saveCustomCats() {
       const structured = "custom" in d || "hidden" in d || "secretExpiry" in d;
       const otherCustom = structured ? (d.custom || {}) : d;
       const otherHidden = structured ? d.hidden : null;
-      const otherSecret = structured ? normalizeSecretExpiry(d.secretExpiry) : null;
+      const otherSecret = structured && d.secretExpiry && typeof d.secretExpiry === "object" ? d.secretExpiry : null;
       deepMergeCats(customCats, otherCustom);
       mergeHidden(hiddenCats, otherHidden);
-      if (otherSecret && (!secretExpiry ||
-          String(otherSecret.modified) > String(secretExpiry.modified))) {
-        secretExpiry = otherSecret;
+      if (otherSecret && (!legacySecretExpiry ||
+          String(otherSecret.modified || "") > String(legacySecretExpiry.modified || ""))) {
+        legacySecretExpiry = otherSecret;
       }
       applyCustomCats();
       etagCats = fresh.etag;
@@ -1901,83 +1884,6 @@ async function saveCustomCats() {
   }
   throw new Error("保存分类冲突，重试多次仍失败。");
 }
-
-function localDateFromYmd(value) {
-  const parts = String(value || "").split("-").map(Number);
-  if (parts.length !== 3 || parts.some((x) => !isFinite(x))) return null;
-  const d = new Date(parts[0], parts[1] - 1, parts[2]);
-  return d.getFullYear() === parts[0] && d.getMonth() === parts[1] - 1 &&
-    d.getDate() === parts[2] ? d : null;
-}
-
-function formatLocalYmd(date) {
-  return date.getFullYear() + "-" +
-    String(date.getMonth() + 1).padStart(2, "0") + "-" +
-    String(date.getDate()).padStart(2, "0");
-}
-
-function updateSecretExpirySaveState() {
-  if (!els.secretExpirySaveBtn) return;
-  const createdDate = els.secretCreatedDate.value;
-  const validityDays = Math.floor(Number(els.secretValidityDays.value));
-  const savedDate = secretExpiry ? secretExpiry.createdDate : "";
-  const savedDays = secretExpiry ? secretExpiry.validityDays : 0;
-  els.secretExpirySaveBtn.disabled = !secretExpiryLoaded ||
-    (createdDate === savedDate && validityDays === savedDays);
-}
-
-function renderSecretExpiry() {
-  if (!els.secretExpirySummary) return;
-  const secret = secretExpiry;
-  els.secretCreatedDate.value = secret ? secret.createdDate : "";
-  els.secretValidityDays.value = secret ? secret.validityDays : "";
-  updateSecretExpirySaveState();
-  els.secretExpirySummary.className = "secret-expiry-summary muted";
-  if (!secret) {
-    els.secretExpirySummary.textContent = "尚未设置客户端密码有效期。";
-    return;
-  }
-  const created = localDateFromYmd(secret.createdDate);
-  if (!created) {
-    els.secretExpirySummary.textContent = "保存的创建日期无效，请重新设置。";
-    els.secretExpirySummary.classList.add("error");
-    return;
-  }
-  const expires = new Date(created);
-  expires.setDate(expires.getDate() + secret.validityDays);
-  const today = localDateFromYmd(todayStr());
-  const remaining = Math.ceil((expires - today) / 86400000);
-  const status = remaining < 0 ? `已到期 ${Math.abs(remaining)} 天`
-    : remaining === 0 ? "今天到期" : `剩余 ${remaining} 天`;
-  els.secretExpirySummary.textContent =
-    `创建日期：${secret.createdDate}　到期日期：${formatLocalYmd(expires)}　${status}`;
-  els.secretExpirySummary.classList.add(remaining > 30 ? "ok" : remaining >= 0 ? "warn" : "error");
-}
-
-async function saveSecretExpiry(e) {
-  e.preventDefault();
-  const createdDate = els.secretCreatedDate.value;
-  const validityDays = Math.floor(Number(els.secretValidityDays.value));
-  if (!localDateFromYmd(createdDate) || !isFinite(validityDays) || validityDays < 1) {
-    setStatus("请填写有效的创建日期和有效期天数。", "warn", 5000);
-    return;
-  }
-  const previous = secretExpiry;
-  secretExpiry = { createdDate, validityDays, modified: new Date().toISOString() };
-  els.secretExpirySaveBtn.disabled = true;
-  try {
-    await saveCustomCats();
-    renderSecretExpiry();
-    setStatus("客户端密码有效期已保存。", "ok", 3000);
-  } catch (err) {
-    secretExpiry = previous;
-    renderSecretExpiry();
-    setStatus(err.message || String(err), "error", 7000);
-  } finally {
-    updateSecretExpirySaveState();
-  }
-}
-
 
 async function loadRecords() {
   setStatus("正在从 OneDrive 载入…");
@@ -3063,7 +2969,7 @@ function switchTab(name) {
     if (tabs[k].btn) tabs[k].btn.classList.toggle("active", active);
   }
   if (name === "chart") { ensureArchive().then(() => renderChart()); }
-  if (name === "settings") { renderHiddenList(); renderSecretExpiry(); }
+  if (name === "settings") { renderHiddenList(); }
 }
 
 /* --------------------------- Wire up ------------------------------------- */
@@ -3096,9 +3002,6 @@ function wireEvents() {
   els.tabListBtn.onclick = () => switchTab("list");
   if (els.tabChartBtn) els.tabChartBtn.onclick = () => switchTab("chart");
   if (els.tabSettingsBtn) els.tabSettingsBtn.onclick = () => switchTab("settings");
-  if (els.secretExpiryForm) els.secretExpiryForm.addEventListener("submit", saveSecretExpiry);
-  if (els.secretCreatedDate) els.secretCreatedDate.addEventListener("change", updateSecretExpirySaveState);
-  if (els.secretValidityDays) els.secretValidityDays.addEventListener("input", updateSecretExpirySaveState);
   if (els.chartYear) els.chartYear.onchange = () => { chartYearVal = els.chartYear.value; renderChart(); };
   if (els.topSelect) els.topSelect.querySelectorAll(".top-btn").forEach((b) => {
     b.onclick = () => {
@@ -9324,7 +9227,6 @@ function ensureModuleUI(next) {
   wireEvents();
   syncStickyNavOffsets();
   window.addEventListener("resize", syncStickyNavOffsets);
-  if (els.secretExpirySaveBtn) els.secretExpirySaveBtn.disabled = true;
   els.filterDate.value = todayStr(); // show today's date instead of a blank box
   fillCatFilters();                  // populate 分类 filter dropdowns
 

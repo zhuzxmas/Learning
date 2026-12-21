@@ -85,10 +85,10 @@
       }, 800);
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=123" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
-  <noscript><link rel="stylesheet" href="style.css?v=123" /></noscript>
+  <link rel="stylesheet" href="style.css?v=124" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
+  <noscript><link rel="stylesheet" href="style.css?v=124" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
-  <link rel="preload" href="app.js?v=01179bee" as="script" />
+  <link rel="preload" href="app.js?v=5e78fde1" as="script" />
 </head>
 <body>
   <header class="topbar">
@@ -320,40 +320,12 @@
         <div class="secret-guide">
           <h3>MS365 Azure 应用密钥管理</h3>
           <p>MS365 自动化使用 Entra Application：<code>Microsoft_Graph_API_CNMAS_New</code>。</p>
-          <div class="secret-expiry-card">
-            <h4>当前客户端密码有效期</h4>
-            <form id="secretExpiryForm" class="secret-expiry-form">
-              <div class="field">
-                <label for="secretCreatedDate">创建日期</label>
-                <input type="date" id="secretCreatedDate" required />
-              </div>
-              <div class="field">
-                <label for="secretValidityDays">有效期（天）</label>
-                <input type="number" id="secretValidityDays" min="1" step="1" inputmode="numeric" required placeholder="如 730" />
-              </div>
-              <div class="form-actions">
-                <button type="submit" class="btn btn-primary" id="secretExpirySaveBtn">保存有效期</button>
-              </div>
-            </form>
-            <div id="secretExpirySummary" class="secret-expiry-summary muted">尚未设置客户端密码有效期。</div>
-            <p class="muted mini">仅保存创建日期和有效期天数，不保存客户端密码内容；设置会通过 OneDrive 在家庭设备间共享。</p>
-          </div>
           <p>当前认证组合为 <code>CLIENT_ID + CLIENT_SECRET + TENANT_ID</code>：</p>
           <ul>
             <li>GitHub Actions：仓库 Secrets <code>CLIENT_ID</code>、<code>CLIENT_SECRET</code>、<code>TENANT_ID</code></li>
             <li>本地运行：<code>config.cfg</code> → <code>[azure]</code> → <code>client_id / client_secret / tenant_id</code></li>
           </ul>
-          <h4>客户端密码到期后的更新步骤</h4>
-          <ol>
-            <li>打开 Microsoft Entra 管理中心 → 应用注册 → <code>Microsoft_Graph_API_CNMAS_New</code>。</li>
-            <li>进入“证书和密码”→“新客户端密码”，在旧密码到期前创建新密码。</li>
-            <li>立即复制新密码的 <b>Value</b>（不是 Secret ID）。</li>
-            <li>更新 GitHub 仓库 Secret <code>CLIENT_SECRET</code>。</li>
-            <li>更新本地 <code>config.cfg</code> 的 <code>[azure].client_secret</code>。</li>
-            <li>测试 MS365 / OneDrive for Business 工作流。</li>
-            <li>确认新密码正常后，再删除旧密码；建议新旧密码短期重叠。</li>
-          </ol>
-          <p class="muted mini">通常无需修改 CLIENT_ID 或 TENANT_ID；Personal OneDrive 的 ONEDRIVE_CLIENT_ID / refresh token 与此客户端密码无关。到期日期请在 Entra Portal 查看。</p>
+          <p class="muted mini">通常无需修改 CLIENT_ID 或 TENANT_ID；Personal OneDrive 的 ONEDRIVE_CLIENT_ID / refresh token 与此客户端密码无关。</p>
           <h4>股票邮件：腾讯企业邮箱 SMTP</h4>
           <p>股票详情邮件和定时筹码排行邮件使用 <code>smtp.exmail.qq.com:465</code>（SSL），以发件邮箱完整地址和客户端专用密码登录。</p>
           <ul>
@@ -2818,6 +2790,6 @@
 <script defer src="solarlunar.min.js"></script>
 <script defer src="reminder-dates.js?v=2"></script>
 <script defer src="page-refresh.js?v=3"></script>
-<script defer src="app.js?v=01179bee" onerror="StartupTiming.scriptsFailed()"></script>
+<script defer src="app.js?v=5e78fde1" onerror="StartupTiming.scriptsFailed()"></script>
 </body>
 </html>
