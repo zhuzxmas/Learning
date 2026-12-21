@@ -1424,6 +1424,10 @@ body.info-modal-open { overflow: hidden; }
   font-variant-numeric: tabular-nums; white-space: nowrap;
 }
 .wf-name, .mb-name { font-size: 11px; color: var(--gray); margin-top: 5px; white-space: nowrap; }
+.mb-col.mb-total { margin-left: 6px; padding-left: 8px; border-left: 1px solid var(--border); }
+.mb-total .mb-total-val { font-weight: 700; color: #118DFF; height: auto; min-height: 14px; }
+.mb-total .mb-name { font-weight: 700; color: #118DFF; }
+.mb-total-fill { position: absolute; inset: 0; background: #118DFF; border-radius: 3px 3px 0 0; }
 
 /* Monthly stacked bar */
 .mb-track { width: 78%; margin: 0 auto; }
@@ -1464,12 +1468,16 @@ body.info-modal-open { overflow: hidden; }
 .inc-group-row.active .legend-name { font-weight: 700; color: #118DFF; }
 .inc-group-row.neg .legend-val { color: var(--red); }
 .inc-group-row:focus-visible { outline: 2px solid #118DFF; outline-offset: 1px; }
+.inc-group-total { margin-top: 4px; padding: 4px 6px; border-top: 1px dashed var(--border); font-weight: 700; }
+.inc-group-total .legend-name { color: #111827; }
+.inc-group-total-dot { visibility: hidden; }
 .inc-group-neg-note { margin: 10px 0 0; font-size: 12px; color: var(--red); }
 .inc-group-details { margin-top: 14px; padding-top: 12px; border-top: 1px solid #ddd; }
 .inc-group-details-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .inc-group-details-head h3 { margin: 0; font-size: 15px; }
 .inc-group-details-table { margin-top: 8px; }
 .inc-group-details-table .inc-group-neg { color: var(--red); }
+.inc-group-details-table .inc-group-detail-total td { font-weight: 700; border-top: 2px solid #ddd; border-bottom: none; }
 .cat-legend {
   flex-flow: row wrap;
   gap: 6px 16px;

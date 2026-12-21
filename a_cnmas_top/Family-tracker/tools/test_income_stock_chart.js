@@ -50,21 +50,30 @@ const context = vm.createContext({
   incomeRecords: [], stockRecords: [], incomeLoaded: true, stockLoaded: false,
   incTab: "chart", incChartStockReady: false, incChartYearVal: null,
   round2: (n) => Math.round(n * 100) / 100,
-  fmtAmount: (n) => Number(n).toFixed(2), escapeHtml: (s) => String(s),
+  fmtAmount: (n) => Number(n).toFixed(2), fmtInt: (n) => String(Math.round(n)), escapeHtml: (s) => String(s),
   MONTH_LABELS: Array.from({ length: 12 }, (_, i) => `${i + 1}月`),
   incCatColor: () => "#118DFF",
   stkBuildWaterfall: (_, steps) => { context.months = steps; },
-  incBuildMonthBars: (totals, categories) => { context.monthCat = categories; },
 });
 vm.runInContext(app.match(/^const STK_(?:INCOME|REALIZED)\w* = .*;$/gm).join("\n"), context);
 for (const name of ["stkSortTrades", "stkDeriveClosedCycles", "stkDeriveRealizedEvents",
   "stkRealizedRows", "stkRecordTotal", "stkRealizedSortKey", "stkRealizedYear",
   "stkIsGeneratedIncome", "stkRealizedByYearAccount", "stkReadLatestRecords",
-  "incChartRows", "incYears", "incRenderChart", "incLoadChart", "incBuildCatLegend", "incRender"]) {
+  "incChartRows", "incYears", "incRenderChart", "incLoadChart", "incBuildCatLegend",
+  "incBuildMonthBars", "incBuildWaterfall", "incRender"]) {
   const match = app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, "m"));
   assert.ok(match, name);
   vm.runInContext(match[0], context);
 }
+// Spy on the month-category map while still rendering the real month bars.
+context.__recordMonthCat = (categories) => { context.monthCat = categories; };
+vm.runInContext(`{
+  const real = incBuildMonthBars;
+  incBuildMonthBars = function (totals, categories, colorOf) {
+    __recordMonthCat(categories);
+    return real(totals, categories, colorOf);
+  };
+}`, context);
 {
   const groups = app.match(/^\/\* Income category groups[^]*?^function incBuildGroupDetails\([^]*?^}/m);
   assert.ok(groups, "income group pie section");
@@ -201,23 +210,38 @@ async function main() {
     assert.ok(els.incGroupDetails.children[0].innerHTML.includes("1500.00"));
     const table = els.incGroupDetails.children[1].children[0];
     const rows = table.children[1].children;
-    assert.equal(rows.length, 2, "two sub-categories in 工作收入");
+    assert.equal(rows.length, 3, "two sub-categories plus a 总计 row in 工作收入");
     assert.ok(rows[0].innerHTML.includes("工资收入") && rows[0].innerHTML.includes("1000.00"));
     assert.ok(rows[1].innerHTML.includes("项目奖金收入") && rows[1].innerHTML.includes("500.00"));
+    assert.ok(rows[2].innerHTML.includes("总计") && rows[2].innerHTML.includes("1500.00") && rows[2].innerHTML.includes("100.0%"));
+    assert.ok(rows[2].classes.has("inc-group-detail-total"));
+    // Group legend ends with a 总计 row equal to the sum of all groups.
+    const legendTotal = els.incGroupLegend.children[els.incGroupLegend.children.length - 1];
+    assert.ok(legendTotal.classes.has("inc-group-total"));
+    assert.ok(legendTotal.innerHTML.includes("总计") && legendTotal.innerHTML.includes("1595.00"), legendTotal.innerHTML);
     // Clicking 投资理财 selects it and shows its two sub-categories (含负的股票).
     const invRow = els.incGroupLegend.children.find((r) => r.dataset.group === "投资理财");
     invRow.onclick();
     assert.equal(sel(), "投资理财");
     const invRows = els.incGroupDetails.children[1].children[0].children[1].children;
-    assert.equal(invRows.length, 2);
+    assert.equal(invRows.length, 3, "two sub-categories plus 总计");
     assert.ok(invRows.some((r) => r.innerHTML.includes("理财收益") && r.innerHTML.includes("320.00")));
     assert.ok(invRows.some((r) => r.innerHTML.includes("股票投资收入") && r.innerHTML.includes("-200.00")));
+    assert.ok(invRows[2].innerHTML.includes("总计") && invRows[2].innerHTML.includes("120.00"));
     // Negative sub-category still listed with its negative amount.
     const negDetail = els.incGroupLegend.children.find((r) => r.dataset.group === "其他");
     negDetail.onclick();
     const otherRows = els.incGroupDetails.children[1].children[0].children[1].children;
     assert.ok(otherRows.some((r) => r.innerHTML.includes("看病报销") && r.innerHTML.includes("-30.00")));
     assert.ok(otherRows.some((r) => r.innerHTML.includes("闲鱼卖出") && r.innerHTML.includes("5.00")));
+    assert.ok(otherRows[otherRows.length - 1].innerHTML.includes("总计") && otherRows[otherRows.length - 1].innerHTML.includes("-25.00"));
+    // Monthly stacked chart: after 12 month columns a 合计 column with the year total.
+    const monthCols = els.incMonthBars.children;
+    assert.equal(monthCols.length, 13);
+    assert.ok(monthCols[12].classes.has("mb-total"));
+    assert.match(monthCols[12].innerHTML, /总计|合计/);
+    assert.ok(monthCols[12].innerHTML.includes("合计") && monthCols[12].innerHTML.includes("1595"), monthCols[12].innerHTML);
+    assert.ok(monthCols[12].innerHTML.includes("mb-total-fill"));
     // Clicking the selected group again collapses the details.
     const otherRow = els.incGroupLegend.children.find((r) => r.dataset.group === "其他");
     otherRow.onclick();

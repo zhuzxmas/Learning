@@ -3942,6 +3942,16 @@ function incBuildGroupPie(catTotals) {
     };
     els.incGroupLegend.appendChild(row);
   }
+  if (groups.length) {
+    const totalVal = round2(groups.reduce((s, g) => s + g.val, 0));
+    const totalRow = document.createElement("div");
+    totalRow.className = "legend-row inc-group-total";
+    totalRow.innerHTML =
+      `<span class="legend-dot inc-group-total-dot"></span>` +
+      `<span class="legend-name">总计</span>` +
+      `<span class="legend-val">${fmtAmount(totalVal)}</span>`;
+    els.incGroupLegend.appendChild(totalRow);
+  }
 
   // Negative note below the pie.
   if (els.incGroupNegNote) {
@@ -4006,6 +4016,13 @@ function incBuildGroupDetails(groups) {
       `<td class="num">${pct === "—" ? pct : pct + "%"}</td>`;
     tbody.appendChild(tr);
   }
+  const totalTr = document.createElement("tr");
+  totalTr.className = "inc-group-detail-total";
+  totalTr.innerHTML =
+    `<td>总计</td>` +
+    `<td class="num">${fmtAmount(g.val)}</td>` +
+    `<td class="num">${g.val ? "100.0%" : "—"}</td>`;
+  tbody.appendChild(totalTr);
   table.appendChild(tbody);
   wrap.appendChild(table);
   box.appendChild(wrap);
@@ -4092,6 +4109,15 @@ function incBuildMonthBars(monthTotals, monthCat, colorOf) {
       `<div class="mb-name">${MONTH_LABELS[m]}</div>`;
     els.incMonthBars.appendChild(col);
   }
+  // Grand total column, matching the yearly total shown at the top.
+  const grand = round2(monthTotals.reduce((a, b) => a + b, 0));
+  const tot = document.createElement("div");
+  tot.className = "mb-col mb-total";
+  tot.innerHTML =
+    `<div class="mb-val mb-total-val">${fmtInt(grand)}</div>` +
+    `<div class="mb-track"><div class="mb-total-fill"></div></div>` +
+    `<div class="mb-name">合计</div>`;
+  els.incMonthBars.appendChild(tot);
 }
 
 function incBuildCatLegend(catOrder, catTotals, colorOf) {
