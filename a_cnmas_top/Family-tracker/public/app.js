@@ -89,6 +89,7 @@ const GRAPH = "https://graph.microsoft.com/v1.0";
 // Separate OneDrive folder for the income tracker (both accounts have access).
 const INCOME_FOLDER_SHARE_URL = "https://1drv.ms/f/c/7f804b34b24d36bb/IgDkv42DfbuDTJfM1C3hWX1FAXlv1jCiXLSpnrL-BqpZhQU";
 const INCOME_RECORDS_FILE = "income-records.json";
+const INCOME_CSV_FILE = "income-records.csv"; // Excel-friendly mirror of income-records.json
 const INCOME_META_FILE = "income-meta.json"; // {cats:{custom,hidden}, payees:{custom,hidden}}
 
 // Base (seed) income categories + payees, from the migrated data.
@@ -3446,7 +3447,9 @@ async function incOnSubmit(e) {
     if (!isEdit) await maybeAddCelineSubsidy(rec);
     clearAuthRedirectState();
     incResetForm();
-    setStatus(isEdit ? "已保存修改。" : "已添加并保存。", "ok", 3000);
+    const csvOk = await incWriteExportSafe();
+    setStatus((isEdit ? "已保存修改。" : "已添加并保存。") +
+      (csvOk ? "已同步 income-records.csv。" : ""), "ok", 3000);
   } catch (err) {
     incomeRecords = snap; incRender();
     setStatus("保存出错：" + (err.message || err), "error");
@@ -3482,6 +3485,56 @@ function incStartEdit(id) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
+async /* -------- Excel-friendly CSV mirror of income-records.json --------------- */
+// Every income save/delete (and Stock income reconciliation) rewrites
+// income-records.csv so the data can be opened directly in Excel. It's a
+// derived file regenerated from the list rows (live stock realized income
+// included), overwritten without If-Match — only this page writes it.
+function incCsvCell(v) {
+  const s = (v === null || v === undefined) ? "" : String(v);
+  return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+function incBuildCsv() {
+  const headers = [
+    "日期", "分类", "收款人", "基本工资", "加班费", "奖金", "其他收入",
+    "税前总收入", "社保", "公积金", "个税", "实际收入", "备注", "记录人", "修改时间",
+  ];
+  const rows = incListRows(true).slice().sort((a, b) =>
+    String(a.date || "").localeCompare(String(b.date || "")) ||
+    String(a.title || "").localeCompare(String(b.title || ""), "zh") ||
+    String(a.payee || "").localeCompare(String(b.payee || ""), "zh"));
+  const lines = [headers.map(incCsvCell).join(",")];
+  for (const r of rows) {
+    lines.push([
+      r.date, r.title, r.payee, r.baseSalary, r.overtime, r.bonus, r.otherIncome,
+      r.grossTotal, r.socialSecurity, r.housingFund, r.incomeTax, r.netAmount,
+      r.note, r.createdBy, r.modified,
+    ].map(incCsvCell).join(","));
+  }
+  // Leading BOM so Excel reads the UTF-8 Chinese correctly.
+  return "\uFEFF" + lines.join("\r\n") + "\r\n";
+}
+async function incWriteExport(token) {
+  const { content } = incFileUrls(INCOME_CSV_FILE);
+  const res = await fetch(content, {
+    method: "PUT",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "text/csv" },
+    body: incBuildCsv(),
+  });
+  if (!res.ok) throw new Error("导出 CSV 失败：" + res.status + " " + (await res.text()));
+}
+// Best-effort CSV refresh after a save/delete: never fails the data save.
+async function incWriteExportSafe() {
+  try {
+    const token = await getToken();
+    await incWriteExport(token);
+    return true;
+  } catch (e) {
+    setStatus("数据已保存，但 income-records.csv 同步失败：" + (e.message || e), "warn", 6000);
+    return false;
+  }
+}
+
 async function incDelete(id) {
   if (!incomeLoaded) { setStatus("数据尚未载入完成，请稍候再操作。", "warn"); return; }
   const r = incomeRecords.find((x) => x.id === id);
@@ -3496,6 +3549,8 @@ async function incDelete(id) {
   incRender();
   try {
     await incPersist({ type: "delete", id });
+    const csvOk = await incWriteExportSafe();
+    setStatus("已删除。" + (csvOk ? "已同步 income-records.csv。" : ""), "ok", 3000);
   } catch (err) {
     incomeRecords = snap; incRender();
     setStatus("删除失败：" + (err.message || err), "error");
@@ -7377,6 +7432,8 @@ async function stkReconcileIncome() {
         incEtag = newEtag;
         incRender();
       }
+      // Keep the Excel-friendly income CSV in sync with stock-derived rows.
+      await incWriteExportSafe();
       return {
         generatedCount: desired.length,
         unmappedCycles,

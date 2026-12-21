@@ -62,7 +62,8 @@ vm.runInContext(app.match(/^const STK_(?:INCOME|REALIZED)\w* = .*;$/gm).join("\n
 for (const name of ["stkSortTrades", "stkDeriveClosedCycles", "stkDeriveRealizedEvents",
   "stkRealizedRows", "stkRecordTotal", "stkRealizedSortKey", "stkRealizedYear",
   "stkIsGeneratedIncome", "stkIncomePayee", "stkRealizedByYearAccount", "stkReadLatestRecords",
-  "incChartRows", "incListRows", "stkRealizedRowsSafe", "incYears", "incRenderChart", "incLoadChart", "incLoadStockForIncome",
+  "incChartRows", "incListRows", "stkRealizedRowsSafe", "incCsvCell", "incBuildCsv",
+  "incWriteExport", "incWriteExportSafe", "incYears", "incRenderChart", "incLoadChart", "incLoadStockForIncome",
   "incBuildCatLegend",
   "incBuildMonthBars", "incBuildWaterfall", "incHideMonthDetails", "incSyncMonthHint",
   "incBuildMonthDetails", "incToggleMonth", "incRender"]) {
@@ -415,6 +416,19 @@ async function main() {
       "incChartSocialSecurity", "incChartIncomeTax"]) {
       assert.equal(els[key].textContent, "—", key);
     }
+  }
+  // CSV mirror of income-records.json: list basis (live stock rows included),
+  // 15-column header, BOM, Excel-safe quoting.
+  {
+    const csv = context.incBuildCsv();
+    assert.equal(csv.charCodeAt(0), 0xFEFF, "CSV starts with UTF-8 BOM");
+    const lines = csv.slice(1).split("\r\n").filter(Boolean);
+    assert.equal(lines[0],
+      "日期,分类,收款人,基本工资,加班费,奖金,其他收入,税前总收入,社保,公积金,个税,实际收入,备注,记录人,修改时间");
+    assert.equal(lines.length, 1 + context.incListRows(true).length, "one line per list row");
+    assert.ok(lines.some((l) => l.includes("股票投资收入")), "live stock income included");
+    assert.equal(context.incCsvCell('a,b"c\nd'), '"a,b""c\nd"');
+    assert.equal(context.incCsvCell(null), "");
   }
   // Labels: chart total is 税后合计, list summary is 税后合计.
   assert.ok(html.includes('<div class="chart-total-label">税后合计</div>'));
