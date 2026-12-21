@@ -44,6 +44,7 @@ class GroupElement extends Element {
   }
 }
 const els = Object.fromEntries(["incChartYear", "incChartTitle", "incChartTotal",
+  "incChartGrossTotal", "incChartHousingFund", "incChartIncomeTax",
   "incChartEmpty", "incWaterfall", "incMonthBars", "incCatLegend",
   "incGroupPie", "incGroupLegend", "incGroupNegNote", "incGroupDetails", "incMonthDetails",
   "incMonthHint"].map((key) => [key, new GroupElement()]));
@@ -383,6 +384,35 @@ async function main() {
     assert.equal(sel(), null);
     assert.equal(els.incGroupDetails.classes.has("hidden"), true);
   }
+  // Chart header: three extra totals (gross basis, housing fund, income tax) and
+  // the year selector sits inline with the title (no 「年度：」 label).
+  {
+    context.incChartStockReady = true;
+    context.incChartYearVal = "2026";
+    context.incomeRecords = [
+      { id: "salary", title: "工资收入", date: "2026-01-01", grossTotal: 20000, netAmount: 15000,
+        housingFund: 1200, incomeTax: 800 },
+      { id: "bonus", title: "项目奖金收入", date: "2026-02-01", grossTotal: 8000, netAmount: 6400,
+        housingFund: 400, incomeTax: 900 },
+    ];
+    context.stockRecords = [
+      trade("buy-hf", "2026-03-01", -100, -1000),
+      trade("sell-hf", "2026-04-01", 100, 1250),
+    ];
+    context.incRenderChart();
+    // 税后: 15000 + 6400 + 250 = 21650
+    assert.equal(els.incChartTotal.textContent, "21650.00");
+    // 税前口径: 20000 + 8000 + 股票税后 250 = 28250
+    assert.equal(els.incChartGrossTotal.textContent, "28250.00");
+    assert.equal(els.incChartHousingFund.textContent, "1600.00");
+    assert.equal(els.incChartIncomeTax.textContent, "1700.00");
+    // Stock not ready -> all four totals show a placeholder.
+    context.incChartStockReady = false;
+    context.incRenderChart();
+    for (const key of ["incChartTotal", "incChartGrossTotal", "incChartHousingFund", "incChartIncomeTax"]) {
+      assert.equal(els[key].textContent, "—", key);
+    }
+  }
   // Labels: chart total is 税后收入合计, list summary is 税后合计.
   assert.ok(html.includes('<div class="chart-total-label">税后收入合计</div>'));
   assert.ok(!html.includes('<div class="chart-total-label">实际收入合计</div>'));
@@ -394,6 +424,16 @@ async function main() {
     "three section titles in the income chart tab");
   assert.ok(!incChartHtml.includes('class="chart-cell-head"'),
     "no head wrapper around the 各月收入 title");
+  // Header labels + year selector inside the title block, no 「年度：」 text.
+  for (const label of ["税后收入合计", "税前收入合计（股票按税后计）", "个人缴纳公积金总额", "个税缴纳总额"]) {
+    assert.ok(incChartHtml.includes(`>${label}<`), label);
+  }
+  assert.ok(!incChartHtml.includes("年度："), "no 年度: label");
+  {
+    const titleBlock = incChartHtml.slice(incChartHtml.indexOf('class="chart-title"'),
+      incChartHtml.indexOf('class="chart-total-box"'));
+    assert.ok(titleBlock.includes('id="incChartYear"'), "year selector inside the title block");
+  }
   console.log("income/stock chart parity, loading, dates, precision and refresh tests passed");
 }
 main().catch((error) => { console.error(error); process.exitCode = 1; });

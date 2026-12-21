@@ -390,6 +390,9 @@ const els = {
   // --- income charts ---
   incChartTitle: $("incChartTitle"),
   incChartTotal: $("incChartTotal"),
+  incChartGrossTotal: $("incChartGrossTotal"),
+  incChartHousingFund: $("incChartHousingFund"),
+  incChartIncomeTax: $("incChartIncomeTax"),
   incChartYear: $("incChartYear"),
   incWaterfall: $("incWaterfall"),
   incMonthBars: $("incMonthBars"),
@@ -3707,6 +3710,7 @@ let incChartStockReady = false;
 function incChartRows() {
   return incListRows(true).map((r) => ({
     title: r.title, date: r.date, netAmount: r.netAmount,
+    grossTotal: r.grossTotal, housingFund: r.housingFund, incomeTax: r.incomeTax,
   }));
 }
 
@@ -3748,6 +3752,11 @@ function incRenderChart() {
     els.incChartTitle.textContent = "收入图表待载入股票收益";
     els.incChartTotal.textContent = "—";
     els.incChartTotal.classList.toggle("neg", false);
+    for (const key of ["incChartGrossTotal", "incChartHousingFund", "incChartIncomeTax"]) {
+      if (!els[key]) continue;
+      els[key].textContent = "—";
+      els[key].classList.toggle("neg", false);
+    }
     els.incChartEmpty.classList.add("hidden");
     els.incWaterfall.innerHTML = "";
     els.incMonthBars.innerHTML = "";
@@ -3793,9 +3802,26 @@ function incRenderChart() {
     monthCat[mi].set(r.title, round2((monthCat[mi].get(r.title) || 0) + v));
   }
   const grand = round2(monthTotals.reduce((a, b) => a + b, 0));
+  // 税前口径：人工录入取税前总收入；股票投资收入没有税前概念，只取税后已实现盈亏。
+  const grossGrand = round2(rows.reduce((s, r) =>
+    s + (r.title === "股票投资收入" ? (Number(r.netAmount) || 0) : (Number(r.grossTotal) || 0)), 0));
+  const housingGrand = round2(rows.reduce((s, r) => s + (Number(r.housingFund) || 0), 0));
+  const taxGrand = round2(rows.reduce((s, r) => s + (Number(r.incomeTax) || 0), 0));
   els.incChartTitle.textContent = year + " 年度家庭收入";
   els.incChartTotal.textContent = fmtAmount(grand);
   els.incChartTotal.classList.toggle("neg", grand < 0);
+  if (els.incChartGrossTotal) {
+    els.incChartGrossTotal.textContent = fmtAmount(grossGrand);
+    els.incChartGrossTotal.classList.toggle("neg", grossGrand < 0);
+  }
+  if (els.incChartHousingFund) {
+    els.incChartHousingFund.textContent = fmtAmount(housingGrand);
+    els.incChartHousingFund.classList.toggle("neg", housingGrand < 0);
+  }
+  if (els.incChartIncomeTax) {
+    els.incChartIncomeTax.textContent = fmtAmount(taxGrand);
+    els.incChartIncomeTax.classList.toggle("neg", taxGrand < 0);
+  }
 
   const has = rows.length > 0;
   els.incChartEmpty.classList.toggle("hidden", has);

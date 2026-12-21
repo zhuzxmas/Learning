@@ -1404,6 +1404,23 @@ body.info-modal-open { overflow: hidden; }
   padding-top: 20px;
   border-top: 1px solid var(--border);
 }
+/* Income chart tab: title row with the year selector beside the title */
+#incTabChart .chart-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.inc-chart-year-select {
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+  font: inherit;
+  font-size: 13px;
+  color: #333;
+}
 /* Income chart tab: identical heading style for every section */
 #incTabChart .chart-cell-title {
   margin: 0 0 10px;

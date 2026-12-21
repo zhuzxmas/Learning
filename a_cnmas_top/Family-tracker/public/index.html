@@ -85,10 +85,10 @@
       }, 800);
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=130" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
-  <noscript><link rel="stylesheet" href="style.css?v=130" /></noscript>
+  <link rel="stylesheet" href="style.css?v=131" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
+  <noscript><link rel="stylesheet" href="style.css?v=131" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
-  <link rel="preload" href="app.js?v=568ce3fc" as="script" />
+  <link rel="preload" href="app.js?v=c302358c" as="script" />
 </head>
 <body>
   <header class="topbar">
@@ -466,14 +466,23 @@
         <div class="chart-header">
           <div class="chart-title">
             <div class="chart-title-year" id="incChartTitle">年度家庭收入</div>
+            <select id="incChartYear" class="inc-chart-year-select" aria-label="选择年度"></select>
           </div>
           <div class="chart-total-box">
             <div class="chart-total" id="incChartTotal">0.00</div>
             <div class="chart-total-label">税后收入合计</div>
           </div>
-          <div class="chart-asof">
-            <div class="chart-asof-label">年度：</div>
-            <select id="incChartYear"></select>
+          <div class="chart-total-box">
+            <div class="chart-total" id="incChartGrossTotal">0.00</div>
+            <div class="chart-total-label">税前收入合计（股票按税后计）</div>
+          </div>
+          <div class="chart-total-box">
+            <div class="chart-total" id="incChartHousingFund">0.00</div>
+            <div class="chart-total-label">个人缴纳公积金总额</div>
+          </div>
+          <div class="chart-total-box">
+            <div class="chart-total" id="incChartIncomeTax">0.00</div>
+            <div class="chart-total-label">个税缴纳总额</div>
           </div>
         </div>
         <div class="chart-cell">
@@ -2783,6 +2792,6 @@
 <script defer src="solarlunar.min.js"></script>
 <script defer src="reminder-dates.js?v=2"></script>
 <script defer src="page-refresh.js?v=3"></script>
-<script defer src="app.js?v=568ce3fc" onerror="StartupTiming.scriptsFailed()"></script>
+<script defer src="app.js?v=c302358c" onerror="StartupTiming.scriptsFailed()"></script>
 </body>
 </html>
