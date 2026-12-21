@@ -3485,7 +3485,7 @@ function incStartEdit(id) {
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
-async /* -------- Excel-friendly CSV mirror of income-records.json --------------- */
+/* -------- Excel-friendly CSV mirror of income-records.json --------------- */
 // Every income save/delete (and Stock income reconciliation) rewrites
 // income-records.csv so the data can be opened directly in Excel. It's a
 // derived file regenerated from the list rows (live stock realized income
