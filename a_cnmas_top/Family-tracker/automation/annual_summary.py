@@ -182,7 +182,8 @@ def compute_stats(year, data):
     travel = _records(data.get("travel"))
     podcasts = _records(data.get("podcast"))
 
-    expense = {"total": 0.0, "count": 0, "monthly": [0.0] * 12}
+    expense = {"total": 0.0, "count": 0, "monthly": [0.0] * 12,
+               "expat": 0.0, "parenting": 0.0}
     l1, l2 = defaultdict(float), defaultdict(float)
     l2_by_l1 = defaultdict(lambda: defaultdict(float))
     for row in spending:
@@ -196,9 +197,16 @@ def compute_stats(year, data):
             expense["monthly"][month - 1] += amount
         cat1 = str(row.get("i_cat") or "").strip() or "未分类"
         cat2 = str(row.get("ii_cat") or "").strip() or "未分类"
+        # Special-purpose categories excluded from everyday living cost.
+        # Counted from the records themselves; no date window is applied.
+        if cat1 == "南昌外派":
+            expense["expat"] += amount
+        elif cat1 == "育儿专项":
+            expense["parenting"] += amount
         _add(l1, cat1, amount)
         _add(l2, "%s / %s" % (cat1, cat2), amount)
         _add(l2_by_l1[cat1], cat2, amount)
+    expense["daily_total"] = expense["total"] - expense["expat"] - expense["parenting"]
     expense.update({
         "l1": _plain(l1),
         "l2": _plain(l2),
@@ -728,10 +736,25 @@ def _section_facts(title, current, previous):
             _bullet("家庭税后总收入（含投资收益）", _fmt_money(current["income"]["total"])),
             _bullet("扣除项", _fmt_money(current["income"]["deductions"])),
             _bullet("家庭支出", _fmt_money(current["expense"]["total"])),
+            _bullet("日常生活支出（剔除南昌外派与育儿专项）",
+                    "%s（上年 %s，%s）" % (
+                        _fmt_money(current["expense"]["daily_total"]),
+                        _fmt_money(previous["expense"]["daily_total"]),
+                        comparison(current["expense"]["daily_total"],
+                                   previous["expense"]["daily_total"])["change"])),
+            _bullet("南昌外派支出", "%s（上年 %s）" % (
+                _fmt_money(current["expense"]["expat"]),
+                _fmt_money(previous["expense"]["expat"]))),
+            _bullet("育儿专项支出", "%s（上年 %s，%s）" % (
+                _fmt_money(current["expense"]["parenting"]),
+                _fmt_money(previous["expense"]["parenting"]),
+                comparison(current["expense"]["parenting"],
+                           previous["expense"]["parenting"])["change"])),
             _bullet("年度结余", "%s，结余率 %.1f%%。" % (_fmt_money(net), savings)),
             _bullet("主要一级支出", "；".join("%s %s" % (name, _fmt_money(value)) for name, value in top_expense) or "无正值分类"),
             _bullet("主要税后收入来源", "；".join("%s %s" % (name, _fmt_money(value)) for name, value in top_income) or "无正值分类"),
-            _bullet("口径", "结余按税后收入减支出计算；退款、亏损等负值保持原符号。"),
+            _bullet("口径", "结余按税后收入减支出计算；退款、亏损等负值保持原符号。"
+                    "日常生活支出 = 家庭支出 − 一级分类“南昌外派” − 一级分类“育儿专项”，代表一家人日常生活的总支出。"),
         ])
     if title == FOLDS[1]:
         return "\n".join([
@@ -778,6 +801,10 @@ def render_markdown(year, current, previous, prose, chart_names):
                  ("家庭税前总收入（含投资收益）", current["income"]["gross"], previous["income"]["gross"], "元"),
                  ("家庭税后总收入（含投资收益）", current["income"]["total"], previous["income"]["total"], "元"),
                  ("家庭支出", current["expense"]["total"], previous["expense"]["total"], "元"),
+                 ("　南昌外派支出", current["expense"]["expat"], previous["expense"]["expat"], "元"),
+                 ("　育儿专项支出", current["expense"]["parenting"], previous["expense"]["parenting"], "元"),
+                 ("　日常生活支出（剔除南昌外派与育儿专项）", current["expense"]["daily_total"],
+                  previous["expense"]["daily_total"], "元"),
                   ("收支结余", net, prev_net, "元"),
                   ("结余率", savings_rate, prev_savings_rate, "%"),
                  ("股票已实现盈亏", current["stock"]["pnl"], previous["stock"]["pnl"], "元"),
@@ -963,7 +990,7 @@ def generate_prose(year, current, previous, api_key, model):
     system = "你是家庭年度报告编辑。必须使用事实准确、克制自然的中文，不得虚构材料中没有的人物、事件、原因、情绪或结论；金额和数量不得自行改写。金额绝对值达到1万元时统一写成‘48.6万（486,200元）’，不足1万元只写精确元，负数保留负号。除年度概览、生活长文和结语外，每个短章节必须输出4至8条以‘- ’开头的简洁项目符号，不写表格、不写标题、不写连续长段落。"
     prompts = {
         "overview": "写4句年度概览，覆盖收支、投资、生活和健康。",
-        "支出与收入": "用项目符号说明支出与收入，使用完整名称‘家庭税前总收入（含投资收益）’和‘家庭税后总收入（含投资收益）’。income.by_title 是按收入类型汇总的税后/实际收入，income.groups 是收入大类（工作收入、投资理财、其他及未归入大类的独立分类）及其小类明细；分析税后收入构成、一级与二级支出中最明显的同比增减，以及正净支出最大的四个一级分类及其二级构成。结余基于税后总收入。负值是退款或亏损调整，不得改写成正值。",
+        "支出与收入": "用项目符号说明支出与收入，使用完整名称‘家庭税前总收入（含投资收益）’和‘家庭税后总收入（含投资收益）’。income.by_title 是按收入类型汇总的税后/实际收入，income.groups 是收入大类（工作收入、投资理财、其他及未归入大类的独立分类）及其小类明细；分析税后收入构成、一级与二级支出中最明显的同比增减，以及正净支出最大的四个一级分类及其二级构成。expense.daily_total 是剔除一级分类“南昌外派”和“育儿专项”后的日常生活总支出，必须与上年比较金额变化；expense.expat 与 expense.parenting 分别单列，育儿专项需比较每年的金额变化。结余基于税后总收入。负值是退款或亏损调整，不得改写成正值。",
         "投资（股票 / 理财）": "用项目符号说明股票已实现盈亏、账户表现、年末持仓项数与理财收益；明确这些投资收益已包含在收入中，此处只作分析、不再次加总。不要输出买入总金额、卖出总金额、理财本金或成本。",
         "Celine 存钱罐": "用项目符号说明存钱罐存入、取出、净变化和年末余额。",
         "播客": "用项目符号回顾播客收听、总时长、节目主题和评价。",

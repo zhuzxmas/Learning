@@ -396,6 +396,41 @@ class AnnualSummaryTests(unittest.TestCase):
         self.assertIn("工资收入 1,000元、出差补贴 20元", markdown)
         self.assertIn("其他 -5元；负值不参与饼图占比。", markdown)
 
+    def test_daily_living_expense_excludes_expat_and_parenting(self):
+        spending = [
+            {"date": "2024-03-01", "i_cat": "日常生活", "ii_cat": "餐饮", "amount": 1000},
+            {"date": "2024-04-01", "i_cat": "南昌外派", "ii_cat": "外派租房", "amount": 300},
+            {"date": "2024-05-01", "i_cat": "育儿专项", "ii_cat": "育儿书籍", "amount": 200},
+        ]
+        current = annual_summary.compute_stats(2024, {"spending": spending})["expense"]
+        self.assertEqual(current["total"], 1500)
+        self.assertEqual(current["expat"], 300)
+        self.assertEqual(current["parenting"], 200)
+        self.assertEqual(current["daily_total"], 1000)
+        previous = annual_summary.compute_stats(2023, {"spending": [
+            {"date": "2023-03-01", "i_cat": "日常生活", "ii_cat": "餐饮", "amount": 900},
+            {"date": "2023-04-01", "i_cat": "南昌外派", "ii_cat": "外派租房", "amount": 50},
+            {"date": "2023-05-01", "i_cat": "育儿专项", "ii_cat": "育儿书籍", "amount": 100},
+        ]})["expense"]
+        # 南昌外派 outside 2026-05 ~ 2029-04 is still deducted: records decide.
+        self.assertEqual(previous["expat"], 50)
+        self.assertEqual(previous["daily_total"], 900)
+        markdown = annual_summary.render_markdown(
+            2024, annual_summary.compute_stats(2024, {"spending": spending}),
+            annual_summary.compute_stats(2023, {"spending": [
+                {"date": "2023-03-01", "i_cat": "日常生活", "ii_cat": "餐饮", "amount": 900},
+                {"date": "2023-04-01", "i_cat": "南昌外派", "ii_cat": "外派租房", "amount": 50},
+                {"date": "2023-05-01", "i_cat": "育儿专项", "ii_cat": "育儿书籍", "amount": 100},
+            ]}),
+            annual_summary._fallback_prose(2024, annual_summary.compute_stats(2024, {"spending": spending}),
+                                           annual_summary.compute_stats(2023, {})), {})
+        self.assertIn("日常生活支出（剔除南昌外派与育儿专项） | 1,000元 | 900元 | +100元 | +11.1%", markdown)
+        self.assertIn("育儿专项支出 | 200元 | 100元 | +100元 | +100.0%", markdown)
+        self.assertIn("南昌外派支出 | 300元 | 50元 | +250元 | +500.0%", markdown)
+        self.assertIn("**日常生活支出（剔除南昌外派与育儿专项）：** 1,000元（上年 900元，+11.1%）", markdown)
+        self.assertIn("**育儿专项支出：** 200元（上年 100元，+100.0%）", markdown)
+        self.assertIn("**南昌外派支出：** 300元（上年 50元）", markdown)
+
     def test_word_cloud_is_png_when_dependency_available(self):
         image = charts.word_cloud({"家庭": 3, "成长": 2})
         if image is None:
