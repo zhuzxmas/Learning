@@ -1404,6 +1404,14 @@ body.info-modal-open { overflow: hidden; }
   padding-top: 20px;
   border-top: 1px solid var(--border);
 }
+/* Income chart tab: identical heading style for every section */
+#incTabChart .chart-cell-title {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #444;
+  line-height: 1.4;
+}
 /* Income group pie (bottom of the income chart tab) */
 .inc-group-pie { cursor: pointer; }
 .inc-group-row {

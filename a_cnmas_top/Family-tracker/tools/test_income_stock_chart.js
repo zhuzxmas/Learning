@@ -383,6 +383,17 @@ async function main() {
     assert.equal(sel(), null);
     assert.equal(els.incGroupDetails.classes.has("hidden"), true);
   }
+  // Labels: chart total is 税后收入合计, list summary is 税后合计.
+  assert.ok(html.includes('<div class="chart-total-label">税后收入合计</div>'));
+  assert.ok(!html.includes('<div class="chart-total-label">实际收入合计</div>'));
+  assert.match(app, /税后合计 \$\{fmtAmount\(sum\)\}/);
+  // Income chart section titles all use .chart-cell-title directly (no extra head wrapper).
+  assert.ok(app.length > 0);
+  const incChartHtml = html.slice(html.indexOf('id="incTabChart"'), html.indexOf('id="incTabSettings"'));
+  assert.equal((incChartHtml.match(/class="chart-cell-title"/g) || []).length, 3,
+    "three section titles in the income chart tab");
+  assert.ok(!incChartHtml.includes('class="chart-cell-head"'),
+    "no head wrapper around the 各月收入 title");
   console.log("income/stock chart parity, loading, dates, precision and refresh tests passed");
 }
 main().catch((error) => { console.error(error); process.exitCode = 1; });

@@ -3662,7 +3662,7 @@ function incRenderTable() {
 
   const total = sorted.length;
   const sum = view.reduce((s, r) => s + (Number(r.netAmount) || 0), 0);
-  if (monthFilter || attrFilter) els.incRecordCount.textContent = `${view.length} 条，实际合计 ${fmtAmount(sum)}`;
+  if (monthFilter || attrFilter) els.incRecordCount.textContent = `${view.length} 条，税后合计 ${fmtAmount(sum)}`;
   else if (incShowAll) els.incRecordCount.textContent = `显示全部 ${total} 条`;
   else els.incRecordCount.textContent = limited ? `显示最近 ${view.length} 条（共 ${total} 条）` : `共 ${total} 条`;
 

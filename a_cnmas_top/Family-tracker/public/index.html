@@ -85,10 +85,10 @@
       }, 800);
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=129" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
-  <noscript><link rel="stylesheet" href="style.css?v=129" /></noscript>
+  <link rel="stylesheet" href="style.css?v=130" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
+  <noscript><link rel="stylesheet" href="style.css?v=130" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
-  <link rel="preload" href="app.js?v=25c70367" as="script" />
+  <link rel="preload" href="app.js?v=568ce3fc" as="script" />
 </head>
 <body>
   <header class="topbar">
@@ -469,7 +469,7 @@
           </div>
           <div class="chart-total-box">
             <div class="chart-total" id="incChartTotal">0.00</div>
-            <div class="chart-total-label">实际收入合计</div>
+            <div class="chart-total-label">税后收入合计</div>
           </div>
           <div class="chart-asof">
             <div class="chart-asof-label">年度：</div>
@@ -481,9 +481,7 @@
           <div id="incWaterfall" class="waterfall"></div>
         </div>
         <div class="chart-cell">
-          <div class="chart-cell-head">
-            <div class="chart-cell-title">各月收入（按分类分色堆叠）</div>
-          </div>
+          <div class="chart-cell-title">各月收入（按分类分色堆叠）</div>
           <div id="incMonthBars" class="month-bars"></div>
           <div id="incCatLegend" class="pie-legend cat-legend"></div>
           <p id="incMonthHint" class="muted mini inc-month-hint">点击柱子可以显示该月收入明细。</p>
@@ -2785,6 +2783,6 @@
 <script defer src="solarlunar.min.js"></script>
 <script defer src="reminder-dates.js?v=2"></script>
 <script defer src="page-refresh.js?v=3"></script>
-<script defer src="app.js?v=25c70367" onerror="StartupTiming.scriptsFailed()"></script>
+<script defer src="app.js?v=568ce3fc" onerror="StartupTiming.scriptsFailed()"></script>
 </body>
 </html>
