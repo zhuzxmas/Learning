@@ -4056,9 +4056,10 @@ function incToggleMonth(monthIndex) {
 let incMonthBarsLast = null;   // last rendered month-bar inputs, for click details
 
 // Chart 2: per-month stacked bar, colored by income category.
-// Positive-only years sit on the bottom axis; years with any negative category
-// keep a 50% zero axis (positive up, negative down). The 合计 column shares the
-// same baseline so it no longer appears detached from the monthly bars.
+// Positive-only years sit on the bottom axis. Years with any negative category
+// keep the zero axis near the bottom (15%), with negatives in the small band
+// below it, so positive bars always fill the chart instead of floating up.
+// The 合计 column shares the same baseline.
 function incBuildMonthBars(monthTotals, monthCat, colorOf, year) {
   if (year === undefined) year = incChartYearVal;
   let maxPos = 1, maxNeg = 0;
@@ -4071,11 +4072,15 @@ function incBuildMonthBars(monthTotals, monthCat, colorOf, year) {
     maxPos = Math.max(maxPos, pos);
     maxNeg = Math.max(maxNeg, neg);
   }
-  const maxSide = maxPos + maxNeg;
   incMonthBarsLast = { monthTotals, monthCat, colorOf, year };
-  // Zero axis sits just above the bottom: only as high as negative amounts need.
-  const zeroPct = maxNeg > 0 ? (maxNeg / maxSide) * 100 : 0;
-  const scalePct = 100;
+  // Positive bars always use almost the full height (baseline near the bottom).
+  // When a year has negative categories they get a small band below the zero
+  // axis (at most 15% of the track), so one big loss never lifts the bars into
+  // mid-air. No negatives at all -> zero axis at the very bottom.
+  const hasNeg = maxNeg > 0;
+  const zeroPct = hasNeg ? 15 : 0;
+  const posScale = hasNeg ? 85 : 100;
+  const negScale = hasNeg ? 15 : 0;
   const TRACK_PX = 190; // approx track pixel height for label-fit estimation
   els.incMonthBars.innerHTML = "";
   for (let m = 0; m < 12; m++) {
@@ -4091,23 +4096,23 @@ function incBuildMonthBars(monthTotals, monthCat, colorOf, year) {
     let inner = "";
     let posCum = 0, negCum = 0;
     for (const [name, val] of segs.filter((x) => x[1] >= 0)) {
-      const h = (val / maxSide) * scalePct;
-      const bottom = zeroPct + (posCum / maxSide) * scalePct;
-      const px = (val / maxSide) * (TRACK_PX / 2);
+      const h = (val / maxPos) * posScale;
+      const bottom = zeroPct + (posCum / maxPos) * posScale;
+      const px = (val / maxPos) * (TRACK_PX / 2);
       const label = px >= 16 ? `<span class="mb-seg-label">${fmtInt(val)}</span>` : "";
       inner += `<div class="mb-seg" style="position:absolute;left:0;bottom:${bottom}%;height:${h}%;background:${colorOf.get(name) || "#118DFF"}" title="${escapeHtml(name)}：${fmtInt(val)}">${label}</div>`;
       posCum += val;
     }
     for (const [name, val] of segs.filter((x) => x[1] < 0)) {
       const mag = -val;
-      const h = (mag / maxSide) * scalePct;
-      const bottom = zeroPct - ((negCum + mag) / maxSide) * scalePct;
-      const px = (mag / maxSide) * (TRACK_PX / 2);
+      const h = (mag / maxNeg) * negScale;
+      const bottom = zeroPct - ((negCum + mag) / maxNeg) * negScale;
+      const px = (mag / maxNeg) * (TRACK_PX / 2) * (negScale / posScale);
       const label = px >= 16 ? `<span class="mb-seg-label">${fmtInt(val)}</span>` : "";
       inner += `<div class="mb-seg" style="position:absolute;left:0;bottom:${bottom}%;height:${h}%;background:${colorOf.get(name) || "#D64550"}" title="${escapeHtml(name)}：${fmtInt(val)}">${label}</div>`;
       negCum += mag;
     }
-    const zeroLine = maxNeg > 0 ? `<div class="stk-zero" style="bottom:${zeroPct}%"></div>` : "";
+    const zeroLine = hasNeg ? `<div class="stk-zero" style="bottom:${zeroPct}%"></div>` : "";
     col.innerHTML =
       `<div class="mb-val">${total ? fmtInt(total) : ""}</div>` +
       `<div class="mb-track">${zeroLine}${inner}</div>` +
@@ -4119,16 +4124,15 @@ function incBuildMonthBars(monthTotals, monthCat, colorOf, year) {
     els.incMonthBars.appendChild(col);
   }
   // Grand total column, matching the yearly total shown at the top.
-  // Shares the monthly baseline: full bar when positive-only, otherwise a
-  // zero-axis bar scaled by maxSide like the months.
+  // Shares the monthly baseline (bottom when positive-only, 15% otherwise).
   const grand = round2(monthTotals.reduce((a, b) => a + b, 0));
   const tot = document.createElement("div");
   tot.className = "mb-col mb-total";
-  const totZero = maxNeg > 0 ? `<div class="stk-zero" style="bottom:${zeroPct}%"></div>` : "";
-  const fill = maxNeg > 0
+  const totZero = hasNeg ? `<div class="stk-zero" style="bottom:${zeroPct}%"></div>` : "";
+  const fill = hasNeg
     ? (grand >= 0
-      ? `<div class="mb-total-fill" style="top:auto;bottom:${zeroPct}%;height:${(grand / maxSide) * scalePct}%"></div>`
-      : `<div class="mb-total-fill neg" style="top:auto;bottom:${zeroPct - (Math.abs(grand) / maxSide) * scalePct}%;height:${(Math.abs(grand) / maxSide) * scalePct}%"></div>`)
+      ? `<div class="mb-total-fill" style="top:auto;bottom:${zeroPct}%;height:${(grand / maxPos) * posScale}%"></div>`
+      : `<div class="mb-total-fill neg" style="top:auto;bottom:${zeroPct - (Math.abs(grand) / maxNeg) * negScale}%;height:${(Math.abs(grand) / maxNeg) * negScale}%"></div>`)
     : `<div class="mb-total-fill" style="top:auto;bottom:${zeroPct}%;height:100%"></div>`;
   tot.innerHTML =
     `<div class="mb-val mb-total-val">${fmtInt(grand)}</div>` +

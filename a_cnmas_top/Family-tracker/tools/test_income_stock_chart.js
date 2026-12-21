@@ -243,14 +243,16 @@ async function main() {
     assert.match(monthCols[12].innerHTML, /总计|合计/);
     assert.ok(monthCols[12].innerHTML.includes("合计") && monthCols[12].innerHTML.includes("1595"), monthCols[12].innerHTML);
     assert.ok(monthCols[12].innerHTML.includes("mb-total-fill"));
-    // Mixed-sign year: max negative is 200 (4月 stock loss), max positive month is 1000,
-    // so the zero axis sits at 200/1200 = 16.67% instead of half height (bars no longer float).
-    const zeroPct = (200 / 1200) * 100;
-    assert.ok(monthCols[0].innerHTML.includes(`bottom:${zeroPct}%`), "zero axis sits above the bottom only for negatives");
-    assert.ok(monthCols[0].innerHTML.includes(`bottom:${zeroPct}%;height:${(1000 / 1200) * 100}%`),
-      "positive bars stack from the low zero axis");
-    assert.ok(monthCols[12].innerHTML.includes(`mb-total-fill" style="top:auto;bottom:${zeroPct}%;height:`),
+    // Mixed-sign year: positives use 85% of the track above a 15% zero axis
+    // (independent of how big the negative amounts are), so bars never float.
+    assert.ok(monthCols[0].innerHTML.includes("bottom:15%"), "zero axis fixed at 15% for mixed-sign years");
+    assert.ok(monthCols[0].innerHTML.includes("bottom:15%;height:85%"),
+      "positive bars fill the 85% band above the zero axis");
+    assert.ok(monthCols[3].innerHTML.includes("height:15%"),
+      "largest negative month uses the 15% band below the zero axis");
+    assert.ok(monthCols[12].innerHTML.includes("mb-total-fill"),
       "total column shares the zero axis in a mixed-sign year");
+
     // Month bars are clickable: clicking 1月 shows only category totals below the chart.
     assert.equal(monthCols[0].dataset.month, "0");
     assert.equal(monthCols[12].dataset.month, undefined, "合计 column is not a month");
@@ -289,6 +291,17 @@ async function main() {
       assert.ok(rows[2].classes.has("inc-month-detail-total"));
       assert.ok(rows[2].innerHTML.includes("合计") && rows[2].innerHTML.includes("-25.00"));
     }
+    // Huge loss (5000) must not lift the positive bars into mid-air.
+    const mixedStockRecords = context.stockRecords.slice();
+    context.stockRecords = [
+      trade("loss-buy", "2025-12-20", -100, -10000),
+      trade("loss-sell", "2026-01-01", 100, 5000),
+    ];
+    context.incRenderChart();
+    assert.ok(els.incMonthBars.children[0].innerHTML.includes("bottom:15%;height:85%"),
+      "positive bars stay on the low zero axis regardless of loss size");
+    context.stockRecords = mixedStockRecords;
+    context.incRenderChart();
     // Positive-only year: bars start from the bottom (no 50% zero axis), and the
     // 合计 column fills the whole track just like the months share the bottom axis.
     context.incomeRecords = [
