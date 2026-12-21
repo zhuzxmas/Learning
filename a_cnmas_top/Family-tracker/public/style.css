@@ -1397,8 +1397,13 @@ body.info-modal-open { overflow: hidden; }
   pointer-events: none;
   text-shadow: 0 0 2px rgba(0,0,0,0.35);
 }
+/* Income chart tab: breathing room between each chart section */
+#incTabChart .chart-cell + .chart-cell {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
 /* Income group pie (bottom of the income chart tab) */
-.inc-group-pie-cell { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
 .inc-group-pie { cursor: pointer; }
 .inc-group-row {
   width: 100%;
