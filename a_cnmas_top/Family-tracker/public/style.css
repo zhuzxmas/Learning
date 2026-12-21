@@ -1370,6 +1370,23 @@ body.info-modal-open { overflow: hidden; }
   overflow: hidden;
 }
 .mb-seg:first-child { border-radius: 3px 3px 0 0; }
+.mb-col.mb-month { cursor: pointer; border-radius: 4px; }
+.mb-col.mb-month:hover { background: rgba(17, 141, 255, 0.06); }
+.mb-col.mb-month:focus-visible { outline: 2px solid #118DFF; outline-offset: 2px; }
+.mb-col.mb-active { background: rgba(17, 141, 255, 0.1); }
+.mb-col.mb-active .mb-name { color: #118DFF; font-weight: 700; }
+.mb-total-fill.neg { background: #D64550; }
+.inc-month-details { margin-top: 14px; padding-top: 12px; border-top: 1px solid #ddd; }
+.inc-month-details-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.inc-month-details-head h3 { margin: 0; font-size: 15px; }
+.inc-month-details-table-wrap { margin-top: 8px; overflow-x: auto; }
+.inc-month-details-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.inc-month-details-table th, .inc-month-details-table td { padding: 8px 10px; border-bottom: 1px solid #eee; text-align: left; white-space: nowrap; }
+.inc-month-details-table th { color: #555; background: #f7f9fb; }
+.inc-month-details-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.inc-month-details-table .legend-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; }
+.inc-month-details-table .inc-month-detail-total td { font-weight: 700; border-top: 2px solid #ddd; border-bottom: none; }
+.inc-month-details-table .inc-month-neg { color: var(--red); }
 .mb-seg-label {
   font-size: 10px;
   line-height: 1;

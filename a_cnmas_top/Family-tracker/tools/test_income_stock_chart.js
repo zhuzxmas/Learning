@@ -44,7 +44,7 @@ class GroupElement extends Element {
 }
 const els = Object.fromEntries(["incChartYear", "incChartTitle", "incChartTotal",
   "incChartEmpty", "incWaterfall", "incMonthBars", "incCatLegend",
-  "incGroupPie", "incGroupLegend", "incGroupNegNote", "incGroupDetails"].map((key) => [key, new GroupElement()]));
+  "incGroupPie", "incGroupLegend", "incGroupNegNote", "incGroupDetails", "incMonthDetails"].map((key) => [key, new GroupElement()]));
 const context = vm.createContext({
   StockRealization, els, document: { createElement: () => new GroupElement() },
   incomeRecords: [], stockRecords: [], incomeLoaded: true, stockLoaded: false,
@@ -60,7 +60,8 @@ for (const name of ["stkSortTrades", "stkDeriveClosedCycles", "stkDeriveRealized
   "stkRealizedRows", "stkRecordTotal", "stkRealizedSortKey", "stkRealizedYear",
   "stkIsGeneratedIncome", "stkRealizedByYearAccount", "stkReadLatestRecords",
   "incChartRows", "incYears", "incRenderChart", "incLoadChart", "incBuildCatLegend",
-  "incBuildMonthBars", "incBuildWaterfall", "incRender"]) {
+  "incBuildMonthBars", "incBuildWaterfall", "incHideMonthDetails", "incBuildMonthDetails",
+  "incToggleMonth", "incRender"]) {
   const match = app.match(new RegExp(`^(?:async )?function ${name}\\([^]*?^}`, "m"));
   assert.ok(match, name);
   vm.runInContext(match[0], context);
@@ -181,7 +182,7 @@ async function main() {
     { id: "bonus", title: "项目奖金收入", date: "2026-02-01", netAmount: 500 },
     { id: "invest", title: "理财收益", date: "2026-03-01", netAmount: 320 },
     { id: "refund", title: "看病报销", date: "2026-05-01", netAmount: -30 },
-    { id: "xianyu", title: "闲鱼卖出", date: "2026-06-01", netAmount: 5 },
+    { id: "xianyu", title: "闲鱼卖出", date: "2026-05-15", netAmount: 5 },
   ];
   context.stockRecords = [
     trade("loss-buy", "2026-03-20", -100, -1000),
@@ -242,9 +243,96 @@ async function main() {
     assert.match(monthCols[12].innerHTML, /总计|合计/);
     assert.ok(monthCols[12].innerHTML.includes("合计") && monthCols[12].innerHTML.includes("1595"), monthCols[12].innerHTML);
     assert.ok(monthCols[12].innerHTML.includes("mb-total-fill"));
+    // Year has negative categories (看病报销 -30, 股票投资收入 -200): 50% zero axis kept
+    // and the 合计 column is scaled from that zero axis, not a detached full bar.
+    assert.ok(monthCols[0].innerHTML.includes("bottom:50%"), "zero axis kept for mixed-sign year");
+    assert.match(monthCols[12].innerHTML, /mb-total-fill" style="top:auto;bottom:50%;height:/,
+      "total column shares the zero axis in a mixed-sign year");
+    // Month bars are clickable: clicking 1月 shows only category totals below the chart.
+    assert.equal(monthCols[0].dataset.month, "0");
+    assert.equal(monthCols[12].dataset.month, undefined, "合计 column is not a month");
+    assert.equal(els.incMonthDetails.classes.has("hidden"), true);
+    monthCols[0].onclick();
+    assert.equal(els.incMonthDetails.classes.has("hidden"), false);
+    assert.ok(els.incMonthDetails.children[0].innerHTML.includes("2026年1月 收入分类"));
+    {
+      const rows = els.incMonthDetails.children[1].children[0].children[1].children;
+      // 1月: 工资收入 1000 only.
+      assert.equal(rows.length, 2, "one category plus 合计");
+      assert.ok(rows[0].innerHTML.includes("工资收入") && rows[0].innerHTML.includes("1000.00"));
+      assert.ok(rows[1].classes.has("inc-month-detail-total"));
+      assert.ok(rows[1].innerHTML.includes("合计") && rows[1].innerHTML.includes("1000.00"));
+    }
+    assert.ok(monthCols[0].classes.has("mb-active"));
+    assert.equal(monthCols[0].attrs["aria-expanded"], "true");
+    // Clicking the same month collapses; clicking another month switches.
+    monthCols[0].onclick();
+    assert.equal(els.incMonthDetails.classes.has("hidden"), true);
+    assert.ok(!monthCols[0].classes.has("mb-active"));
+    monthCols[1].onclick();
+    assert.equal(els.incMonthDetails.classes.has("hidden"), false);
+    assert.ok(els.incMonthDetails.children[0].innerHTML.includes("2026年2月 收入分类"));
+    assert.ok(els.incMonthDetails.children[1].children[0].children[1].children[0].innerHTML.includes("项目奖金收入"));
+    monthCols[2].onclick();
+    assert.ok(els.incMonthDetails.children[0].innerHTML.includes("2026年3月 收入分类"));
+    // 5月 mixes 闲鱼卖出 5 and 看病报销 -30: negative value listed and marked red.
+    monthCols[4].onclick();
+    {
+      const rows = els.incMonthDetails.children[1].children[0].children[1].children;
+      assert.equal(rows.length, 3, "two categories plus 合计");
+      assert.ok(rows[0].innerHTML.includes("闲鱼卖出") && rows[0].innerHTML.includes("5.00"));
+      assert.ok(rows[1].innerHTML.includes("看病报销") && rows[1].innerHTML.includes("-30.00") &&
+        rows[1].innerHTML.includes("inc-month-neg"));
+      assert.ok(rows[2].classes.has("inc-month-detail-total"));
+      assert.ok(rows[2].innerHTML.includes("合计") && rows[2].innerHTML.includes("-25.00"));
+    }
+    // Positive-only year: bars start from the bottom (no 50% zero axis), and the
+    // 合计 column fills the whole track just like the months share the bottom axis.
+    context.incomeRecords = [
+      { id: "only", title: "工资收入", date: "2026-07-01", netAmount: 700 },
+    ];
+    context.stockRecords = [];
+    context.incRenderChart();
+    {
+      const cols = els.incMonthBars.children;
+      assert.ok(cols[6].innerHTML.includes("bottom:0%;height:100%"), cols[6].innerHTML);
+      assert.ok(!cols[6].innerHTML.includes("stk-zero"), "no 50% zero axis for positive-only year");
+      assert.ok(cols[12].innerHTML.includes("mb-total-fill")
+        && cols[12].innerHTML.includes('class="mb-total-fill"')
+        && !cols[12].innerHTML.includes("stk-zero"));
+    }
+    context.incomeRecords = [
+      { id: "salary", title: "工资收入", date: "2026-01-01", netAmount: 1000 },
+      { id: "bonus", title: "项目奖金收入", date: "2026-02-01", netAmount: 500 },
+      { id: "invest", title: "理财收益", date: "2026-03-01", netAmount: 320 },
+      { id: "refund", title: "看病报销", date: "2026-05-01", netAmount: -30 },
+      { id: "xianyu", title: "闲鱼卖出", date: "2026-05-15", netAmount: 5 },
+    ];
+    context.stockRecords = [
+      trade("loss-buy", "2026-03-20", -100, -1000),
+      trade("loss-sell", "2026-04-01", 100, 800),
+    ];
+    context.incRenderChart();
+    const monthCols2 = els.incMonthBars.children;
     // Clicking the selected group again collapses the details.
     const otherRow = els.incGroupLegend.children.find((r) => r.dataset.group === "其他");
-    otherRow.onclick();
+    // Selected month details persist across a re-render of the same year.
+    const monthCols3 = els.incMonthBars.children;
+    monthCols3[0].onclick();
+    assert.equal(els.incMonthDetails.classes.has("hidden"), false);
+    context.incRenderChart();
+    assert.equal(els.incMonthDetails.classes.has("hidden"), false);
+    assert.ok(els.incMonthDetails.children[0].innerHTML.includes("2026年1月 收入分类"));
+    // Switching the year clears the selected month.
+    context.incomeRecords.push({ id: "old", title: "工资收入", date: "2025-06-01", netAmount: 800 });
+    context.incChartYearVal = "2025";
+    context.incRenderChart();
+    assert.equal(vm.runInContext("incChartYearVal", context), "2025");
+    assert.equal(els.incMonthDetails.classes.has("hidden"), true);
+    context.incChartYearVal = "2026";
+    context.incRenderChart();
+    els.incGroupLegend.children.find((r) => r.dataset.group === "其他").onclick();
+    els.incGroupLegend.children.find((r) => r.dataset.group === "其他").onclick();
     assert.equal(sel(), null);
     assert.equal(els.incGroupDetails.classes.has("hidden"), true);
   }

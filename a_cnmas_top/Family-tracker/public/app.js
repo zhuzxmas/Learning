@@ -394,6 +394,7 @@ const els = {
   incWaterfall: $("incWaterfall"),
   incMonthBars: $("incMonthBars"),
   incCatLegend: $("incCatLegend"),
+  incMonthDetails: $("incMonthDetails"),
   incGroupPie: $("incGroupPie"),
   incGroupLegend: $("incGroupLegend"),
   incGroupNegNote: $("incGroupNegNote"),
@@ -3693,6 +3694,7 @@ function incRenderChart() {
     els.incWaterfall.innerHTML = "";
     els.incMonthBars.innerHTML = "";
     els.incCatLegend.innerHTML = "";
+    incHideMonthDetails();
     if (els.incGroupPie) {
       els.incGroupPie.style.background = "";
       els.incGroupLegend.innerHTML = "";
@@ -3715,7 +3717,11 @@ function incRenderChart() {
   }
 
   const year = incChartYearVal;
-  if (year !== incGroupYear) { incGroupYear = year; incGroupSelected = null; }
+  if (year !== incGroupYear) {
+    const hadPriorteYear = incGroupYear !== null;
+    incGroupYear = year; incGroupSelected = null;
+    if (hadPriorteYear) incMonthSelected = null;
+  }
   const rows = chartRows.filter((r) => r.date && r.date.slice(0, 4) === year);
   const monthTotals = new Array(12).fill(0);
   const catTotals = new Map();       // name -> total (for legend ordering)
@@ -3735,7 +3741,7 @@ function incRenderChart() {
 
   const has = rows.length > 0;
   els.incChartEmpty.classList.toggle("hidden", has);
-  if (!has) { els.incWaterfall.innerHTML = ""; els.incMonthBars.innerHTML = ""; els.incCatLegend.innerHTML = ""; incBuildGroupPie(catTotals); return; }
+  if (!has) { els.incWaterfall.innerHTML = ""; els.incMonthBars.innerHTML = ""; els.incCatLegend.innerHTML = ""; incHideMonthDetails(); incBuildGroupPie(catTotals); return; }
 
   // Stable color map ordered by descending total.
   const catOrder = [...catTotals.entries()].sort((a, b) => b[1] - a[1]).map((e) => e[0]);
@@ -3745,8 +3751,13 @@ function incRenderChart() {
   stkBuildWaterfall(els.incWaterfall,
     monthTotals.map((val, i) => ({ name: MONTH_LABELS[i], val })),
     { labelSuffix: "" });
-  incBuildMonthBars(monthTotals, monthCat, colorOf);
+  incBuildMonthBars(monthTotals, monthCat, colorOf, year);
   incBuildCatLegend(catOrder, catTotals, colorOf);
+  if (incMonthSelected !== null && monthCat[incMonthSelected]) {
+    incBuildMonthDetails(monthCat, colorOf, monthTotals, incMonthSelected, year);
+  } else {
+    incHideMonthDetails();
+  }
   incBuildGroupPie(catTotals);
 }
 
@@ -3769,6 +3780,7 @@ function incGroupOf(title) { return INC_GROUP_MAP.get(title) || title; }
 
 let incGroupYear = null;       // year the current group selection belongs to
 let incGroupSelected = null;   // selected group name (null = default largest)
+let incMonthSelected = null;   // selected month (0..11) in the stacked chart, null = none
 
 // Aggregate income-category totals into groups:
 // [{ name, val, slices: [{ name, val }] }] sorted by val descending.
@@ -3981,26 +3993,104 @@ function incBuildWaterfall(monthTotals, grand) {
   els.incWaterfall.appendChild(tot);
 }
 
+function incHideMonthDetails() {
+  if (!els.incMonthDetails) return;
+  els.incMonthDetails.innerHTML = "";
+  els.incMonthDetails.classList.add("hidden");
+}
+
+// Detail list below the stacked chart for the clicked month: category totals only.
+function incBuildMonthDetails(monthCat, colorOf, monthTotals, monthIndex, year) {
+  if (!els.incMonthDetails) return;
+  const month = monthCat[monthIndex];
+  if (!month || !month.size) { incHideMonthDetails(); return; }
+  const total = round2(monthTotals[monthIndex] || 0);
+  els.incMonthDetails.innerHTML = "";
+  const head = document.createElement("div");
+  head.className = "inc-month-details-head";
+  head.innerHTML =
+    `<h3>${escapeHtml(year)}年${monthIndex + 1}月 收入分类</h3>` +
+    `<span class="muted">合计 ${fmtAmount(total)}</span>`;
+  els.incMonthDetails.appendChild(head);
+  const wrap = document.createElement("div");
+  wrap.className = "inc-month-details-table-wrap";
+  const table = document.createElement("table");
+  table.className = "inc-month-details-table";
+  const thead = document.createElement("thead");
+  thead.innerHTML = `<tr><th>分类</th><th class="num">金额</th></tr>`;
+  const tbody = document.createElement("tbody");
+  const rows = [...month.entries()].sort((a, b) => b[1] - a[1]);
+  for (const [name, val] of rows) {
+    const tr = document.createElement("tr");
+    tr.innerHTML =
+      `<td><span class="legend-dot" style="background:${colorOf.get(name) || "#118DFF"}"></span>${escapeHtml(name)}</td>` +
+      `<td class="num${val < 0 ? " inc-month-neg" : ""}">${fmtAmount(val)}</td>`;
+    tbody.appendChild(tr);
+  }
+  const totalTr = document.createElement("tr");
+  totalTr.className = "inc-month-detail-total";
+  totalTr.innerHTML = `<td>合计</td><td class="num">${fmtAmount(total)}</td>`;
+  tbody.appendChild(totalTr);
+  table.appendChild(thead);
+  table.appendChild(tbody);
+  wrap.appendChild(table);
+  els.incMonthDetails.appendChild(wrap);
+  els.incMonthDetails.classList.remove("hidden");
+}
+
+function incToggleMonth(monthIndex) {
+  incMonthSelected = incMonthSelected === monthIndex ? null : monthIndex;
+  for (const col of els.incMonthBars.children) {
+    if (!col.dataset || col.dataset.month === undefined) continue;
+    const on = Number(col.dataset.month) === incMonthSelected;
+    col.classList.toggle("mb-active", on);
+    col.setAttribute("aria-expanded", on ? "true" : "false");
+  }
+  if (incMonthSelected === null || !els.incMonthDetails) { incHideMonthDetails(); return; }
+  const month = incMonthBarsLast ? incMonthBarsLast.monthCat[incMonthSelected] : null;
+  if (!month || !month.size) { incHideMonthDetails(); return; }
+  incBuildMonthDetails(incMonthBarsLast.monthCat, incMonthBarsLast.colorOf,
+    incMonthBarsLast.monthTotals, incMonthSelected, incMonthBarsLast.year);
+}
+
+let incMonthBarsLast = null;   // last rendered month-bar inputs, for click details
+
 // Chart 2: per-month stacked bar, colored by income category.
-function incBuildMonthBars(monthTotals, monthCat, colorOf) {
+// Positive-only years sit on the bottom axis; years with any negative category
+// keep a 50% zero axis (positive up, negative down). The 合计 column shares the
+// same baseline so it no longer appears detached from the monthly bars.
+function incBuildMonthBars(monthTotals, monthCat, colorOf, year) {
+  if (year === undefined) year = incChartYearVal;
   let maxSide = 1;
+  let hasNegative = false;
   for (const m of monthCat) {
     let pos = 0, neg = 0;
-    for (const v of m.values()) { if (v >= 0) pos += v; else neg += -v; }
+    for (const v of m.values()) {
+      if (v >= 0) pos += v;
+      else { neg += -v; hasNegative = true; }
+    }
     maxSide = Math.max(maxSide, pos, neg);
   }
+  incMonthBarsLast = { monthTotals, monthCat, colorOf, year };
+  const zeroPct = hasNegative ? 50 : 0;
+  const scalePct = hasNegative ? 50 : 100;
   const TRACK_PX = 190; // approx track pixel height for label-fit estimation
   els.incMonthBars.innerHTML = "";
   for (let m = 0; m < 12; m++) {
     const total = monthTotals[m];
     const col = document.createElement("div");
-    col.className = "mb-col";
+    col.className = "mb-col mb-month";
+    col.dataset.month = String(m);
+    col.setAttribute("role", "button");
+    col.setAttribute("tabindex", "0");
+    col.setAttribute("aria-expanded", String(incMonthSelected === m));
+    if (incMonthSelected === m) col.classList.add("mb-active");
     const segs = [...monthCat[m].entries()].sort((a, b) => b[1] - a[1]);
     let inner = "";
     let posCum = 0, negCum = 0;
     for (const [name, val] of segs.filter((x) => x[1] >= 0)) {
-      const h = (val / maxSide) * 50;
-      const bottom = 50 + (posCum / maxSide) * 50;
+      const h = (val / maxSide) * scalePct;
+      const bottom = zeroPct + (posCum / maxSide) * scalePct;
       const px = (val / maxSide) * (TRACK_PX / 2);
       const label = px >= 16 ? `<span class="mb-seg-label">${fmtInt(val)}</span>` : "";
       inner += `<div class="mb-seg" style="position:absolute;left:0;bottom:${bottom}%;height:${h}%;background:${colorOf.get(name) || "#118DFF"}" title="${escapeHtml(name)}：${fmtInt(val)}">${label}</div>`;
@@ -4008,26 +4098,39 @@ function incBuildMonthBars(monthTotals, monthCat, colorOf) {
     }
     for (const [name, val] of segs.filter((x) => x[1] < 0)) {
       const mag = -val;
-      const h = (mag / maxSide) * 50;
-      const bottom = 50 - ((negCum + mag) / maxSide) * 50;
+      const h = (mag / maxSide) * scalePct;
+      const bottom = zeroPct - ((negCum + mag) / maxSide) * scalePct;
       const px = (mag / maxSide) * (TRACK_PX / 2);
       const label = px >= 16 ? `<span class="mb-seg-label">${fmtInt(val)}</span>` : "";
       inner += `<div class="mb-seg" style="position:absolute;left:0;bottom:${bottom}%;height:${h}%;background:${colorOf.get(name) || "#D64550"}" title="${escapeHtml(name)}：${fmtInt(val)}">${label}</div>`;
       negCum += mag;
     }
+    const zeroLine = hasNegative ? `<div class="stk-zero" style="bottom:${zeroPct}%"></div>` : "";
     col.innerHTML =
       `<div class="mb-val">${total ? fmtInt(total) : ""}</div>` +
-      `<div class="mb-track"><div class="stk-zero" style="bottom:50%"></div>${inner}</div>` +
+      `<div class="mb-track">${zeroLine}${inner}</div>` +
       `<div class="mb-name">${MONTH_LABELS[m]}</div>`;
+    col.onclick = () => incToggleMonth(m);
+    col.onkeydown = (ev) => {
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); incToggleMonth(m); }
+    };
     els.incMonthBars.appendChild(col);
   }
   // Grand total column, matching the yearly total shown at the top.
+  // Shares the monthly baseline: full bar when positive-only, otherwise a
+  // zero-axis bar scaled by maxSide like the months.
   const grand = round2(monthTotals.reduce((a, b) => a + b, 0));
   const tot = document.createElement("div");
   tot.className = "mb-col mb-total";
+  const totZero = hasNegative ? `<div class="stk-zero" style="bottom:${zeroPct}%"></div>` : "";
+  const fill = hasNegative
+    ? (grand >= 0
+      ? `<div class="mb-total-fill" style="top:auto;bottom:${zeroPct}%;height:${(grand / maxSide) * scalePct}%"></div>`
+      : `<div class="mb-total-fill neg" style="top:auto;bottom:${zeroPct - (Math.abs(grand) / maxSide) * scalePct}%;height:${(Math.abs(grand) / maxSide) * scalePct}%"></div>`)
+    : `<div class="mb-total-fill"></div>`;
   tot.innerHTML =
     `<div class="mb-val mb-total-val">${fmtInt(grand)}</div>` +
-    `<div class="mb-track"><div class="mb-total-fill"></div></div>` +
+    `<div class="mb-track">${totZero}${fill}</div>` +
     `<div class="mb-name">合计</div>`;
   els.incMonthBars.appendChild(tot);
 }
