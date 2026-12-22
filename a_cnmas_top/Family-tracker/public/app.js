@@ -1208,6 +1208,25 @@ function syncStickyNavOffsets() {
   if (stockTabs && stockTabs.offsetHeight) {
     document.documentElement.style.setProperty("--stock-tabs-height", stockTabs.offsetHeight + "px");
   }
+  // Secondary modules: record each module's tab bar height for its list offset.
+  const healthSub = document.querySelector("#healthApp > .sub-switch");
+  if (healthSub && healthSub.offsetHeight) {
+    document.documentElement.style.setProperty("--hea-sub-height", healthSub.offsetHeight + "px");
+  }
+  [
+    ["#investApp > .tabs", "--inv-tabs-height"],
+    ["#borrowApp > .tabs", "--brw-tabs-height"],
+    ["#cardsApp > .tabs", "--svc-tabs-height"],
+    ["#celineApp > .tabs", "--cel-tabs-height"],
+    ["#remindersApp > .tabs", "--rem-tabs-height"],
+    ["#medicalApp > .tabs", "--med-tabs-height"],
+    ["#vehicleApp > .tabs", "--veh-tabs-height"],
+    ["#hwSub > .tabs", "--hw-tabs-height"],
+    ["#hbSub > .tabs", "--hb-tabs-height"],
+  ].forEach(([sel, prop]) => {
+    const el = document.querySelector(sel);
+    if (el && el.offsetHeight) document.documentElement.style.setProperty(prop, el.offsetHeight + "px");
+  });
 }
 
 const DEEP_LINK_KEY = "familyTrackerDeepLink";
@@ -2720,6 +2739,58 @@ function listFilterSet(key, panel, btn, open, activeCount) {
   try { sessionStorage.setItem(key, open ? "1" : "0"); } catch {}
   listFilterApply(panel, btn, open, activeCount);
 }
+
+// Generic collapsible list-filter controller used by the secondary modules
+// (理财/借还款/储值卡/Celine/生活提醒/看病/车辆保养/健康体重与血压). Each list
+// gets its own remembered open state and active-filter count.
+const listFilterRegistry = {};
+function listFilterRegister(name, key, panelId, toggleId) {
+  listFilterRegistry[name] = {
+    key,
+    panelId,
+    toggleId,
+    activeCount: 0,
+    isOpen() { return listFilterIsOpen(key); },
+    apply(open) {
+      const panel = document.getElementById(panelId);
+      const btn = document.getElementById(toggleId);
+      listFilterApply(panel, btn, open, this.activeCount);
+    },
+    set(open) {
+      const panel = document.getElementById(panelId);
+      const btn = document.getElementById(toggleId);
+      listFilterSet(key, panel, btn, open, this.activeCount);
+    },
+    sync() { this.apply(this.isOpen()); },
+    init() {
+      this.apply(this.isOpen());
+      const btn = document.getElementById(toggleId);
+      if (btn) btn.onclick = () => this.set(!this.isOpen());
+    },
+  };
+  return listFilterRegistry[name];
+}
+function listFilterFor(name, activeCount) {
+  const c = listFilterRegistry[name];
+  if (!c) return;
+  c.activeCount = activeCount;
+  c.sync();
+}
+function listFilterInit(name) {
+  const c = listFilterRegistry[name];
+  if (c) c.init();
+}
+
+// Register the secondary list filter panels (called once at boot).
+listFilterRegister("inv", "familyTrackerInvestFilterOpen", "invFilterPanel", "invFilterToggle");
+listFilterRegister("brw", "familyTrackerBorrowFilterOpen", "brwFilterPanel", "brwFilterToggle");
+listFilterRegister("svc", "familyTrackerCardsFilterOpen", "svcFilterPanel", "svcFilterToggle");
+listFilterRegister("cel", "familyTrackerCelineFilterOpen", "celFilterPanel", "celFilterToggle");
+listFilterRegister("rem", "familyTrackerRemindersFilterOpen", "remFilterPanel", "remFilterToggle");
+listFilterRegister("med", "familyTrackerMedicalFilterOpen", "medFilterPanel", "medFilterToggle");
+listFilterRegister("veh", "familyTrackerVehicleFilterOpen", "vehFilterPanel", "vehFilterToggle");
+listFilterRegister("hw", "familyTrackerHealthWeightFilterOpen", "hwFilterPanel", "hwFilterToggle");
+listFilterRegister("hb", "familyTrackerHealthBpFilterOpen", "hbFilterPanel", "hbFilterToggle");
 
 const SPENDING_FILTER_OPEN_KEY = "familyTrackerSpendingFilterOpen";
 function spendingFilterIsOpen() { return listFilterIsOpen(SPENDING_FILTER_OPEN_KEY); }
@@ -9633,6 +9704,8 @@ function remRender() {
     els.remRecordCount.textContent = `${active} 项待提醒 / 共 ${reminderRecords.length} 项`;
   }
   if (els.remEmptyHint) els.remEmptyHint.classList.toggle("hidden", rows.length !== 0);
+  // Reflect active filter count on the sticky filter toggle.
+  listFilterFor("rem", (query ? 1 : 0) + (remShowDone ? 1 : 0));
   els.remBody.innerHTML = "";
   for (const { rec, next } of rows) {
     const tr = document.createElement("tr");
@@ -9685,6 +9758,7 @@ function remWireEvents() {
   els.remTabListBtn.onclick = () => { remRenderImportantDates(); remSwitchTab("list"); };
   els.remTabAddBtn.onclick = () => { remResetForm(); remSwitchTab("add"); };
   els.remTabSettingsBtn.onclick = () => remSwitchTab("settings");
+  listFilterInit("rem");
   els.remForm.addEventListener("submit", remOnSubmit);
   els.remCancelBtn.onclick = () => { remResetForm(); remSwitchTab("list"); };
   els.remAddCategoryBtn.onclick = remAddCategory;
@@ -10257,6 +10331,8 @@ function medRender() {
   els.medClearFilterBtn.classList.toggle("hidden", !anyFilter);
   els.medShowAllBtn.classList.toggle("hidden", anyFilter || (!limited && !medShowAll));
   els.medShowAllBtn.textContent = medShowAll ? "显示50条" : "显示全部";
+  // Reflect active filter count on the sticky filter toggle.
+  listFilterFor("med", (monthFilter ? 1 : 0) + (q ? 1 : 0));
   els.medEmptyHint.classList.toggle("hidden", view.length !== 0);
 }
 
@@ -10443,6 +10519,7 @@ function medWireEvents() {
   els.medTabAddBtn.onclick = () => medSwitchTab("add");
   els.medTabListBtn.onclick = () => medSwitchTab("list");
   els.medTabChartBtn.onclick = () => medSwitchTab("chart");
+  listFilterInit("med");
 
   els.medForm.addEventListener("submit", medOnSubmit);
   els.medCancelBtn.onclick = medResetForm;
@@ -10779,6 +10856,8 @@ function celRender() {
   els.celClearFilterBtn.classList.toggle("hidden", !anyFilter);
   els.celShowAllBtn.classList.toggle("hidden", anyFilter || (!limited && !celShowAll));
   els.celShowAllBtn.textContent = celShowAll ? "显示50条" : "显示全部";
+  // Reflect active filter count on the sticky filter toggle.
+  listFilterFor("cel", (monthFilter ? 1 : 0) + (q ? 1 : 0));
   els.celEmptyHint.classList.toggle("hidden", view.length !== 0);
 }
 
@@ -10970,6 +11049,7 @@ function celWireEvents() {
   els.celTabAddBtn.onclick = () => celSwitchTab("add");
   els.celTabListBtn.onclick = () => celSwitchTab("list");
   els.celTabChartBtn.onclick = () => celSwitchTab("chart");
+  listFilterInit("cel");
 
   els.celForm.addEventListener("submit", celOnSubmit);
   els.celCancelBtn.onclick = celResetForm;
@@ -11296,6 +11376,8 @@ function brwRender() {
   els.brwClearFilterBtn.classList.toggle("hidden", !anyFilter);
   els.brwShowAllBtn.classList.toggle("hidden", anyFilter || (!limited && !brwShowAll));
   els.brwShowAllBtn.textContent = brwShowAll ? "显示50条" : "显示全部";
+  // Reflect active filter count on the sticky filter toggle.
+  listFilterFor("brw", (monthFilter ? 1 : 0) + (q ? 1 : 0));
   els.brwEmptyHint.classList.toggle("hidden", view.length !== 0);
 }
 
@@ -11369,6 +11451,7 @@ function brwWireEvents() {
   els.brwTabAddBtn.onclick = () => brwSwitchTab("add");
   els.brwTabListBtn.onclick = () => brwSwitchTab("list");
   els.brwTabChartBtn.onclick = () => brwSwitchTab("chart");
+  listFilterInit("brw");
 
   els.brwForm.addEventListener("submit", brwOnSubmit);
   els.brwCancelBtn.onclick = brwResetForm;
@@ -11605,6 +11688,8 @@ function invRender() {
   els.invClearFilterBtn.classList.toggle("hidden", !anyFilter);
   els.invShowAllBtn.classList.toggle("hidden", anyFilter || (!limited && !invShowAll));
   els.invShowAllBtn.textContent = invShowAll ? "显示50条" : "显示全部";
+  // Reflect active filter count on the sticky filter toggle.
+  listFilterFor("inv", (monthFilter ? 1 : 0) + (q ? 1 : 0));
   els.invEmptyHint.classList.toggle("hidden", view.length !== 0);
 }
 
@@ -11748,6 +11833,7 @@ function invWireEvents() {
   els.invTabAddBtn.onclick = () => invSwitchTab("add");
   els.invTabListBtn.onclick = () => invSwitchTab("list");
   els.invTabChartBtn.onclick = () => invSwitchTab("chart");
+  listFilterInit("inv");
 
   els.invForm.addEventListener("submit", invOnSubmit);
   els.invCancelBtn.onclick = invResetForm;
@@ -12013,6 +12099,8 @@ function svcRender() {
   els.svcClearFilterBtn.classList.toggle("hidden", !anyFilter);
   els.svcShowAllBtn.classList.toggle("hidden", anyFilter || (!limited && !svcShowAll));
   els.svcShowAllBtn.textContent = svcShowAll ? "显示50条" : "显示全部";
+  // Reflect active filter count on the sticky filter toggle.
+  listFilterFor("svc", (monthFilter ? 1 : 0) + (q ? 1 : 0));
   els.svcEmptyHint.classList.toggle("hidden", view.length !== 0);
 }
 
@@ -12071,6 +12159,7 @@ function svcWireEvents() {
   els.svcTabAddBtn.onclick = () => svcSwitchTab("add");
   els.svcTabListBtn.onclick = () => svcSwitchTab("list");
   els.svcTabChartBtn.onclick = () => svcSwitchTab("chart");
+  listFilterInit("svc");
 
   els.svcForm.addEventListener("submit", svcOnSubmit);
   els.svcCancelBtn.onclick = svcResetForm;
@@ -12387,6 +12476,8 @@ function vehRender() {
   els.vehClearFilterBtn.classList.toggle("hidden", !anyFilter);
   els.vehShowAllBtn.classList.toggle("hidden", anyFilter || (!limited && !vehShowAll));
   els.vehShowAllBtn.textContent = vehShowAll ? "显示50条" : "显示全部";
+  // Reflect active filter count on the sticky filter toggle.
+  listFilterFor("veh", (monthFilter ? 1 : 0) + (q ? 1 : 0));
   els.vehEmptyHint.classList.toggle("hidden", view.length !== 0);
 }
 
@@ -12533,6 +12624,7 @@ function vehWireEvents() {
   els.vehTabAddBtn.onclick = () => vehSwitchTab("add");
   els.vehTabListBtn.onclick = () => vehSwitchTab("list");
   els.vehTabChartBtn.onclick = () => vehSwitchTab("chart");
+  listFilterInit("veh");
 
   els.vehForm.addEventListener("submit", vehOnSubmit);
   els.vehCancelBtn.onclick = vehResetForm;
@@ -12600,6 +12692,7 @@ function heaSwitchSub(name) {
   els.heaSubBpBtn.classList.toggle("active", !isW);
   els.hwSub.classList.toggle("hidden", !isW);
   els.hbSub.classList.toggle("hidden", isW);
+  syncStickyNavOffsets();
 }
 
 /* --------------------------- shared op helper ---------------------------- */
@@ -12914,6 +13007,8 @@ function hwRender() {
   els.hwClearFilterBtn.classList.toggle("hidden", !anyFilter);
   els.hwShowAllBtn.classList.toggle("hidden", anyFilter || (!limited && !hwShowAll));
   els.hwShowAllBtn.textContent = hwShowAll ? "显示50条" : "显示全部";
+  // Reflect active filter count on the sticky filter toggle.
+  listFilterFor("hw", (monthFilter ? 1 : 0) + (q ? 1 : 0));
   els.hwEmptyHint.classList.toggle("hidden", view.length !== 0);
 }
 
@@ -13296,6 +13391,8 @@ function hbRender() {
   els.hbClearFilterBtn.classList.toggle("hidden", !anyFilter);
   els.hbShowAllBtn.classList.toggle("hidden", anyFilter || (!limited && !hbShowAll));
   els.hbShowAllBtn.textContent = hbShowAll ? "显示50条" : "显示全部";
+  // Reflect active filter count on the sticky filter toggle.
+  listFilterFor("hb", (monthFilter ? 1 : 0) + (q ? 1 : 0));
   els.hbEmptyHint.classList.toggle("hidden", view.length !== 0);
 }
 
@@ -13382,6 +13479,8 @@ function heaWireEvents() {
   };
   els.hbShowAllBtn.onclick = () => { hbShowAll = !hbShowAll; hbRender(); };
   els.hbChartPerson.onchange = () => { hbChartPersonVal = els.hbChartPerson.value; hbRenderChart(); };
+  listFilterInit("hw");
+  listFilterInit("hb");
 }
 
 /* ========================================================================= *

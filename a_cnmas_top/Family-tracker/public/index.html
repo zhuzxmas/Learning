@@ -88,7 +88,7 @@
   <link rel="stylesheet" href="style.css?v=135" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
   <noscript><link rel="stylesheet" href="style.css?v=135" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
-  <link rel="preload" href="app.js?v=9a526df1" as="script" />
+  <link rel="preload" href="app.js?v=4f739d56" as="script" />
 </head>
 <body>
   <header class="topbar">
@@ -1330,16 +1330,19 @@
       <div class="tab-panel" id="medTabList">
       <div class="card">
         <div class="list-controls">
-        <div class="table-head-row">
+        <div class="table-head-row list-filter-head">
           <h2>看病明细</h2>
           <span id="medRecordCount" class="muted"></span>
+          <button type="button" id="medFilterToggle" class="btn btn-ghost list-filter-toggle" aria-expanded="true" aria-controls="medFilterPanel">筛选</button>
         </div>
+        <div class="list-filter-panel" id="medFilterPanel">
         <div class="filter-bar">
           <label for="medFilterDate">按日期：</label>
           <input type="date" id="medFilterDate" />
           <input type="text" id="medSearchInput" placeholder="搜索看病人/事项/备注" />
           <button type="button" id="medClearFilterBtn" class="btn btn-ghost hidden">清除</button>
           <button type="button" id="medShowAllBtn" class="btn btn-ghost hidden">显示全部</button>
+        </div>
         </div>
         </div>
         <div class="table-wrap">
@@ -1450,16 +1453,19 @@
       <div class="tab-panel" id="celTabList">
       <div class="card">
         <div class="list-controls">
-        <div class="table-head-row">
+        <div class="table-head-row list-filter-head">
           <h2>Celine 存钱罐明细</h2>
           <span id="celRecordCount" class="muted"></span>
+          <button type="button" id="celFilterToggle" class="btn btn-ghost list-filter-toggle" aria-expanded="true" aria-controls="celFilterPanel">筛选</button>
         </div>
+        <div class="list-filter-panel" id="celFilterPanel">
         <div class="filter-bar">
           <label for="celFilterDate">按日期：</label>
           <input type="date" id="celFilterDate" />
           <input type="text" id="celSearchInput" placeholder="搜索备注" />
           <button type="button" id="celClearFilterBtn" class="btn btn-ghost hidden">清除</button>
           <button type="button" id="celShowAllBtn" class="btn btn-ghost hidden">显示全部</button>
+        </div>
         </div>
         </div>
         <div class="table-wrap">
@@ -1568,16 +1574,19 @@
       <div class="tab-panel hidden" id="brwTabList">
       <div class="card">
         <div class="list-controls">
-        <div class="table-head-row">
+        <div class="table-head-row list-filter-head">
           <h2>借还款明细</h2>
           <span id="brwRecordCount" class="muted"></span>
+          <button type="button" id="brwFilterToggle" class="btn btn-ghost list-filter-toggle" aria-expanded="true" aria-controls="brwFilterPanel">筛选</button>
         </div>
+        <div class="list-filter-panel" id="brwFilterPanel">
         <div class="filter-bar">
           <label for="brwFilterDate">按日期：</label>
           <input type="date" id="brwFilterDate" />
           <input type="text" id="brwSearchInput" placeholder="搜索对方/备注" />
           <button type="button" id="brwClearFilterBtn" class="btn btn-ghost hidden">清除</button>
           <button type="button" id="brwShowAllBtn" class="btn btn-ghost hidden">显示全部</button>
+        </div>
         </div>
         </div>
         <div class="table-wrap">
@@ -1681,16 +1690,19 @@
       <div class="tab-panel" id="invTabList">
       <div class="card">
         <div class="list-controls">
-        <div class="table-head-row">
+        <div class="table-head-row list-filter-head">
           <h2>理财明细</h2>
           <span id="invRecordCount" class="muted"></span>
+          <button type="button" id="invFilterToggle" class="btn btn-ghost list-filter-toggle" aria-expanded="true" aria-controls="invFilterPanel">筛选</button>
         </div>
+        <div class="list-filter-panel" id="invFilterPanel">
         <div class="filter-bar">
           <label for="invFilterDate">按日期：</label>
           <input type="date" id="invFilterDate" />
           <input type="text" id="invSearchInput" placeholder="搜索产品/备注" />
           <button type="button" id="invClearFilterBtn" class="btn btn-ghost hidden">清除</button>
           <button type="button" id="invShowAllBtn" class="btn btn-ghost hidden">显示全部</button>
+        </div>
         </div>
         </div>
         <div class="table-wrap">
@@ -1757,14 +1769,17 @@
       <div class="tab-panel" id="remTabList">
       <div class="card">
         <div class="list-controls">
-          <div class="table-head-row">
+          <div class="table-head-row list-filter-head">
             <h2>生活提醒</h2>
             <span id="remRecordCount" class="muted"></span>
+          <button type="button" id="remFilterToggle" class="btn btn-ghost list-filter-toggle" aria-expanded="true" aria-controls="remFilterPanel">筛选</button>
           </div>
+          <div class="list-filter-panel" id="remFilterPanel">
           <div class="filter-bar">
             <input type="text" id="remSearchInput" placeholder="搜索标题/备注/分类" />
             <label class="rem-check"><input type="checkbox" id="remShowDone" /> 显示不再提醒</label>
           </div>
+        </div>
         </div>
         <div class="table-wrap">
           <table id="remTable">
@@ -1962,16 +1977,19 @@
       <div class="tab-panel" id="svcTabList">
       <div class="card">
         <div class="list-controls">
-        <div class="table-head-row">
+        <div class="table-head-row list-filter-head">
           <h2>储值卡明细</h2>
           <span id="svcRecordCount" class="muted"></span>
+          <button type="button" id="svcFilterToggle" class="btn btn-ghost list-filter-toggle" aria-expanded="true" aria-controls="svcFilterPanel">筛选</button>
         </div>
+        <div class="list-filter-panel" id="svcFilterPanel">
         <div class="filter-bar">
           <label for="svcFilterDate">按日期：</label>
           <input type="date" id="svcFilterDate" />
           <input type="text" id="svcSearchInput" placeholder="搜索卡名/账户/备注" />
           <button type="button" id="svcClearFilterBtn" class="btn btn-ghost hidden">清除</button>
           <button type="button" id="svcShowAllBtn" class="btn btn-ghost hidden">显示全部</button>
+        </div>
         </div>
         </div>
         <div class="table-wrap">
@@ -2080,16 +2098,19 @@
       <div class="tab-panel" id="vehTabList">
       <div class="card">
         <div class="list-controls">
-        <div class="table-head-row">
+        <div class="table-head-row list-filter-head">
           <h2>保养明细</h2>
           <span id="vehRecordCount" class="muted"></span>
+          <button type="button" id="vehFilterToggle" class="btn btn-ghost list-filter-toggle" aria-expanded="true" aria-controls="vehFilterPanel">筛选</button>
         </div>
+        <div class="list-filter-panel" id="vehFilterPanel">
         <div class="filter-bar">
           <label for="vehFilterDate">按日期：</label>
           <input type="date" id="vehFilterDate" />
           <input type="text" id="vehSearchInput" placeholder="搜索车辆/类型/备注" />
           <button type="button" id="vehClearFilterBtn" class="btn btn-ghost hidden">清除</button>
           <button type="button" id="vehShowAllBtn" class="btn btn-ghost hidden">显示全部</button>
+        </div>
         </div>
         </div>
         <div class="table-wrap">
@@ -2200,16 +2221,19 @@
       <div class="tab-panel" id="hwTabList">
       <div class="card">
         <div class="list-controls">
-        <div class="table-head-row">
+        <div class="table-head-row list-filter-head">
           <h2>体重明细</h2>
           <span id="hwRecordCount" class="muted"></span>
+          <button type="button" id="hwFilterToggle" class="btn btn-ghost list-filter-toggle" aria-expanded="true" aria-controls="hwFilterPanel">筛选</button>
         </div>
+        <div class="list-filter-panel" id="hwFilterPanel">
         <div class="filter-bar">
           <label for="hwFilterDate">按日期：</label>
           <input type="date" id="hwFilterDate" />
           <input type="text" id="hwSearchInput" placeholder="搜索姓名/备注" />
           <button type="button" id="hwClearFilterBtn" class="btn btn-ghost hidden">清除</button>
           <button type="button" id="hwShowAllBtn" class="btn btn-ghost hidden">显示全部</button>
+        </div>
         </div>
         </div>
         <div class="table-wrap">
@@ -2338,16 +2362,19 @@
       <div class="tab-panel" id="hbTabList">
       <div class="card">
         <div class="list-controls">
-        <div class="table-head-row">
+        <div class="table-head-row list-filter-head">
           <h2>血压明细</h2>
           <span id="hbRecordCount" class="muted"></span>
+          <button type="button" id="hbFilterToggle" class="btn btn-ghost list-filter-toggle" aria-expanded="true" aria-controls="hbFilterPanel">筛选</button>
         </div>
+        <div class="list-filter-panel" id="hbFilterPanel">
         <div class="filter-bar">
           <label for="hbFilterDate">按日期：</label>
           <input type="date" id="hbFilterDate" />
           <input type="text" id="hbSearchInput" placeholder="搜索姓名/备注" />
           <button type="button" id="hbClearFilterBtn" class="btn btn-ghost hidden">清除</button>
           <button type="button" id="hbShowAllBtn" class="btn btn-ghost hidden">显示全部</button>
+        </div>
         </div>
         </div>
         <div class="table-wrap">
@@ -2837,6 +2864,6 @@
 <script defer src="solarlunar.min.js"></script>
 <script defer src="reminder-dates.js?v=2"></script>
 <script defer src="page-refresh.js?v=3"></script>
-<script defer src="app.js?v=9a526df1" onerror="StartupTiming.scriptsFailed()"></script>
+<script defer src="app.js?v=4f739d56" onerror="StartupTiming.scriptsFailed()"></script>
 </body>
 </html>

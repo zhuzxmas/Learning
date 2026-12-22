@@ -513,6 +513,58 @@ main.sbt-wide { max-width: min(1400px, 96vw); }
   padding-bottom: 10px;
 }
 .list-filter-panel.hidden { display: none; }
+
+/* Secondary modules: pin each list tab bar below the top bar + mode bar, and
+   keep each sticky list-controls below its tabs (same scheme as spending/income/stock). */
+#investApp > .tabs,
+#borrowApp > .tabs,
+#cardsApp > .tabs,
+#celineApp > .tabs,
+#remindersApp > .tabs,
+#medicalApp > .tabs,
+#vehicleApp > .tabs,
+#healthApp > .sub-switch {
+  position: sticky;
+  top: calc(var(--topbar-height, 57px) + var(--modebar-height, 52px));
+  z-index: 1001;
+  background: var(--bg);
+  padding: 4px 0;
+}
+#hwSub > .tabs,
+#hbSub > .tabs {
+  top: calc(var(--topbar-height, 57px) + var(--modebar-height, 52px) + var(--hea-sub-height, 48px));
+  z-index: 1000;
+}
+#investApp #invTabList .list-controls { top: calc(var(--topbar-height, 57px) + var(--modebar-height, 52px) + var(--inv-tabs-height, 44px)); }
+#borrowApp #brwTabList .list-controls { top: calc(var(--topbar-height, 57px) + var(--modebar-height, 52px) + var(--brw-tabs-height, 44px)); }
+#cardsApp #svcTabList .list-controls { top: calc(var(--topbar-height, 57px) + var(--modebar-height, 52px) + var(--svc-tabs-height, 44px)); }
+#celineApp #celTabList .list-controls { top: calc(var(--topbar-height, 57px) + var(--modebar-height, 52px) + var(--cel-tabs-height, 44px)); }
+#remindersApp #remTabList .list-controls { top: calc(var(--topbar-height, 57px) + var(--modebar-height, 52px) + var(--rem-tabs-height, 44px)); }
+#medicalApp #medTabList .list-controls { top: calc(var(--topbar-height, 57px) + var(--modebar-height, 52px) + var(--med-tabs-height, 44px)); }
+#vehicleApp #vehTabList .list-controls { top: calc(var(--topbar-height, 57px) + var(--modebar-height, 52px) + var(--veh-tabs-height, 44px)); }
+#healthApp #hwTabList .list-controls { top: calc(var(--topbar-height, 57px) + var(--modebar-height, 52px) + var(--hea-sub-height, 48px) + var(--hw-tabs-height, 44px)); }
+#healthApp #hbTabList .list-controls { top: calc(var(--topbar-height, 57px) + var(--modebar-height, 52px) + var(--hea-sub-height, 48px) + var(--hb-tabs-height, 44px)); }
+/* Shared single-line filter heading for every list that has a filter toggle. */
+.list-filter-head h2 { margin: 0; white-space: nowrap; flex: 0 0 auto; }
+.list-filter-head [id$="RecordCount"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#investApp #invTabList .list-controls:has(#invFilterPanel.hidden),
+#borrowApp #brwTabList .list-controls:has(#brwFilterPanel.hidden),
+#cardsApp #svcTabList .list-controls:has(#svcFilterPanel.hidden),
+#celineApp #celTabList .list-controls:has(#celFilterPanel.hidden),
+#remindersApp #remTabList .list-controls:has(#remFilterPanel.hidden),
+#medicalApp #medTabList .list-controls:has(#medFilterPanel.hidden),
+#vehicleApp #vehTabList .list-controls:has(#vehFilterPanel.hidden),
+#healthApp #hwTabList .list-controls:has(#hwFilterPanel.hidden),
+#healthApp #hbTabList .list-controls:has(#hbFilterPanel.hidden) {
+  padding-bottom: 10px;
+}
+
 /* Stock list controls sit below top bar + mode bar + stock tabs. */
 #stockApp #stkTabList .list-controls {
   top: calc(var(--topbar-height, 57px) + var(--modebar-height, 52px) + var(--stock-tabs-height, 44px));
