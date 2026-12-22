@@ -85,6 +85,13 @@ assert.match(css, /#travelApp > \.tabs\s*\{[^}]*top:\s*calc\(var\(--topbar-heigh
   "travel tab bar is pinned below top bar + mode bar");
 assert.match(css, /#travelApp > \.tabs\s*\{[^}]*z-index:\s*1000/s);
 assert.ok(app.includes('setProperty("--travel-tabs-height"'), "travel tab height is synced");
+{
+  const placeSearch = css.match(/\.travel-place-search\s*\{[^}]*z-index:\s*(\d+)/);
+  const placeResults = css.match(/\.travel-place-results\s*\{[^}]*z-index:\s*(\d+)/);
+  assert.ok(placeSearch && placeResults, "travel place search layers exist");
+  assert.ok(Number(placeSearch[1]) < 1000, "place search box sits below the pinned travel tabs");
+  assert.ok(Number(placeResults[1]) > Number(placeSearch[1]), "place results layer above the search box");
+}
 assert.match(app, /tr\.onclick = \(\) => travelOpenDetail\(r\.id\)/);
 assert.match(app, /e\.stopPropagation\(\); travelEdit\(r\.id\)/);
 assert.match(app, /function travelDetailMdHtml\(text\)/);
