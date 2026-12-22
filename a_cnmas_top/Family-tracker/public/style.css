@@ -411,11 +411,14 @@ main.sbt-wide { max-width: min(1400px, 96vw); }
   border-bottom-color: var(--card);
 }
 
-/* Stock tabs: keep every label on one line and scroll horizontally if needed. */
+/* Stock tabs: keep every label on one line and scroll horizontally if needed.
+   They also stick below the top bar + mode bar like the spending/income tabs. */
 #stockApp > .tabs {
   flex-wrap: nowrap;
   overflow-x: auto;
   scrollbar-width: none;
+  top: calc(var(--topbar-height, 57px) + var(--modebar-height, 52px));
+  z-index: 1000;
 }
 #stockApp > .tabs::-webkit-scrollbar { display: none; }
 #stockApp > .tabs .tab-btn { white-space: nowrap; flex: 0 0 auto; }
@@ -467,13 +470,15 @@ main.sbt-wide { max-width: min(1400px, 96vw); }
   flex-wrap: nowrap;
 }
 #spendingApp #tabList .list-filter-head h2,
-#incomeApp #incTabList .list-filter-head h2 {
+#incomeApp #incTabList .list-filter-head h2,
+#stockApp #stkTabList .list-filter-head h2 {
   margin: 0;
   white-space: nowrap;
   flex: 0 0 auto;
 }
 #spendingApp #tabList .list-filter-head #recordCount,
-#incomeApp #incTabList .list-filter-head #incRecordCount {
+#incomeApp #incTabList .list-filter-head #incRecordCount,
+#stockApp #stkTabList .list-filter-head #stkRecordCount {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
@@ -503,10 +508,15 @@ main.sbt-wide { max-width: min(1400px, 96vw); }
   transform: rotate(180deg);
 }
 #spendingApp #tabList .list-controls:has(#spendingFilterPanel.hidden),
-#incomeApp #incTabList .list-controls:has(#incFilterPanel.hidden) {
+#incomeApp #incTabList .list-controls:has(#incFilterPanel.hidden),
+#stockApp #stkTabList .list-controls:has(#stkFilterPanel.hidden) {
   padding-bottom: 10px;
 }
 .list-filter-panel.hidden { display: none; }
+/* Stock list controls sit below top bar + mode bar + stock tabs. */
+#stockApp #stkTabList .list-controls {
+  top: calc(var(--topbar-height, 57px) + var(--modebar-height, 52px) + var(--stock-tabs-height, 44px));
+}
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
 th, td {

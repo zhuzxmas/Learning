@@ -104,7 +104,7 @@ assert.match(css, /\.list-filter-toggle\[aria-expanded="true"\]::after \{[^}]*tr
 assert.match(css, /#spendingApp > \.tabs \{[^}]*top: calc\(var\(--topbar-height/);
 assert.match(css, /#spendingApp #tabList \.list-controls \{[^}]*--spending-tabs-height/);
 // The income list reuses the same collapsible panel classes.
-assert.match(css, /#incomeApp #incTabList \.list-filter-head #incRecordCount \{[^}]*text-overflow: ellipsis;/);
+assert.match(css, /#incomeApp #incTabList \.list-filter-head #incRecordCount[\s,][^}]*text-overflow: ellipsis;/);
 assert.match(css, /#incomeApp #incTabList \.list-controls:has\(#incFilterPanel\.hidden\)/);
 
 // Income markup: toggle + collapsible panel wrap the date and multi-select
@@ -133,5 +133,27 @@ assert.match(app, /els\.incFilterToggle\.onclick = \(\) => \{\s*incFilterSet\(el
 assert.match(app, /incFilterActiveCount =\s*\(monthFilter \? 1 : 0\) \+ incSelYears\.size \+ incSelCats\.size \+ incSelPayees\.size;/);
 assert.ok(app.includes("incFilterApply(incFilterIsOpen())"), "incRenderTable refreshes toggle label");
 assert.ok(app.includes("initIncomeFilter()"), "income filter panel initialized");
+
+// Stock list: same collapsible panel + single-line heading, and the stock tab
+// bar sticks below the top bar + mode bar with the list controls beneath it.
+const stkListHtml = html.slice(html.indexOf('id="stkTabList"'), html.indexOf('id="stkTabChart"'));
+assert.ok(stkListHtml.includes('id="stkFilterToggle"'));
+assert.ok(stkListHtml.includes('aria-controls="stkFilterPanel"'));
+assert.ok(stkListHtml.indexOf('id="stkFilterToggle"') < stkListHtml.indexOf('id="stkFilterPanel"'));
+for (const id of ["stkFilterDate", "stkSearchInput", "stkClearFilterBtn", "stkShowAllBtn", "stkFilterCode", "stkFilterAccount"]) {
+  const stkPanelStart = stkListHtml.indexOf('id="stkFilterPanel"');
+  assert.ok(stkListHtml.indexOf(`id="${id}"`) > stkPanelStart, `${id} stays inside the stock collapsible panel`);
+}
+assert.match(css, /#stockApp > \.tabs \{[^}]*top: calc\(var\(--topbar-height[^}]*--modebar-height/);
+assert.match(css, /#stockApp > \.tabs \{[^}]*z-index: 1000/);
+assert.match(css, /#stockApp #stkTabList \.list-controls \{[^}]*--stock-tabs-height/);
+assert.match(css, /#stockApp #stkTabList \.list-filter-head #stkRecordCount[\s,][^}]*text-overflow: ellipsis;/);
+assert.match(css, /#stockApp #stkTabList \.list-controls:has\(#stkFilterPanel\.hidden\)/);
+assert.ok(app.includes('setProperty("--stock-tabs-height"'), "stock tabs height is synced");
+assert.ok(app.includes('const STOCK_FILTER_OPEN_KEY = "familyTrackerStockFilterOpen";'));
+assert.match(app, /els\.stkFilterToggle\.onclick = \(\) => \{\s*stkFilterSet\(els\.stkFilterPanel\.classList\.contains\("hidden"\)\);/);
+assert.match(app, /stkFilterActiveCount =\s*\(monthFilter \? 1 : 0\) \+ \(stkCodeFilter \? 1 : 0\) \+ \(stkAccountFilter \? 1 : 0\) \+ \(q \? 1 : 0\);/);
+assert.ok(app.includes("stkFilterApply(stkFilterIsOpen())"), "stkRender refreshes toggle label");
+assert.ok(app.includes("initStockFilter()"), "stock filter panel initialized");
 
 console.log("spending filter collapsible panel tests passed");

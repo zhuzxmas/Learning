@@ -568,6 +568,8 @@ const els = {
   // --- stock list ---
   stkBody: $("stkBody"),
   stkRecordCount: $("stkRecordCount"),
+  stkFilterToggle: $("stkFilterToggle"),
+  stkFilterPanel: $("stkFilterPanel"),
   stkEmptyHint: $("stkEmptyHint"),
   stkFilterDate: $("stkFilterDate"),
   stkSearchInput: $("stkSearchInput"),
@@ -1194,6 +1196,7 @@ function syncStickyNavOffsets() {
   const modebar = document.querySelector(".mode-bar");
   const incomeTabs = document.querySelector("#incomeApp > .tabs");
   const spendingTabs = document.querySelector("#spendingApp > .tabs");
+  const stockTabs = document.querySelector("#stockApp > .tabs");
   if (topbar) document.documentElement.style.setProperty("--topbar-height", topbar.offsetHeight + "px");
   if (modebar) document.documentElement.style.setProperty("--modebar-height", modebar.offsetHeight + "px");
   if (incomeTabs && incomeTabs.offsetHeight) {
@@ -1201,6 +1204,9 @@ function syncStickyNavOffsets() {
   }
   if (spendingTabs && spendingTabs.offsetHeight) {
     document.documentElement.style.setProperty("--spending-tabs-height", spendingTabs.offsetHeight + "px");
+  }
+  if (stockTabs && stockTabs.offsetHeight) {
+    document.documentElement.style.setProperty("--stock-tabs-height", stockTabs.offsetHeight + "px");
   }
 }
 
@@ -6908,6 +6914,7 @@ async function setMode(next, options) {
   els.deepSeekApp.classList.toggle("hidden", next !== "deepseek");
   els.travelApp.classList.toggle("hidden", next !== "travel");
   els.remindersApp.classList.toggle("hidden", next !== "reminders");
+  syncStickyNavOffsets();
   requestAnimationFrame(blogUpdateTopButton);
   // Do not leave the newly shown module at the previous module's shared
   // window offset while its data is loading. Restore immediately after the
@@ -7070,6 +7077,18 @@ let stkAccountFilter = "";
 let stkChartYearVal = null;
 let stkPnlDetailYear = null;
 let stkSearchTimer = null;
+let stkFilterActiveCount = 0; // active stock filters, shown on the toggle
+const STOCK_FILTER_OPEN_KEY = "familyTrackerStockFilterOpen";
+function stkFilterIsOpen() { return listFilterIsOpen(STOCK_FILTER_OPEN_KEY); }
+function stkFilterApply(open) {
+  listFilterApply(els.stkFilterPanel, els.stkFilterToggle, open, stkFilterActiveCount);
+}
+function stkFilterSet(open) {
+  listFilterSet(STOCK_FILTER_OPEN_KEY, els.stkFilterPanel, els.stkFilterToggle, open, stkFilterActiveCount);
+}
+function initStockFilter() {
+  stkFilterApply(stkFilterIsOpen());
+}
 
 function stkNormMeta(d) {
   d = (d && typeof d === "object") ? d : {};
@@ -8316,6 +8335,12 @@ function stkRender() {
   els.stkClearFilterBtn.classList.toggle("hidden", !anyFilter);
   els.stkShowAllBtn.classList.toggle("hidden", anyFilter || (!limited && !stkShowAll));
   els.stkShowAllBtn.textContent = stkShowAll ? "显示50条" : "显示全部";
+
+  // Reflect active filter count on the sticky filter toggle.
+  stkFilterActiveCount =
+    (monthFilter ? 1 : 0) + (stkCodeFilter ? 1 : 0) + (stkAccountFilter ? 1 : 0) + (q ? 1 : 0);
+  stkFilterApply(stkFilterIsOpen());
+
   els.stkEmptyHint.classList.toggle("hidden", view.length !== 0);
 }
 
@@ -8910,6 +8935,12 @@ function stkSwitchTab(name) {
 function stkWireEvents() {
   els.stkTabAddBtn.onclick = () => stkSwitchTab("add");
   els.stkTabListBtn.onclick = () => stkSwitchTab("list");
+  if (els.stkFilterToggle && els.stkFilterPanel) {
+    initStockFilter();
+    els.stkFilterToggle.onclick = () => {
+      stkFilterSet(els.stkFilterPanel.classList.contains("hidden"));
+    };
+  }
   els.stkTabChartBtn.onclick = () => stkSwitchTab("chart");
   els.stkTabHoldingsBtn.onclick = () => stkSwitchTab("holdings");
   els.stkTabSettingsBtn.onclick = () => stkSwitchTab("settings");
