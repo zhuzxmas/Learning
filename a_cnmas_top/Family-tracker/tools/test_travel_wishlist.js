@@ -79,6 +79,12 @@ assert.equal((editPart.match(/class="form-actions"/g) || []).length, 1);
 assert.ok(editPart.indexOf('class="travel-edit-head"') < editPart.indexOf('id="travelTitleInput"'));
 assert.ok(editPart.indexOf('id="travelSaveBtn"') < editPart.indexOf('id="travelTitleInput"'));
 assert.match(css, /\.travel-edit-head\s*\{[^}]*position:\s*sticky/s);
+assert.match(css, /\.travel-edit-head\s*\{[^}]*--travel-tabs-height/s,
+  "travel edit header sits below the pinned travel tabs");
+assert.match(css, /#travelApp > \.tabs\s*\{[^}]*top:\s*calc\(var\(--topbar-height/s,
+  "travel tab bar is pinned below top bar + mode bar");
+assert.match(css, /#travelApp > \.tabs\s*\{[^}]*z-index:\s*1000/s);
+assert.ok(app.includes('setProperty("--travel-tabs-height"'), "travel tab height is synced");
 assert.match(app, /tr\.onclick = \(\) => travelOpenDetail\(r\.id\)/);
 assert.match(app, /e\.stopPropagation\(\); travelEdit\(r\.id\)/);
 assert.match(app, /function travelDetailMdHtml\(text\)/);

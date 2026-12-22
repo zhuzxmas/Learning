@@ -530,6 +530,10 @@ main.sbt-wide { max-width: min(1400px, 96vw); }
   background: var(--bg);
   padding: 4px 0;
 }
+#travelApp > .tabs {
+  top: calc(var(--topbar-height, 57px) + var(--modebar-height, 52px));
+  z-index: 1000;
+}
 #hwSub > .tabs,
 #hbSub > .tabs {
   top: calc(var(--topbar-height, 57px) + var(--modebar-height, 52px) + var(--hea-sub-height, 48px));
@@ -2418,7 +2422,7 @@ button.blog-tag:hover { background: #dbeafe; }
   margin: -4px 0 12px;
   padding: 6px 0;
   position: sticky;
-  top: calc(var(--topbar-height, 57px) + var(--modebar-height, 52px));
+  top: calc(var(--topbar-height, 57px) + var(--modebar-height, 52px) + var(--travel-tabs-height, 44px));
   z-index: 30;
   background: var(--card);
   border-bottom: 1px solid var(--border);

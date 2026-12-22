@@ -1197,6 +1197,7 @@ function syncStickyNavOffsets() {
   const incomeTabs = document.querySelector("#incomeApp > .tabs");
   const spendingTabs = document.querySelector("#spendingApp > .tabs");
   const stockTabs = document.querySelector("#stockApp > .tabs");
+  const travelTabs = document.querySelector("#travelApp > .tabs");
   if (topbar) document.documentElement.style.setProperty("--topbar-height", topbar.offsetHeight + "px");
   if (modebar) document.documentElement.style.setProperty("--modebar-height", modebar.offsetHeight + "px");
   if (incomeTabs && incomeTabs.offsetHeight) {
@@ -1207,6 +1208,9 @@ function syncStickyNavOffsets() {
   }
   if (stockTabs && stockTabs.offsetHeight) {
     document.documentElement.style.setProperty("--stock-tabs-height", stockTabs.offsetHeight + "px");
+  }
+  if (travelTabs && travelTabs.offsetHeight) {
+    document.documentElement.style.setProperty("--travel-tabs-height", travelTabs.offsetHeight + "px");
   }
   // Secondary modules: record each module's tab bar height for its list offset.
   const healthSub = document.querySelector("#healthApp > .sub-switch");
