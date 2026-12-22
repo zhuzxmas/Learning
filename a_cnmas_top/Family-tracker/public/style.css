@@ -458,42 +458,52 @@ main.sbt-wide { max-width: min(1400px, 96vw); }
 #spendingApp #tabList .list-controls {
   top: calc(var(--topbar-height, 57px) + var(--modebar-height, 52px) + var(--spending-tabs-height, 44px));
 }
-/* Spending list: heading row stays one line; date/search/category filters live
-   in a collapsible panel so the sticky controls stay compact on phones. */
+/* Spending list: the heading row (支出明细 + count + 筛选) stays on one line on
+   every screen; date/search/category filters live in a collapsible panel so the
+   sticky controls stay compact on phones. */
 .spending-list-head {
   align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+#spendingApp #tabList .spending-list-head h2 {
+  margin: 0;
+  white-space: nowrap;
+  flex: 0 0 auto;
+}
+#spendingApp #tabList .spending-list-head #recordCount {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .spending-filter-toggle {
+  flex: 0 0 auto;
   margin-left: auto;
   padding: 6px 12px;
   font-size: 13px;
   white-space: nowrap;
 }
+/* Small triangle after the label: down when collapsed, up when expanded.
+   Uses ::after so the button text stays 筛选 / 收起筛选 for tests and a11y. */
+.spending-filter-toggle::after {
+  content: "";
+  display: inline-block;
+  margin-left: 6px;
+  vertical-align: middle;
+  border-left: 4px solid transparent;
+  border-right: 4px solid transparent;
+  border-top: 5px solid currentColor;
+  transition: transform 0.15s;
+}
+.spending-filter-toggle[aria-expanded="true"]::after {
+  transform: rotate(180deg);
+}
 #spendingApp #tabList .list-controls:has(#spendingFilterPanel.hidden) {
   padding-bottom: 10px;
 }
 .spending-filter-panel.hidden { display: none; }
-@media (max-width: 640px) and (orientation: portrait) {
-  #spendingApp #tabList .list-controls .table-head-row.spending-list-head {
-    flex-wrap: nowrap;
-    gap: 8px;
-  }
-  #spendingApp #tabList .spending-list-head h2 {
-    margin: 0;
-    white-space: nowrap;
-  }
-  #spendingApp #tabList .spending-list-head #recordCount {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  #spendingApp #tabList .spending-filter-toggle {
-    flex: 0 0 auto;
-  }
-}
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
 th, td {

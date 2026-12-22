@@ -96,6 +96,11 @@ for (const id of ["filterDate", "searchInput", "clearFilterBtn", "showAllBtn", "
 // the spending tabs and list controls are untouched.
 assert.match(css, /\.spending-filter-toggle \{[^}]*margin-left: auto;/);
 assert.match(css, /\.spending-filter-panel\.hidden \{ display: none; \}/);
+// Heading row (支出明细 + 显示全部xxx条 + 筛选) stays on one line on every screen,
+// and the toggle shows a CSS triangle that flips with aria-expanded.
+assert.match(css, /\.spending-list-head \{[^}]*flex-wrap: nowrap;/);
+assert.match(css, /\.spending-filter-toggle::after \{[^}]*border-top: 5px solid currentColor;/);
+assert.match(css, /\.spending-filter-toggle\[aria-expanded="true"\]::after \{[^}]*transform: rotate\(180deg\);/);
 assert.match(css, /#spendingApp > \.tabs \{[^}]*top: calc\(var\(--topbar-height/);
 assert.match(css, /#spendingApp #tabList \.list-controls \{[^}]*--spending-tabs-height/);
 
