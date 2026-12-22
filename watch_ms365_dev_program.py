@@ -31,7 +31,13 @@ PAGES = {
     "program": "https://learn.microsoft.com/en-us/office/developer-program/microsoft-365-developer-program",
     "faq": "https://learn.microsoft.com/en-us/office/developer-program/microsoft-365-developer-program-faq",
 }
+# Drive-root relative: independent of ONEDRIVE_APP_ROOT / OneDrivePersonal.APP_ROOT.
 STATE_PATH = "Apps/OtherTracker/ms365-developer-program-watch.json"
+# Old paths written before the state moved from StockBatchTracker's APP_ROOT.
+LEGACY_PATHS = [
+    "Apps/StockBatchTracker/ms365-developer-program-watch.json",
+    "Apps/StockBatchTracker/Apps/OtherTracker/ms365-developer-program-watch.json",
+]
 OPEN_PATTERNS = [
     r"\ball (?:microsoft 365 )?developers\b",
     r"\bindividual developers? (?:can|may|are eligible|qualify|who|do not need|don't need)\b",
@@ -174,20 +180,60 @@ def build_html(results):
     )
 
 
+def _root_item_url(root_path, suffix=""):
+    return "%s/me/drive/root:/%s:%s" % (op.GRAPH, root_path.strip("/"), suffix)
+
+
+def read_root_text(client, root_path):
+    """Read a file by OneDrive-root-relative path (ignores APP_ROOT)."""
+    r = client._request("GET", _root_item_url(root_path, "/content"))
+    if r.status_code == 404:
+        return None
+    if not r.ok:
+        raise RuntimeError("download failed (%s): %s" % (root_path, r.status_code))
+    return r.content.decode("utf-8", errors="replace").lstrip("\ufeff")
+
+
+def write_root_text(client, root_path, text):
+    """Write a file by OneDrive-root-relative path (ignores APP_ROOT)."""
+    client.upload_to_path(root_path, text.encode("utf-8"), "application/json; charset=utf-8")
+
+
+def delete_root_path(client, root_path):
+    """Delete a file by OneDrive-root-relative path; absent files are fine."""
+    r = client._request("DELETE", _root_item_url(root_path))
+    return r.status_code in (204, 404)
+
+
 def load_state(client):
-    try:
-        raw = client.get_text(STATE_PATH)
-        data = op.loads_json(raw, {})
-        return data if isinstance(data, dict) else {}
-    except Exception:
-        return {}
+    for path in [STATE_PATH] + LEGACY_PATHS:
+        try:
+            raw = read_root_text(client, path)
+        except Exception:
+            raw = None
+        if raw:
+            data = op.loads_json(raw, {})
+            if isinstance(data, dict) and data:
+                return data
+    return {}
+
+
+def report_legacy(client):
+    """Point out old files so they can be deleted manually; never auto-delete."""
+    for path in LEGACY_PATHS:
+        try:
+            if read_root_text(client, path) is not None:
+                print("Old watch state still present (delete manually if desired): %s" % path)
+        except Exception:
+            pass
 
 
 def save_state(client, data):
     text = json.dumps(data, ensure_ascii=False, indent=2)
     try:
-        client.put_text(STATE_PATH, text)
+        write_root_text(client, STATE_PATH, text)
         print("Saved watch state to OneDrive.")
+        report_legacy(client)
     except Exception as exc:
         print("Warning: could not save watch state: %s" % type(exc).__name__)
 

@@ -31,6 +31,60 @@ class WatchMs365DevProgramTests(unittest.TestCase):
             watcher.STATE_PATH,
             "Apps/OtherTracker/ms365-developer-program-watch.json",
         )
+        self.assertNotIn("StockBatchTracker", watcher.STATE_PATH)
+
+    def test_state_uses_root_relative_paths_not_app_root(self):
+        class FakeResp:
+            def __init__(self, status=200, body=b""):
+                self.status_code = status
+                self.ok = 200 <= status < 300
+                self.content = body
+                self.text = body.decode("utf-8", errors="replace")
+
+        class FakeClient:
+            def __init__(self):
+                self.calls = []
+                self.files = {}
+            def _request(self, method, url, **kw):
+                self.calls.append((method, url))
+                if method == "GET":
+                    if url.endswith(":/content"):
+                        path = url.split("/root:/", 1)[1].rsplit(":", 1)[0]
+                        data = self.files.get(path)
+                        return FakeResp(404) if data is None else FakeResp(200, data)
+                if method == "DELETE":
+                    path = url.split("/root:/", 1)[1].rsplit(":", 1)[0]
+                    self.files.pop(path, None)
+                    return FakeResp(204)
+                return FakeResp(200)
+            def upload_to_path(self, root_path, data, content_type=None):
+                self.calls.append(("UPLOAD", root_path))
+                self.files[root_path] = data
+                return {}
+
+        client = FakeClient()
+        watcher.save_state(client, {"program": {"content": "x"}})
+        self.assertIn(("UPLOAD", watcher.STATE_PATH), client.calls)
+        # The only StockBatchTracker access is an optional legacy report read;
+        # the new state is never written under APP_ROOT.
+        uploads = [url for method, url in client.calls if method == "UPLOAD"]
+        self.assertEqual(uploads, [watcher.STATE_PATH])
+        self.assertEqual(watcher.load_state(client)["program"]["content"], "x")
+
+    def test_load_state_falls_back_to_legacy_stock_path(self):
+        class FakeClient:
+            def __init__(self):
+                self.files = {watcher.LEGACY_PATHS[0]: b'{"program": {"content": "legacy"}}'}
+            def _request(self, method, url, **kw):
+                path = url.split("/root:/", 1)[-1].rsplit(":", 1)[0]
+                data = self.files.get(path)
+                class R:
+                    status_code = 404 if data is None else 200
+                    ok = data is not None
+                    content = data or b""
+                return R()
+
+        self.assertEqual(watcher.load_state(FakeClient())["program"]["content"], "legacy")
 
     def test_extract_keeps_table_rows_and_date(self):
         page = watcher.extract_text(
