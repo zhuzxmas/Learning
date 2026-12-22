@@ -1447,6 +1447,7 @@ function logout() {
   chatThinkingRevision++;
   chatAccountGeneration++;
   if (mode === "income") setMode("spending");
+  try { sessionStorage.removeItem(TAB_SCROLL_KEY); } catch {}
   showLoginScreen();
   els.userName.textContent = "";
   els.commentReminderWrap.classList.add("hidden");
@@ -2976,7 +2977,46 @@ function syncTopButtons() {
 function fmtInt(n) { return groupBy4(Math.round(Number(n) || 0)); }
 
 /* --------------------------- Tabs ---------------------------------------- */
+/* Per-module, per-tab scroll memory. All tabs share the single window scroll
+   container, so without this switching tabs keeps the previous tab's offset.
+   Stored in sessionStorage so it survives reloads within the same tab. */
+const TAB_SCROLL_KEY = "familyTrackerTabScroll";
+function tabScrollLoad() {
+  try { return JSON.parse(sessionStorage.getItem(TAB_SCROLL_KEY) || "{}") || {}; } catch { return {}; }
+}
+function tabScrollSave(key) {
+  try {
+    const state = tabScrollLoad();
+    state[key] = Math.max(0, Math.round(window.scrollY || 0));
+    sessionStorage.setItem(TAB_SCROLL_KEY, JSON.stringify(state));
+  } catch {}
+}
+function saveCurrentTabScroll() {
+  const key = currentModuleTabKey(mode);
+  if (key && SCROLL_MEMORY_TABS.has(key.split(":")[1])) tabScrollSave(key);
+}
+function tabScrollRestore(key) {
+  const state = tabScrollLoad();
+  const pos = Object.prototype.hasOwnProperty.call(state, key) ? state[key] : 0;
+  // Two frames so the just-shown panel has laid out before scrolling; clamp
+  // to the real max scroll in case the content is shorter than remembered.
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const max = Math.max(0, (document.documentElement.scrollHeight || 0) - window.innerHeight);
+    window.scrollTo({ top: Math.min(Math.max(0, Number(pos) || 0), max), behavior: "auto" });
+  }));
+}
+function currentSpendingTab() {
+  const tabs = { add: els.tabAdd, list: els.tabList, chart: els.tabChart, settings: els.tabSettings };
+  for (const k in tabs) if (tabs[k] && !tabs[k].classList.contains("hidden")) return k;
+  return "list";
+}
+// The add/edit form always starts at the top; only these tabs remember scroll.
+const SCROLL_MEMORY_TABS = new Set(["list", "chart", "settings"]);
 function switchTab(name) {
+  const prev = currentSpendingTab();
+  if (mode === "spending" && prev !== name && SCROLL_MEMORY_TABS.has(prev)) {
+    tabScrollSave("spending:" + prev);
+  }
   const tabs = {
     add: { panel: els.tabAdd, btn: els.tabAddBtn },
     list: { panel: els.tabList, btn: els.tabListBtn },
@@ -2990,6 +3030,10 @@ function switchTab(name) {
   }
   if (name === "chart") { ensureArchive().then(() => renderChart()); }
   if (name === "settings") { renderHiddenList(); }
+  if (mode === "spending") {
+    if (SCROLL_MEMORY_TABS.has(name)) tabScrollRestore("spending:" + name);
+    else if (prev !== name) window.scrollTo({ top: 0, behavior: "auto" });
+  }
 }
 
 /* --------------------------- Wire up ------------------------------------- */
@@ -4309,7 +4353,16 @@ function incBuildCatLegend(catOrder, catTotals, colorOf) {
 }
 
 /* --------------------------- Income tabs --------------------------------- */
+function currentIncTab() {
+  const tabs = { add: els.incTabAdd, list: els.incTabList, chart: els.incTabChart, settings: els.incTabSettings };
+  for (const k in tabs) if (tabs[k] && !tabs[k].classList.contains("hidden")) return k;
+  return incTab || "list";
+}
 function incSwitchTab(name) {
+  const prev = currentIncTab();
+  if (mode === "income" && prev !== name && SCROLL_MEMORY_TABS.has(prev)) {
+    tabScrollSave("income:" + prev);
+  }
   incTab = name;
   const tabs = {
     add: { panel: els.incTabAdd, btn: els.incTabAddBtn },
@@ -4324,10 +4377,15 @@ function incSwitchTab(name) {
   }
   if (name === "chart") {
     incRenderChart();
-    incLoadChart();
+    const pending = incLoadChart();
+    pending.finally(() => { if (incTab === "chart" && mode === "income") tabScrollRestore("income:chart"); });
   }
   if (name === "chart" || name === "list") syncStickyNavOffsets();
   if (name === "settings") incRenderHidden();
+  if (mode === "income") {
+    if (SCROLL_MEMORY_TABS.has(name)) tabScrollRestore("income:" + name);
+    else if (prev !== name) window.scrollTo({ top: 0, behavior: "auto" });
+  }
 }
 
 /* ------------------- 股票基本面 (StockBatchTracker) ---------------------- */
@@ -6676,10 +6734,20 @@ function infoWireEvents() {
 }
 
 /* --------------------------- Mode switch --------------------------------- */
+function currentModuleTabKey(name) {
+  if (name === "spending") return "spending:" + currentSpendingTab();
+  if (name === "income") return "income:" + currentIncTab();
+  return null;
+}
 async function setMode(next, options) {
   options = options || {};
   ensureModuleUI(next);
   if (!options.preserveDeepLink && next !== "blog") clearDeepLink();
+  const prevMode = mode;
+  if (next !== mode) {
+    const prevKey = currentModuleTabKey(mode);
+    if (prevKey && SCROLL_MEMORY_TABS.has(prevKey.split(":")[1])) tabScrollSave(prevKey);
+  }
   mode = next;
   const isInc = next === "income";
   const isStk = next === "stock";
@@ -6779,7 +6847,20 @@ async function setMode(next, options) {
     catch (e) { setStatus("支出数据载入失败：" + (e.message || e), "error"); }
   }
   window.StartupTiming?.mark("当前模块数据请求结束");
+  // Restore this module's remembered scroll after its data load resolves.
+  if (mode === next && prevMode !== next) {
+    const nextKey = currentModuleTabKey(next);
+    if (nextKey && SCROLL_MEMORY_TABS.has(nextKey.split(":")[1])) {
+      tabScrollRestore(nextKey);
+    } else {
+      // Modules without tab memory (or an add/edit form) start at the top.
+      window.scrollTo({ top: 0, behavior: "auto" });
+    }
+  }
 }
+
+window.addEventListener("pagehide", saveCurrentTabScroll);
+window.addEventListener("beforeunload", saveCurrentTabScroll);
 
 function incWireEvents() {
   els.modeSpendingBtn.onclick = () => setMode("spending");
