@@ -442,6 +442,14 @@ async function main() {
     assert.match(css, /#incTabChart \.chart-title \{[^}]*position: sticky;/);
     assert.match(css, /#incTabChart \.chart-title \{[^}]*background: var\(--card\);/);
     assert.match(css, /#incomeApp > \.tabs \{[^}]*top: calc\(var\(--topbar-height/);
+    // Spending tabs stick below the top bar + mode bar (same as income tabs),
+    // and the spending list controls stay pinned just below the spending tabs.
+    assert.match(css, /#spendingApp > \.tabs \{[^}]*top: calc\(var\(--topbar-height[^}]*--modebar-height/);
+    assert.match(css, /#spendingApp > \.tabs \{[^}]*z-index: 1000/);
+    assert.match(css, /#spendingApp #tabList \.list-controls \{[^}]*top: calc\(var\(--topbar-height[^}]*--modebar-height[^}]*--spending-tabs-height/);
+    assert.ok(app.includes('setProperty("--spending-tabs-height"'), "spending tabs height is synced");
+    assert.ok(!css.includes("#blogApp > .tabs {\n  top: calc(var(--topbar-height, 57px) + var(--modebar-height, 52px) + var(--spending-tabs-height"),
+      "spending rule does not affect other modules");
   }
   // Labels: chart total is 税后合计, list summary is 税后合计.
   assert.ok(html.includes('<div class="chart-total-label">税后合计</div>'));

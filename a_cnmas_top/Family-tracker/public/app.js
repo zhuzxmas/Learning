@@ -1189,10 +1189,14 @@ function syncStickyNavOffsets() {
   const topbar = document.querySelector(".topbar");
   const modebar = document.querySelector(".mode-bar");
   const incomeTabs = document.querySelector("#incomeApp > .tabs");
+  const spendingTabs = document.querySelector("#spendingApp > .tabs");
   if (topbar) document.documentElement.style.setProperty("--topbar-height", topbar.offsetHeight + "px");
   if (modebar) document.documentElement.style.setProperty("--modebar-height", modebar.offsetHeight + "px");
   if (incomeTabs && incomeTabs.offsetHeight) {
     document.documentElement.style.setProperty("--income-tabs-height", incomeTabs.offsetHeight + "px");
+  }
+  if (spendingTabs && spendingTabs.offsetHeight) {
+    document.documentElement.style.setProperty("--spending-tabs-height", spendingTabs.offsetHeight + "px");
   }
 }
 

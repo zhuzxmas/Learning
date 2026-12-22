@@ -430,6 +430,12 @@ main.sbt-wide { max-width: min(1400px, 96vw); }
   align-items: baseline;
   justify-content: space-between;
 }
+/* Spending tabs stick below the sticky top bar + mode bar, mirroring the
+   income tabs so the 支出明细/新建/图表/设置 row stays reachable while scrolling. */
+#spendingApp > .tabs {
+  top: calc(var(--topbar-height, 57px) + var(--modebar-height, 52px));
+  z-index: 1000;
+}
 /* Keep 支出明细 header + date/search/category filters pinned below the sticky
    tabs so they stay reachable while scrolling the records list. */
 .list-controls {
@@ -448,6 +454,10 @@ main.sbt-wide { max-width: min(1400px, 96vw); }
   margin-bottom: 12px;
 }
 .list-controls .filter-bar:last-child { margin-bottom: 6px; }
+/* Spending list controls sit below top bar + mode bar + spending tabs. */
+#spendingApp #tabList .list-controls {
+  top: calc(var(--topbar-height, 57px) + var(--modebar-height, 52px) + var(--spending-tabs-height, 44px));
+}
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
 th, td {
