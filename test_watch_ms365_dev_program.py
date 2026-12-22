@@ -26,6 +26,12 @@ Any developer may sign up with a personal account.</p>
 
 
 class WatchMs365DevProgramTests(unittest.TestCase):
+    def test_state_path_uses_other_tracker(self):
+        self.assertEqual(
+            watcher.STATE_PATH,
+            "Apps/OtherTracker/ms365-developer-program-watch.json",
+        )
+
     def test_extract_keeps_table_rows_and_date(self):
         page = watcher.extract_text(
             '<meta name="ms.date" content="2026-09-02T00:00:00Z" />' + CURRENT_PAGE)

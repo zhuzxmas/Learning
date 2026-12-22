@@ -31,7 +31,7 @@ PAGES = {
     "program": "https://learn.microsoft.com/en-us/office/developer-program/microsoft-365-developer-program",
     "faq": "https://learn.microsoft.com/en-us/office/developer-program/microsoft-365-developer-program-faq",
 }
-STATE_PATH = "Apps/StockBatchTracker/ms365-developer-program-watch.json"
+STATE_PATH = "Apps/OtherTracker/ms365-developer-program-watch.json"
 OPEN_PATTERNS = [
     r"\ball (?:microsoft 365 )?developers\b",
     r"\bindividual developers? (?:can|may|are eligible|qualify|who|do not need|don't need)\b",
