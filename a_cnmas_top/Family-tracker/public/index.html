@@ -85,8 +85,8 @@
       }, 800);
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=133" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
-  <noscript><link rel="stylesheet" href="style.css?v=133" /></noscript>
+  <link rel="stylesheet" href="style.css?v=134" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
+  <noscript><link rel="stylesheet" href="style.css?v=134" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
   <link rel="preload" href="app.js?v=da515595" as="script" />
 </head>
@@ -424,7 +424,6 @@
           <h2>收入明细</h2>
           <span id="incRecordCount" class="muted"></span>
         </div>
-        <p class="muted mini inc-list-hint">股票投资收入按股票交易实时计算（历史清仓 / 每笔卖出 / 股息），与图表口径一致。</p>
         <div class="filter-bar">
           <label for="incFilterDate">按日期：</label>
           <input type="date" id="incFilterDate" />
@@ -437,6 +436,7 @@
           <div class="ms-dd" id="incFilterPayee"></div>
         </div>
         </div>
+        <p class="muted mini inc-list-hint">股票投资收入按股票交易实时计算（历史清仓 / 每笔卖出 / 股息），与图表口径一致。</p>
         <div class="table-wrap">
           <table id="incTable">
             <thead>
@@ -463,11 +463,11 @@
       <!-- Income tab: charts -->
       <div class="tab-panel hidden" id="incTabChart">
       <div class="card">
+        <div class="chart-title">
+          <div class="chart-title-year" id="incChartTitle">年度家庭收入</div>
+          <select id="incChartYear" class="inc-chart-year-select" aria-label="选择年度"></select>
+        </div>
         <div class="chart-header">
-          <div class="chart-title">
-            <div class="chart-title-year" id="incChartTitle">年度家庭收入</div>
-            <select id="incChartYear" class="inc-chart-year-select" aria-label="选择年度"></select>
-          </div>
           <div class="inc-chart-totals" id="incChartTotals">
             <div class="chart-total-box">
               <div class="chart-total" id="incChartTotal">0</div>

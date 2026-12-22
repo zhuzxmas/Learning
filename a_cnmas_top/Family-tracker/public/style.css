@@ -1377,7 +1377,9 @@ body.info-modal-open { overflow: hidden; }
 .mb-col.mb-active .mb-name { color: #118DFF; font-weight: 700; }
 .mb-total-fill.neg { background: #D64550; }
 .inc-month-hint { margin: 8px 0 0; }
-.inc-list-hint { margin: 0 0 8px; }
+/* The stock-income explanation sits just below the sticky list controls and
+   scrolls away with the page instead of being cut off inside them. */
+.inc-list-hint { margin: 0 0 10px; }
 .inc-month-details { margin-top: 14px; padding-top: 12px; border-top: 1px solid #ddd; }
 .inc-month-details-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .inc-month-details-head h3 { margin: 0; font-size: 15px; }
@@ -1404,12 +1406,20 @@ body.info-modal-open { overflow: hidden; }
   padding-top: 20px;
   border-top: 1px solid var(--border);
 }
-/* Income chart tab: title row with the year selector beside the title */
+/* Income chart tab: title row (title + year selector) stays pinned below the
+   tabs while scrolling, so the year can always be switched. */
 #incTabChart .chart-title {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
+  position: sticky;
+  top: 44px;
+  z-index: 10;
+  background: var(--bg);
+  padding: 8px 20px;
+  margin: 0 -20px;
+  border-bottom: 1px solid var(--border);
 }
 .inc-chart-year-select {
   height: 30px;
@@ -1421,11 +1431,12 @@ body.info-modal-open { overflow: hidden; }
   font-size: 13px;
   color: #333;
 }
-/* Income chart header: title row on top, totals row underneath */
+/* Income chart header: totals row sits under the sticky title row */
 #incTabChart .chart-header {
   flex-direction: column;
   align-items: stretch;
   gap: 10px;
+  margin-top: 10px;
 }
 .inc-chart-totals {
   display: flex;
