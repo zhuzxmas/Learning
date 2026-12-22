@@ -390,6 +390,8 @@ const els = {
   incFilterPayee: $("incFilterPayee"),
   incClearFilterBtn: $("incClearFilterBtn"),
   incShowAllBtn: $("incShowAllBtn"),
+  incFilterToggle: $("incFilterToggle"),
+  incFilterPanel: $("incFilterPanel"),
   // --- income charts ---
   incChartTitle: $("incChartTitle"),
   incChartTotal: $("incChartTotal"),
@@ -2682,38 +2684,44 @@ let searchText = "";      // text search (分类 + 备注)
 let searchTimer = null;   // debounce timer for the search box
 let spendingFilterActiveCount = 0; // active spending filters, shown on the toggle
 
-// Spending list filter panel: collapsed to one row on phone portrait by default
-// so the sticky controls do not eat the screen; desktop stays expanded. A manual
-// toggle is remembered per browser tab.
-const SPENDING_FILTER_OPEN_KEY = "familyTrackerSpendingFilterOpen";
-function spendingFilterDefaultOpen() {
+// List filter panel (spending + income): collapsed to one row on phone portrait
+// by default so the sticky controls do not eat the screen; desktop stays
+// expanded. A manual toggle is remembered per browser tab, per list.
+function listFilterDefaultOpen() {
   try {
     return !(window.matchMedia && window.matchMedia("(max-width: 640px) and (orientation: portrait)").matches);
   } catch { return true; }
 }
-function spendingFilterIsOpen() {
+function listFilterIsOpen(key) {
   try {
-    const v = sessionStorage.getItem(SPENDING_FILTER_OPEN_KEY);
+    const v = sessionStorage.getItem(key);
     if (v === "1") return true;
     if (v === "0") return false;
   } catch {}
-  return spendingFilterDefaultOpen();
+  return listFilterDefaultOpen();
 }
-function spendingFilterLabel(open) {
+function listFilterLabel(open, activeCount) {
   if (open) return "收起筛选";
-  return spendingFilterActiveCount > 0 ? `筛选 (${spendingFilterActiveCount})` : "筛选";
+  return activeCount > 0 ? `筛选 (${activeCount})` : "筛选";
 }
-function spendingFilterApply(open) {
-  const panel = els.spendingFilterPanel;
-  const btn = els.spendingFilterToggle;
+function listFilterApply(panel, btn, open, activeCount) {
   if (!panel || !btn) return;
   panel.classList.toggle("hidden", !open);
   btn.setAttribute("aria-expanded", open ? "true" : "false");
-  btn.textContent = spendingFilterLabel(open);
+  btn.textContent = listFilterLabel(open, activeCount);
+}
+function listFilterSet(key, panel, btn, open, activeCount) {
+  try { sessionStorage.setItem(key, open ? "1" : "0"); } catch {}
+  listFilterApply(panel, btn, open, activeCount);
+}
+
+const SPENDING_FILTER_OPEN_KEY = "familyTrackerSpendingFilterOpen";
+function spendingFilterIsOpen() { return listFilterIsOpen(SPENDING_FILTER_OPEN_KEY); }
+function spendingFilterApply(open) {
+  listFilterApply(els.spendingFilterPanel, els.spendingFilterToggle, open, spendingFilterActiveCount);
 }
 function spendingFilterSet(open) {
-  try { sessionStorage.setItem(SPENDING_FILTER_OPEN_KEY, open ? "1" : "0"); } catch {}
-  spendingFilterApply(open);
+  listFilterSet(SPENDING_FILTER_OPEN_KEY, els.spendingFilterPanel, els.spendingFilterToggle, open, spendingFilterActiveCount);
 }
 function initSpendingFilter() {
   spendingFilterApply(spendingFilterIsOpen());
@@ -3254,6 +3262,18 @@ let incFilterOn = false;
 let incSelYears = new Set();
 let incSelCats = new Set();
 let incSelPayees = new Set();
+let incFilterActiveCount = 0; // active income filters, shown on the toggle
+const INCOME_FILTER_OPEN_KEY = "familyTrackerIncomeFilterOpen";
+function incFilterIsOpen() { return listFilterIsOpen(INCOME_FILTER_OPEN_KEY); }
+function incFilterApply(open) {
+  listFilterApply(els.incFilterPanel, els.incFilterToggle, open, incFilterActiveCount);
+}
+function incFilterSet(open) {
+  listFilterSet(INCOME_FILTER_OPEN_KEY, els.incFilterPanel, els.incFilterToggle, open, incFilterActiveCount);
+}
+function initIncomeFilter() {
+  incFilterApply(incFilterIsOpen());
+}
 let incTab = "add";
 let incChartYearVal = null;
 
@@ -3876,6 +3896,12 @@ function incRenderTable() {
   els.incClearFilterBtn.classList.toggle("hidden", !(monthFilter || attrFilter));
   els.incShowAllBtn.classList.toggle("hidden", !!monthFilter || attrFilter || (!limited && !incShowAll));
   els.incShowAllBtn.textContent = incShowAll ? "显示50条" : "显示全部";
+
+  // Reflect active filter count on the sticky filter toggle.
+  incFilterActiveCount =
+    (monthFilter ? 1 : 0) + incSelYears.size + incSelCats.size + incSelPayees.size;
+  incFilterApply(incFilterIsOpen());
+
   els.incEmptyHint.classList.toggle("hidden", view.length !== 0);
 }
 
@@ -6990,6 +7016,12 @@ function incWireEvents() {
 
   els.incTabAddBtn.onclick = () => incSwitchTab("add");
   els.incTabListBtn.onclick = () => incSwitchTab("list");
+  if (els.incFilterToggle && els.incFilterPanel) {
+    initIncomeFilter();
+    els.incFilterToggle.onclick = () => {
+      incFilterSet(els.incFilterPanel.classList.contains("hidden"));
+    };
+  }
   els.incTabChartBtn.onclick = () => incSwitchTab("chart");
   els.incTabSettingsBtn.onclick = () => incSwitchTab("settings");
 

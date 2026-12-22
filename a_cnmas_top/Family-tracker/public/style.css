@@ -458,27 +458,29 @@ main.sbt-wide { max-width: min(1400px, 96vw); }
 #spendingApp #tabList .list-controls {
   top: calc(var(--topbar-height, 57px) + var(--modebar-height, 52px) + var(--spending-tabs-height, 44px));
 }
-/* Spending list: the heading row (支出明细 + count + 筛选) stays on one line on
-   every screen; date/search/category filters live in a collapsible panel so the
-   sticky controls stay compact on phones. */
-.spending-list-head {
+/* Spending / income lists: the heading row (明细 + count + 筛选) stays on one
+   line on every screen; the date/search/category filters live in a collapsible
+   panel so the sticky controls stay compact on phones. */
+.list-filter-head {
   align-items: center;
   gap: 8px;
   flex-wrap: nowrap;
 }
-#spendingApp #tabList .spending-list-head h2 {
+#spendingApp #tabList .list-filter-head h2,
+#incomeApp #incTabList .list-filter-head h2 {
   margin: 0;
   white-space: nowrap;
   flex: 0 0 auto;
 }
-#spendingApp #tabList .spending-list-head #recordCount {
+#spendingApp #tabList .list-filter-head #recordCount,
+#incomeApp #incTabList .list-filter-head #incRecordCount {
   flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.spending-filter-toggle {
+.list-filter-toggle {
   flex: 0 0 auto;
   margin-left: auto;
   padding: 6px 12px;
@@ -487,7 +489,7 @@ main.sbt-wide { max-width: min(1400px, 96vw); }
 }
 /* Small triangle after the label: down when collapsed, up when expanded.
    Uses ::after so the button text stays 筛选 / 收起筛选 for tests and a11y. */
-.spending-filter-toggle::after {
+.list-filter-toggle::after {
   content: "";
   display: inline-block;
   margin-left: 6px;
@@ -497,13 +499,14 @@ main.sbt-wide { max-width: min(1400px, 96vw); }
   border-top: 5px solid currentColor;
   transition: transform 0.15s;
 }
-.spending-filter-toggle[aria-expanded="true"]::after {
+.list-filter-toggle[aria-expanded="true"]::after {
   transform: rotate(180deg);
 }
-#spendingApp #tabList .list-controls:has(#spendingFilterPanel.hidden) {
+#spendingApp #tabList .list-controls:has(#spendingFilterPanel.hidden),
+#incomeApp #incTabList .list-controls:has(#incFilterPanel.hidden) {
   padding-bottom: 10px;
 }
-.spending-filter-panel.hidden { display: none; }
+.list-filter-panel.hidden { display: none; }
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
 th, td {

@@ -88,7 +88,7 @@
   <link rel="stylesheet" href="style.css?v=135" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
   <noscript><link rel="stylesheet" href="style.css?v=135" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
-  <link rel="preload" href="app.js?v=a9097750" as="script" />
+  <link rel="preload" href="app.js?v=bf8af7e7" as="script" />
 </head>
 <body>
   <header class="topbar">
@@ -229,12 +229,12 @@
       <div class="tab-panel" id="tabList">
       <div class="card">
         <div class="list-controls">
-        <div class="table-head-row spending-list-head">
+        <div class="table-head-row list-filter-head">
           <h2>支出明细</h2>
           <span id="recordCount" class="muted"></span>
-          <button type="button" id="spendingFilterToggle" class="btn btn-ghost spending-filter-toggle" aria-expanded="true" aria-controls="spendingFilterPanel">筛选</button>
+          <button type="button" id="spendingFilterToggle" class="btn btn-ghost list-filter-toggle" aria-expanded="true" aria-controls="spendingFilterPanel">筛选</button>
         </div>
-        <div class="spending-filter-panel" id="spendingFilterPanel">
+        <div class="list-filter-panel" id="spendingFilterPanel">
         <div class="filter-bar">
           <label for="filterDate">按日期：</label>
           <input type="date" id="filterDate" />
@@ -452,10 +452,12 @@
       <div class="tab-panel" id="incTabList">
       <div class="card">
         <div class="list-controls">
-        <div class="table-head-row">
+        <div class="table-head-row list-filter-head">
           <h2>收入明细</h2>
           <span id="incRecordCount" class="muted"></span>
+          <button type="button" id="incFilterToggle" class="btn btn-ghost list-filter-toggle" aria-expanded="true" aria-controls="incFilterPanel">筛选</button>
         </div>
+        <div class="list-filter-panel" id="incFilterPanel">
         <div class="filter-bar">
           <label for="incFilterDate">按日期：</label>
           <input type="date" id="incFilterDate" />
@@ -466,6 +468,7 @@
           <div class="ms-dd" id="incFilterYear"></div>
           <div class="ms-dd" id="incFilterCat"></div>
           <div class="ms-dd" id="incFilterPayee"></div>
+        </div>
         </div>
         </div>
         <p class="muted mini inc-list-hint">股票投资收入按股票交易实时计算（历史清仓 / 每笔卖出 / 股息），与图表口径一致。</p>
@@ -2831,6 +2834,6 @@
 <script defer src="solarlunar.min.js"></script>
 <script defer src="reminder-dates.js?v=2"></script>
 <script defer src="page-refresh.js?v=3"></script>
-<script defer src="app.js?v=a9097750" onerror="StartupTiming.scriptsFailed()"></script>
+<script defer src="app.js?v=bf8af7e7" onerror="StartupTiming.scriptsFailed()"></script>
 </body>
 </html>

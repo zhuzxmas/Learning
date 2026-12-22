@@ -10,7 +10,7 @@ const app = fs.readFileSync(path.join(__dirname, "../public/app.js"), "utf8");
 const html = fs.readFileSync(path.join(__dirname, "../public/index.html"), "utf8");
 const css = fs.readFileSync(path.join(__dirname, "../public/style.css"), "utf8");
 
-const start = app.indexOf('const SPENDING_FILTER_OPEN_KEY = "familyTrackerSpendingFilterOpen";');
+const start = app.indexOf("function listFilterDefaultOpen() {");
 assert.ok(start > 0, "filter panel block exists");
 const end = app.indexOf("function fillFilterSelect", start);
 assert.ok(end > start, "filter helpers precede fillFilterSelect");
@@ -92,22 +92,46 @@ for (const id of ["filterDate", "searchInput", "clearFilterBtn", "showAllBtn", "
   assert.ok(listHtml.indexOf(`id="${id}"`) > panelStart, `${id} stays inside the collapsible panel`);
 }
 
-// CSS: toggle/panel styles exist; collapsed panel is hidden; sticky rules for
-// the spending tabs and list controls are untouched.
-assert.match(css, /\.spending-filter-toggle \{[^}]*margin-left: auto;/);
-assert.match(css, /\.spending-filter-panel\.hidden \{ display: none; \}/);
+// CSS: shared toggle/panel styles exist; collapsed panel is hidden; sticky
+// rules for the spending tabs and list controls are untouched.
+assert.match(css, /\.list-filter-toggle \{[^}]*margin-left: auto;/);
+assert.match(css, /\.list-filter-panel\.hidden \{ display: none; \}/);
 // Heading row (支出明细 + 显示全部xxx条 + 筛选) stays on one line on every screen,
 // and the toggle shows a CSS triangle that flips with aria-expanded.
-assert.match(css, /\.spending-list-head \{[^}]*flex-wrap: nowrap;/);
-assert.match(css, /\.spending-filter-toggle::after \{[^}]*border-top: 5px solid currentColor;/);
-assert.match(css, /\.spending-filter-toggle\[aria-expanded="true"\]::after \{[^}]*transform: rotate\(180deg\);/);
+assert.match(css, /\.list-filter-head \{[^}]*flex-wrap: nowrap;/);
+assert.match(css, /\.list-filter-toggle::after \{[^}]*border-top: 5px solid currentColor;/);
+assert.match(css, /\.list-filter-toggle\[aria-expanded="true"\]::after \{[^}]*transform: rotate\(180deg\);/);
 assert.match(css, /#spendingApp > \.tabs \{[^}]*top: calc\(var\(--topbar-height/);
 assert.match(css, /#spendingApp #tabList \.list-controls \{[^}]*--spending-tabs-height/);
+// The income list reuses the same collapsible panel classes.
+assert.match(css, /#incomeApp #incTabList \.list-filter-head #incRecordCount \{[^}]*text-overflow: ellipsis;/);
+assert.match(css, /#incomeApp #incTabList \.list-controls:has\(#incFilterPanel\.hidden\)/);
+
+// Income markup: toggle + collapsible panel wrap the date and multi-select
+// filters; the stock-income note stays outside the sticky controls.
+const incListHtml = html.slice(html.indexOf('id="incTabList"'), html.indexOf('id="incTabChart"'));
+assert.ok(incListHtml.includes('id="incFilterToggle"'));
+assert.ok(incListHtml.includes('aria-controls="incFilterPanel"'));
+assert.ok(incListHtml.indexOf('id="incFilterToggle"') < incListHtml.indexOf('id="incFilterPanel"'));
+for (const id of ["incFilterDate", "incClearFilterBtn", "incShowAllBtn", "incFilterYear", "incFilterCat", "incFilterPayee"]) {
+  const incPanelStart = incListHtml.indexOf('id="incFilterPanel"');
+  assert.ok(incListHtml.indexOf(`id="${id}"`) > incPanelStart, `${id} stays inside the income collapsible panel`);
+}
+assert.ok(incListHtml.indexOf('class="muted mini inc-list-hint"') > incListHtml.indexOf('id="incFilterPanel"'),
+  "stock-income explanation is outside the collapsible panel");
 
 // Wiring: clicking the toggle flips the remembered state, render() refreshes
 // the active count, and logout clears the remembered state.
 assert.match(app, /els\.spendingFilterToggle\.onclick = \(\) => \{\s*spendingFilterSet\(els\.spendingFilterPanel\.classList\.contains\("hidden"\)\);/);
 assert.match(app, /spendingFilterActiveCount =\s*\(dateFilterOn \? 1 : 0\) \+ \(catL1Val \? 1 : 0\) \+ \(searchText \? 1 : 0\);/);
 assert.ok(app.includes("spendingFilterApply(spendingFilterIsOpen())"), "render refreshes toggle label");
+
+// Income filter panel: separate remembered key, same defaults, active count
+// = month filter + year/cat/payee selections.
+assert.ok(app.includes('const INCOME_FILTER_OPEN_KEY = "familyTrackerIncomeFilterOpen";'));
+assert.match(app, /els\.incFilterToggle\.onclick = \(\) => \{\s*incFilterSet\(els\.incFilterPanel\.classList\.contains\("hidden"\)\);/);
+assert.match(app, /incFilterActiveCount =\s*\(monthFilter \? 1 : 0\) \+ incSelYears\.size \+ incSelCats\.size \+ incSelPayees\.size;/);
+assert.ok(app.includes("incFilterApply(incFilterIsOpen())"), "incRenderTable refreshes toggle label");
+assert.ok(app.includes("initIncomeFilter()"), "income filter panel initialized");
 
 console.log("spending filter collapsible panel tests passed");
