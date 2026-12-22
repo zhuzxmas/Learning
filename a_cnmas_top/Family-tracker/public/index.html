@@ -88,7 +88,7 @@
   <link rel="stylesheet" href="style.css?v=135" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
   <noscript><link rel="stylesheet" href="style.css?v=135" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
-  <link rel="preload" href="app.js?v=268ce557" as="script" />
+  <link rel="preload" href="app.js?v=a9097750" as="script" />
 </head>
 <body>
   <header class="topbar">
@@ -229,10 +229,12 @@
       <div class="tab-panel" id="tabList">
       <div class="card">
         <div class="list-controls">
-        <div class="table-head-row">
+        <div class="table-head-row spending-list-head">
           <h2>支出明细</h2>
           <span id="recordCount" class="muted"></span>
+          <button type="button" id="spendingFilterToggle" class="btn btn-ghost spending-filter-toggle" aria-expanded="true" aria-controls="spendingFilterPanel">筛选</button>
         </div>
+        <div class="spending-filter-panel" id="spendingFilterPanel">
         <div class="filter-bar">
           <label for="filterDate">按日期：</label>
           <input type="date" id="filterDate" />
@@ -247,6 +249,7 @@
             <select id="catFilterL2"></select>
             <select id="catFilterL3"></select>
           </div>
+        </div>
         </div>
         </div>
         <div class="table-wrap">
@@ -2828,6 +2831,6 @@
 <script defer src="solarlunar.min.js"></script>
 <script defer src="reminder-dates.js?v=2"></script>
 <script defer src="page-refresh.js?v=3"></script>
-<script defer src="app.js?v=268ce557" onerror="StartupTiming.scriptsFailed()"></script>
+<script defer src="app.js?v=a9097750" onerror="StartupTiming.scriptsFailed()"></script>
 </body>
 </html>

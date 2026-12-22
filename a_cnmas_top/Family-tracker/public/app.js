@@ -333,6 +333,8 @@ const els = {
   recordsBody: $("recordsBody"),
   recordCount: $("recordCount"),
   emptyHint: $("emptyHint"),
+  spendingFilterToggle: $("spendingFilterToggle"),
+  spendingFilterPanel: $("spendingFilterPanel"),
   filterDate: $("filterDate"),
   searchInput: $("searchInput"),
   catFilterL1: $("catFilterL1"),
@@ -2678,6 +2680,44 @@ let catL2Val = "";        // selected 二级 filter
 let catL3Val = "";        // selected 三级 filter
 let searchText = "";      // text search (分类 + 备注)
 let searchTimer = null;   // debounce timer for the search box
+let spendingFilterActiveCount = 0; // active spending filters, shown on the toggle
+
+// Spending list filter panel: collapsed to one row on phone portrait by default
+// so the sticky controls do not eat the screen; desktop stays expanded. A manual
+// toggle is remembered per browser tab.
+const SPENDING_FILTER_OPEN_KEY = "familyTrackerSpendingFilterOpen";
+function spendingFilterDefaultOpen() {
+  try {
+    return !(window.matchMedia && window.matchMedia("(max-width: 640px) and (orientation: portrait)").matches);
+  } catch { return true; }
+}
+function spendingFilterIsOpen() {
+  try {
+    const v = sessionStorage.getItem(SPENDING_FILTER_OPEN_KEY);
+    if (v === "1") return true;
+    if (v === "0") return false;
+  } catch {}
+  return spendingFilterDefaultOpen();
+}
+function spendingFilterLabel(open) {
+  if (open) return "收起筛选";
+  return spendingFilterActiveCount > 0 ? `筛选 (${spendingFilterActiveCount})` : "筛选";
+}
+function spendingFilterApply(open) {
+  const panel = els.spendingFilterPanel;
+  const btn = els.spendingFilterToggle;
+  if (!panel || !btn) return;
+  panel.classList.toggle("hidden", !open);
+  btn.setAttribute("aria-expanded", open ? "true" : "false");
+  btn.textContent = spendingFilterLabel(open);
+}
+function spendingFilterSet(open) {
+  try { sessionStorage.setItem(SPENDING_FILTER_OPEN_KEY, open ? "1" : "0"); } catch {}
+  spendingFilterApply(open);
+}
+function initSpendingFilter() {
+  spendingFilterApply(spendingFilterIsOpen());
+}
 
 // Fill a filter <select> with an "全部" (value="") option plus the given list,
 // keeping `keep` selected if still present.
@@ -2793,6 +2833,11 @@ function render() {
   );
   els.showAllBtn.textContent =
     (archiveLoaded && showAll) ? "显示50条" : "显示全部";
+
+  // Reflect active filter count on the sticky filter toggle.
+  spendingFilterActiveCount =
+    (dateFilterOn ? 1 : 0) + (catL1Val ? 1 : 0) + (searchText ? 1 : 0);
+  spendingFilterApply(spendingFilterIsOpen());
 
   els.emptyHint.classList.toggle("hidden", view.length !== 0);
 }
@@ -3113,6 +3158,12 @@ function wireEvents() {
 
   els.tabAddBtn.onclick = () => switchTab("add");
   els.tabListBtn.onclick = () => switchTab("list");
+  if (els.spendingFilterToggle && els.spendingFilterPanel) {
+    initSpendingFilter();
+    els.spendingFilterToggle.onclick = () => {
+      spendingFilterSet(els.spendingFilterPanel.classList.contains("hidden"));
+    };
+  }
   if (els.tabChartBtn) els.tabChartBtn.onclick = () => switchTab("chart");
   if (els.tabSettingsBtn) els.tabSettingsBtn.onclick = () => switchTab("settings");
   if (els.chartYear) els.chartYear.onchange = () => { chartYearVal = els.chartYear.value; renderChart(); };
