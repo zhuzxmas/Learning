@@ -19,20 +19,22 @@ const sessionStorage = {
   removeItem: (k) => { delete store[k]; },
 };
 const frames = [];
-let scrollToArg = null;
+const scrollCalls = [];
+const scrollRoot = { scrollHeight: 5000, scrollTop: 0, style: { overflowAnchor: "" } };
 const sandbox = {
   sessionStorage,
   window: {
     scrollY: 0,
+    pageYOffset: 0,
     innerHeight: 800,
-    scrollTo: (opts) => { scrollToArg = opts; },
+    scrollTo: (opts) => { scrollCalls.push(opts); scrollRoot.scrollTop = opts.top; },
   },
-  document: { documentElement: { scrollHeight: 5000 } },
+  document: { scrollingElement: scrollRoot, documentElement: { clientHeight: 800 } },
   requestAnimationFrame: (fn) => { frames.push(fn); },
 };
 vm.createContext(sandbox);
-vm.runInContext(snippet + "\nthis.api = { tabScrollSave, tabScrollLoad, tabScrollRestore };", sandbox);
-const { tabScrollSave, tabScrollLoad, tabScrollRestore } = sandbox.api;
+vm.runInContext(snippet + "\nthis.api = { tabScrollSave, tabScrollLoad, tabScrollRestore, tabScrollRestorePosition };", sandbox);
+const { tabScrollSave, tabScrollLoad, tabScrollRestore, tabScrollRestorePosition } = sandbox.api;
 
 // Independent keys: saving one tab never touches another.
 sandbox.window.scrollY = 320;
@@ -45,29 +47,40 @@ tabScrollSave("income:list");
 assert.equal(tabScrollLoad()["income:list"], 55);
 assert.equal(tabScrollLoad()["spending:list"], 320);
 
-// Restoring waits two frames and scrolls to the remembered position.
+// Restoring applies immediately, then corrects twice after layout.
 const flush = () => { while (frames.length) frames.shift()(); };
-scrollToArg = null;
+scrollCalls.length = 0;
 tabScrollRestore("spending:chart");
-assert.equal(scrollToArg, null, "restore is deferred until after layout");
+assert.equal(scrollCalls[0].top, 1200, "restore applies immediately after switching");
+assert.equal(scrollRoot.style.overflowAnchor, "none", "browser scroll anchoring is disabled during restore");
 flush();
-assert.equal(scrollToArg.top, 1200);
+assert.equal(scrollCalls.at(-1).top, 1200);
+assert.equal(scrollRoot.style.overflowAnchor, "", "scroll anchoring is restored after correction");
 
 // Unknown keys restore to the top (no stale position from another tab).
-scrollToArg = null;
+scrollCalls.length = 0;
 tabScrollRestore("spending:settings");
 flush();
-assert.equal(scrollToArg.top, 0);
-assert.equal(scrollToArg.behavior, "auto");
+assert.equal(scrollCalls.at(-1).top, 0);
+assert.equal(scrollCalls.at(-1).behavior, "auto");
 
 // Clamped to the real max scroll when content is shorter than remembered.
 sandbox.window.scrollY = 99999;
 tabScrollSave("spending:list");
-sandbox.document.documentElement.scrollHeight = 2000; // max = 1200
-scrollToArg = null;
+scrollRoot.scrollHeight = 2000; // max = 1200
+scrollCalls.length = 0;
 tabScrollRestore("spending:list");
 flush();
-assert.equal(scrollToArg.top, 1200);
+assert.equal(scrollCalls.at(-1).top, 1200);
+
+// A newer restore cancels the queued corrections from the old tab.
+scrollRoot.scrollHeight = 5000;
+scrollCalls.length = 0;
+tabScrollRestorePosition(900);
+tabScrollRestorePosition(40);
+flush();
+assert.equal(scrollCalls.at(-1).top, 40);
+assert.ok(!scrollCalls.slice(2).some((call) => call.top === 900), "stale restore cannot move the new tab");
 
 // Wiring: both tab switchers save/restore, mode switches save/restore, and
 // add/edit forms reset to the top instead of inheriting another tab's offset.

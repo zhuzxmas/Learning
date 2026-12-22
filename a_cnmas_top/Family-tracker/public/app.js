@@ -2981,13 +2981,23 @@ function fmtInt(n) { return groupBy4(Math.round(Number(n) || 0)); }
    container, so without this switching tabs keeps the previous tab's offset.
    Stored in sessionStorage so it survives reloads within the same tab. */
 const TAB_SCROLL_KEY = "familyTrackerTabScroll";
+let tabScrollRestoreToken = 0;
+let tabScrollAnchorRoot = null;
+let tabScrollAnchorValue = "";
 function tabScrollLoad() {
   try { return JSON.parse(sessionStorage.getItem(TAB_SCROLL_KEY) || "{}") || {}; } catch { return {}; }
+}
+function tabScrollRoot() {
+  return document.scrollingElement || document.documentElement;
+}
+function tabScrollPosition() {
+  const root = tabScrollRoot();
+  return Math.max(0, Math.round(window.scrollY || window.pageYOffset || root.scrollTop || 0));
 }
 function tabScrollSave(key) {
   try {
     const state = tabScrollLoad();
-    state[key] = Math.max(0, Math.round(window.scrollY || 0));
+    state[key] = tabScrollPosition();
     sessionStorage.setItem(TAB_SCROLL_KEY, JSON.stringify(state));
   } catch {}
 }
@@ -2995,15 +3005,43 @@ function saveCurrentTabScroll() {
   const key = currentModuleTabKey(mode);
   if (key && SCROLL_MEMORY_TABS.has(key.split(":")[1])) tabScrollSave(key);
 }
+function tabScrollRestorePosition(pos) {
+  const token = ++tabScrollRestoreToken;
+  const root = tabScrollRoot();
+  if (!tabScrollAnchorRoot && root && root.style) {
+    tabScrollAnchorRoot = root;
+    tabScrollAnchorValue = root.style.overflowAnchor || "";
+    root.style.overflowAnchor = "none";
+  }
+  const apply = () => {
+    if (token !== tabScrollRestoreToken) return;
+    const viewport = window.innerHeight || document.documentElement.clientHeight || 0;
+    const max = Math.max(0, (root.scrollHeight || 0) - viewport);
+    const top = Math.min(Math.max(0, Number(pos) || 0), max);
+    root.scrollTop = top;
+    window.scrollTo({ top, behavior: "auto" });
+  };
+  const finish = () => {
+    if (token !== tabScrollRestoreToken) return;
+    apply();
+    if (tabScrollAnchorRoot && tabScrollAnchorRoot.style) {
+      tabScrollAnchorRoot.style.overflowAnchor = tabScrollAnchorValue;
+    }
+    tabScrollAnchorRoot = null;
+    tabScrollAnchorValue = "";
+  };
+  // Apply immediately, then twice after layout. Async renderers call this
+  // again when they finish; the token prevents an old tab from moving a new one.
+  apply();
+  requestAnimationFrame(() => {
+    apply();
+    requestAnimationFrame(finish);
+  });
+}
 function tabScrollRestore(key) {
   const state = tabScrollLoad();
   const pos = Object.prototype.hasOwnProperty.call(state, key) ? state[key] : 0;
-  // Two frames so the just-shown panel has laid out before scrolling; clamp
-  // to the real max scroll in case the content is shorter than remembered.
-  requestAnimationFrame(() => requestAnimationFrame(() => {
-    const max = Math.max(0, (document.documentElement.scrollHeight || 0) - window.innerHeight);
-    window.scrollTo({ top: Math.min(Math.max(0, Number(pos) || 0), max), behavior: "auto" });
-  }));
+  tabScrollRestorePosition(pos);
 }
 function currentSpendingTab() {
   const tabs = { add: els.tabAdd, list: els.tabList, chart: els.tabChart, settings: els.tabSettings };
@@ -3028,11 +3066,18 @@ function switchTab(name) {
     if (tabs[k].panel) tabs[k].panel.classList.toggle("hidden", !active);
     if (tabs[k].btn) tabs[k].btn.classList.toggle("active", active);
   }
-  if (name === "chart") { ensureArchive().then(() => renderChart()); }
+  if (name === "chart") {
+    ensureArchive().then(() => {
+      renderChart();
+      if (mode === "spending" && currentSpendingTab() === "chart") {
+        tabScrollRestore("spending:chart");
+      }
+    });
+  }
   if (name === "settings") { renderHiddenList(); }
   if (mode === "spending") {
     if (SCROLL_MEMORY_TABS.has(name)) tabScrollRestore("spending:" + name);
-    else if (prev !== name) window.scrollTo({ top: 0, behavior: "auto" });
+    else if (prev !== name) tabScrollRestorePosition(0);
   }
 }
 
@@ -4384,7 +4429,7 @@ function incSwitchTab(name) {
   if (name === "settings") incRenderHidden();
   if (mode === "income") {
     if (SCROLL_MEMORY_TABS.has(name)) tabScrollRestore("income:" + name);
-    else if (prev !== name) window.scrollTo({ top: 0, behavior: "auto" });
+    else if (prev !== name) tabScrollRestorePosition(0);
   }
 }
 
@@ -6783,6 +6828,17 @@ async function setMode(next, options) {
   els.travelApp.classList.toggle("hidden", next !== "travel");
   els.remindersApp.classList.toggle("hidden", next !== "reminders");
   requestAnimationFrame(blogUpdateTopButton);
+  // Do not leave the newly shown module at the previous module's shared
+  // window offset while its data is loading. Restore immediately after the
+  // visibility switch, then correct once more after async rendering below.
+  if (prevMode !== next) {
+    const nextKey = currentModuleTabKey(next);
+    if (nextKey && SCROLL_MEMORY_TABS.has(nextKey.split(":")[1])) {
+      tabScrollRestore(nextKey);
+    } else {
+      tabScrollRestorePosition(0);
+    }
+  }
   if (!account) return;
   window.StartupTiming?.mark("当前模块数据请求开始");
   if (isInc) {
@@ -6854,7 +6910,7 @@ async function setMode(next, options) {
       tabScrollRestore(nextKey);
     } else {
       // Modules without tab memory (or an add/edit form) start at the top.
-      window.scrollTo({ top: 0, behavior: "auto" });
+      tabScrollRestorePosition(0);
     }
   }
 }
