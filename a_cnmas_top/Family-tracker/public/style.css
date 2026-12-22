@@ -1406,20 +1406,25 @@ body.info-modal-open { overflow: hidden; }
   padding-top: 20px;
   border-top: 1px solid var(--border);
 }
-/* Income chart tab: title row (title + year selector) stays pinned below the
-   tabs while scrolling, so the year can always be switched. */
+/* Income tabs stick below the sticky top bar + mode bar (same as blog/podcast). */
+#incomeApp > .tabs {
+  top: calc(var(--topbar-height, 57px) + var(--modebar-height, 52px));
+  z-index: 1000;
+}
+/* Income chart tab: the title + year selector row stays pinned below the tabs
+   while scrolling, so the year can always be switched. White background matches
+   the card so it blends in (no different-colour strip while scrolling). */
 #incTabChart .chart-title {
   display: flex;
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
   position: sticky;
-  top: 44px;
-  z-index: 10;
-  background: var(--bg);
-  padding: 8px 20px;
-  margin: 0 -20px;
-  border-bottom: 1px solid var(--border);
+  top: calc(var(--topbar-height, 57px) + var(--modebar-height, 52px) + var(--income-tabs-height, 46px));
+  z-index: 999;
+  background: var(--card);
+  padding: 8px 0;
+  margin: 0;
 }
 .inc-chart-year-select {
   height: 30px;

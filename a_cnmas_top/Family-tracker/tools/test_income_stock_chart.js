@@ -430,6 +430,19 @@ async function main() {
     assert.equal(context.incCsvCell('a,b"c\nd'), '"a,b""c\nd"');
     assert.equal(context.incCsvCell(null), "");
   }
+  // Spending settings page documents the annual summary (content + run logic + manual run).
+  {
+    const settingsHtml = html.slice(html.indexOf('id="tabSettings"'), html.indexOf('id="spendingApp"', html.indexOf('id="tabSettings"')));
+    assert.ok(settingsHtml.includes("年度总结：内容与运行逻辑"));
+    for (const needle of ["1 月 10 日", "annual-summary-event", "Annual Family Summary", "Run workflow",
+      "ONEDRIVE_CLIENT_ID", "DEEPSEEK_API_KEY", "包含内容", "运行逻辑", "手动操作"]) {
+      assert.ok(settingsHtml.includes(needle), needle);
+    }
+    const css = fs.readFileSync(path.join(__dirname, "../public/style.css"), "utf8");
+    assert.match(css, /#incTabChart \.chart-title \{[^}]*position: sticky;/);
+    assert.match(css, /#incTabChart \.chart-title \{[^}]*background: var\(--card\);/);
+    assert.match(css, /#incomeApp > \.tabs \{[^}]*top: calc\(var\(--topbar-height/);
+  }
   // Labels: chart total is 税后合计, list summary is 税后合计.
   assert.ok(html.includes('<div class="chart-total-label">税后合计</div>'));
   assert.ok(!html.includes("实际收入合计"));

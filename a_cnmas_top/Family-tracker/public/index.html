@@ -85,10 +85,10 @@
       }, 800);
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=134" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
-  <noscript><link rel="stylesheet" href="style.css?v=134" /></noscript>
+  <link rel="stylesheet" href="style.css?v=135" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
+  <noscript><link rel="stylesheet" href="style.css?v=135" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
-  <link rel="preload" href="app.js?v=da515595" as="script" />
+  <link rel="preload" href="app.js?v=4855758d" as="script" />
 </head>
 <body>
   <header class="topbar">
@@ -324,6 +324,35 @@
             <li>GitHub Secrets：<code>STOCK_MAIL_FROM</code>（原发件地址 / 登录账号）、<code>STOCK_MAIL_TO</code>（原收件地址）、<code>STOCK_MAIL_SMTP_PASSWORD</code>（客户端专用密码）。</li>
             <li>更换邮箱客户端专用密码后，更新 <code>STOCK_MAIL_SMTP_PASSWORD</code>。</li>
           </ul>
+        </div>
+        <div class="secret-guide annual-guide">
+          <h4>年度总结：内容与运行逻辑</h4>
+          <p>每年 1 月 10 日自动生成上一年度的家庭年度总结，发布为博客文章「<b>&lt;上一年&gt; 年度总结</b>」（文章 ID <code>下一年-01-10-01</code>，日期为下一年 1 月 10 日），并写入图表图片与博客索引。</p>
+          <p><b>包含内容：</b></p>
+          <ul>
+            <li><b>年度关键指标</b>：税前/税后总收入、家庭支出、南昌外派支出、育儿专项支出、日常生活支出（剔除南昌外派与育儿专项）、收支结余、结余率、股票已实现盈亏、旅行、播客等，本年 vs 上年。</li>
+            <li><b>支出与收入</b>：月度收支与净结余、月度支出对比、一级/二级支出分类对比、一级支出饼图、税后收入类型与收入大类饼图（工作收入 / 投资理财 / 其他等）。</li>
+            <li><b>投资（股票 / 理财）</b>：各年已实现盈亏（含手续费，按账户分色）、逐笔已实现事件、股票账户汇总、理财到期收益。</li>
+            <li><b>Celine 存钱罐</b>：存入、取出、年度净变化、年末余额与余额走势。</li>
+            <li><b>生活记录（双周总结 + 旅行）</b>：按季度整理的生活长文、旅行月度图与年度地点表。</li>
+            <li><b>播客</b>：每月听完集数（对比上年）、词云、评价。</li>
+            <li><b>看病与健康（含孩子成长）</b>：就诊次数与费用、身高/体重走势。</li>
+          </ul>
+          <p>每个章节由三部分组成：固定计算的事实要点、DeepSeek 生成的正文（生活章节由双周总结与旅行事实生成）、图表与图表说明。</p>
+          <p><b>运行逻辑：</b></p>
+          <ol>
+            <li><b>自动触发</b>：Cloudflare Worker 的定时任务在北京时间 1 月 10 日 20:00 检查日期，若为 <code>01-10</code> 则向 GitHub 发送 <code>annual-summary-event</code> 事件（年度 = 当年 − 1），启动 <code>Annual Family Summary</code> 工作流。</li>
+            <li><b>工作流执行</b>：读取 OneDrive 中的支出（records / archive / current）、收入、股票、看病、投资 / Celine 存钱罐 / 体重血压 / 旅行、播客、双周总结等数据，计算本年与上年指标并生成图表，调用 DeepSeek 生成正文，随后把图表上传到博客 <code>images/</code>，写入 <code>posts/&lt;ID&gt;.md</code> 并更新 <code>blog-index.json</code>。</li>
+            <li><b>幂等保护</b>：若该年度总结文章已存在则跳过，不覆盖手工修改；需要覆盖时须手动运行并勾选 <code>force</code>。</li>
+            <li><b>通知</b>：完成后通过企业微信发送结果（已发布 / 已跳过 / 试运行 / 失败）。</li>
+            <li><b>需要的 Secrets</b>：<code>ONEDRIVE_CLIENT_ID</code>、<code>ONEDRIVE_REFRESH_TOKEN_ENC</code>、<code>TOKEN_ENC_KEY</code>、<code>DEEPSEEK_API_KEY</code>、<code>PODCAST_FOLDER_SHARE_URL</code>、<code>QY_WECHAT_API_KEY</code>。</li>
+          </ol>
+          <p><b>手动操作：</b></p>
+          <ol>
+            <li>打开 GitHub 仓库 → <b>Actions</b> → 左侧选择 <b>Annual Family Summary</b> → 右侧 <b>Run workflow</b>。</li>
+            <li>填写参数：<code>year</code> 填要总结的年份（如 <code>2026</code>；留空默认北京时间去年）；<code>force</code> 仅在重新生成已存在的年度总结时勾选；<code>dry_run</code> 只校验数据与渲染，不写入 OneDrive。</li>
+            <li>点击 <b>Run workflow</b> 并等待完成；成功后企业微信会收到通知，博客中出现该年度总结，可在「博客」中继续编辑。</li>
+          </ol>
         </div>
       </div>
       </div>
@@ -2799,6 +2828,6 @@
 <script defer src="solarlunar.min.js"></script>
 <script defer src="reminder-dates.js?v=2"></script>
 <script defer src="page-refresh.js?v=3"></script>
-<script defer src="app.js?v=da515595" onerror="StartupTiming.scriptsFailed()"></script>
+<script defer src="app.js?v=4855758d" onerror="StartupTiming.scriptsFailed()"></script>
 </body>
 </html>

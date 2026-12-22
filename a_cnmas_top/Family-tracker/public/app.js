@@ -1188,8 +1188,12 @@ function setDirty(v) {
 function syncStickyNavOffsets() {
   const topbar = document.querySelector(".topbar");
   const modebar = document.querySelector(".mode-bar");
+  const incomeTabs = document.querySelector("#incomeApp > .tabs");
   if (topbar) document.documentElement.style.setProperty("--topbar-height", topbar.offsetHeight + "px");
   if (modebar) document.documentElement.style.setProperty("--modebar-height", modebar.offsetHeight + "px");
+  if (incomeTabs && incomeTabs.offsetHeight) {
+    document.documentElement.style.setProperty("--income-tabs-height", incomeTabs.offsetHeight + "px");
+  }
 }
 
 const DEEP_LINK_KEY = "familyTrackerDeepLink";
@@ -4322,6 +4326,7 @@ function incSwitchTab(name) {
     incRenderChart();
     incLoadChart();
   }
+  if (name === "chart" || name === "list") syncStickyNavOffsets();
   if (name === "settings") incRenderHidden();
 }
 
