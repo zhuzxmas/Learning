@@ -89,5 +89,15 @@ function makeSandbox(initialRemote) {
   assert.ok(app.includes("scheduleForumPendingRefresh(token)"));
   assert.ok(app.includes("FORUM_PENDING_POLL_MS = 15000"));
   assert.ok(app.includes("function forumAppendPost"));
+  // Background binding/dispatch survives navigating away or reloading, and
+  // opening the topic again resumes pending jobs that were never dispatched.
+  assert.match(sourceOf("bindVideoManifest"), /method: "PUT", headers, keepalive: true/);
+  assert.match(sourceOf("bindAndDispatchVideoJobs"), /CHAT_API_URL \+ "\/video-transcode"[\s\S]*?keepalive: true/);
+  assert.ok(app.includes("function resumeForumPendingVideos(token)"));
+  assert.match(sourceOf("forumRenderPosts"), /resumeForumPendingVideos\(token\)/);
+  assert.match(sourceOf("resumeForumPendingVideos"), /manifest\.status !== "uploaded" && manifest\.status !== "bound"/);
+  // A late dispatch failure only warns while still viewing the same topic.
+  assert.match(reply, /if \(mode === "blog" && forumCurTopicId === topicId\) \{\s*setStatus\(/);
+  assert.match(saveTopic, /if \(mode === "blog" && forumCurTopicId === id\) \{\s*setStatus\(/);
   console.log("forum write merge tests passed");
 })();

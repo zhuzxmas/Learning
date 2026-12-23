@@ -15385,7 +15385,7 @@ async function bindVideoManifest(token, jobId, target) {
     if (!etag) throw new Error("视频任务缺少 ETag：" + jobId);
     headers["If-Match"] = etag;
     const put = await fetch(blogContentUrl("video-jobs/" + jobId + ".json"), {
-      method: "PUT", headers,
+      method: "PUT", headers, keepalive: true,
       body: JSON.stringify(Object.assign({}, manifest, {
         status: "bound", target, marker,
         finalRef: "@[video](video/" + jobId + ".mp4)",
@@ -15406,6 +15406,7 @@ async function bindAndDispatchVideoJobs(token, markdown, target) {
     const res = await fetch(CHAT_API_URL + "/video-transcode", {
       method: "POST",
       headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      keepalive: true,
       body: JSON.stringify({ schema: 1, job_id: jobId }),
     });
     if (!res.ok) throw new Error("提交视频转码任务失败(" + jobId + ")：" + res.status + " " + (await res.text()));
@@ -16090,6 +16091,41 @@ async function forumRenderPosts(token) {
   // reply box and scroll-to-post are usable immediately.
   if (token) blogResolveImages(token, els.forumPosts).catch((e) => console.warn("forum media:", e));
   scheduleForumPendingRefresh(token);
+  resumeForumPendingVideos(token);
+}
+
+// If a page was closed/reloaded while background binding/dispatch was still
+// in flight, the video stays "pending". On opening the topic again, resume any
+// pending job whose manifest is still uploaded or bound (never dispatched).
+const forumVideoResumeAttempted = new Set();
+async function resumeForumPendingVideos(token) {
+  if (!token || !forumCurTopicId) return;
+  const topicId = forumCurTopicId;
+  const jobs = [];
+  for (const p of forumCurPosts) {
+    for (const jobId of blogVideoPendingIds(p.content || "")) {
+      jobs.push({ jobId, postId: p.id });
+    }
+  }
+  for (const { jobId, postId } of jobs) {
+    const key = topicId + ":" + postId + ":" + jobId;
+    if (forumVideoResumeAttempted.has(key)) continue;
+    forumVideoResumeAttempted.add(key);
+    try {
+      const res = await fetch(blogContentUrl("video-jobs/" + jobId + ".json"), {
+        cache: "no-store", headers: { Authorization: "Bearer " + token, "Cache-Control": "no-cache" },
+      });
+      if (!res.ok) continue;
+      const manifest = await res.json();
+      if (manifest.status !== "uploaded" && manifest.status !== "bound") continue;
+      await bindAndDispatchVideoJobs(token, "@[video-pending](" + jobId + ")", {
+        kind: "forum-post", path: "forum/" + topicId + ".json", topicId, id: postId,
+      });
+    } catch (e) {
+      forumVideoResumeAttempted.delete(key);
+      console.warn("forum video resume:", e);
+    }
+  }
 }
 
 // While a topic still shows "视频正在后台转码", poll the topic file and
@@ -16212,7 +16248,9 @@ async function forumSaveTopic() {
         kind: "forum-post", path: "forum/" + id + ".json", topicId: id, id: postId,
       }).catch((e) => {
         console.warn("video job submit:", e);
-        setStatus("内容已保存，但视频转码任务提交失败，请稍后重试保存。", "warn", 6000);
+        if (mode === "blog" && forumCurTopicId === id) {
+          setStatus("内容已保存，但视频转码任务提交失败，请稍后重试保存。", "warn", 6000);
+        }
       });
     }
   } catch (e) {
@@ -16396,7 +16434,9 @@ async function forumReply() {
         kind: "forum-post", path: "forum/" + topicId + ".json", topicId, id: targetId,
       }).catch((e) => {
         console.warn("video job submit:", e);
-        setStatus("内容已保存，但视频转码任务提交失败，请稍后重试保存。", "warn", 6000);
+        if (mode === "blog" && forumCurTopicId === topicId) {
+          setStatus("内容已保存，但视频转码任务提交失败，请稍后重试保存。", "warn", 6000);
+        }
       });
     }
   } catch (e) {
