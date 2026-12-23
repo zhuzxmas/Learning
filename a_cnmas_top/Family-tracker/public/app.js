@@ -15616,7 +15616,6 @@ function blogWireEvents() {
   els.blogEditThisBtn.onclick = () => blogEditThis();
   els.blogDeleteThisBtn.onclick = () => blogDeleteThis();
   els.blogPublishToggleBtn.onclick = () => blogTogglePublish();
-  els.blogPublishInput.addEventListener("change", () => { if (blogIsOwner()) blogSave(); });
   els.blogSaveBtn.onclick = () => blogSave();
   els.blogCancelBtn.onclick = () => { blogViewId ? blogSwitchTab("view") : blogSwitchTab("list"); };
 els.blogImageInput.addEventListener("change", () => blogOnPickImages(els.blogImageInput.files));
