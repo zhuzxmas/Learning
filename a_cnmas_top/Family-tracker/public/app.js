@@ -996,7 +996,7 @@ const els = {
   blogEditId: $("blogEditId"),
   blogTitleInput: $("blogTitleInput"),
   blogDateInput: $("blogDateInput"),
-  blogTagSelect: $("blogTagSelect"), blogTagToggle: $("blogTagToggle"), blogTagPanel: $("blogTagPanel"), blogTagNewInput: $("blogTagNewInput"), blogTagAddBtn: $("blogTagAddBtn"), blogTagOptions: $("blogTagOptions"),
+  blogTagSelect: $("blogTagSelect"), blogTagNewInput: $("blogTagNewInput"), blogTagAddBtn: $("blogTagAddBtn"), blogTagOptions: $("blogTagOptions"),
   blogBodyInput: $("blogBodyInput"),
   blogMdToolbar: $("blogMdToolbar"),
   blogImageInput: $("blogImageInput"),
@@ -13766,27 +13766,44 @@ function blogSetTagFilter(tag) {
   blogSwitchTab("list"); blogRenderList(); window.scrollTo({ top: 0, behavior: "auto" });
 }
 function blogRenderTagOptions() {
+  // One chip per tag: click the text to toggle it for this post, click "×"
+  // to delete the tag from the shared candidate list (blog-tags.json).
   const options = [...new Set(blogTagCandidates.concat([...blogSelectedTags]))]
     .sort((a, b) => a.localeCompare(b, "zh-CN"));
   els.blogTagOptions.innerHTML = "";
   options.forEach((tag) => {
-    const row = document.createElement("div"); row.className = "blog-tag-option";
-    const label = document.createElement("label");
-    const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = blogSelectedTags.has(tag);
-    cb.onchange = () => { if (cb.checked) blogSelectedTags.add(tag); else blogSelectedTags.delete(tag); blogUpdateTagToggle(); };
-    label.appendChild(cb); label.appendChild(document.createTextNode(tag)); row.appendChild(label);
+    const selected = blogSelectedTags.has(tag);
+    const chip = document.createElement("span");
+    chip.className = "blog-tag-chip" + (selected ? " selected" : "");
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "blog-tag-chip-label";
+    toggle.textContent = tag;
+    toggle.title = selected ? "点击取消选择" : "点击选择";
+    toggle.setAttribute("aria-pressed", selected ? "true" : "false");
+    toggle.onclick = () => {
+      if (selected) blogSelectedTags.delete(tag); else blogSelectedTags.add(tag);
+      blogRenderTagOptions();
+    };
+    chip.appendChild(toggle);
     if (blogTagCandidates.includes(tag)) {
-      const del = document.createElement("button"); del.type = "button"; del.className = "blog-tag-option-delete"; del.textContent = "×"; del.title = "删除候选标签";
-      del.onclick = async () => { try { await blogDeleteTagCandidate(tag); } catch (e) { setStatus(e.message || String(e), "error"); } };
-      row.appendChild(del);
+      const del = document.createElement("button");
+      del.type = "button";
+      del.className = "blog-tag-chip-delete";
+      del.textContent = "×";
+      del.title = "删除标签";
+      del.setAttribute("aria-label", "删除标签 " + tag);
+      del.onclick = async (e) => {
+        e.stopPropagation();
+        try {
+          await blogDeleteTagCandidate(tag);
+          if (blogSelectedTags.delete(tag)) blogRenderTagOptions();
+        } catch (err) { setStatus(err.message || String(err), "error"); }
+      };
+      chip.appendChild(del);
     }
-    els.blogTagOptions.appendChild(row);
+    els.blogTagOptions.appendChild(chip);
   });
-  blogUpdateTagToggle();
-}
-function blogUpdateTagToggle() {
-  const tags = [...blogSelectedTags];
-  els.blogTagToggle.textContent = tags.length === 0 ? "选择标签" : tags.length <= 2 ? tags.join("、") : "已选 " + tags.length + " 个标签";
 }
 async function blogAddTagCandidate() {
   const tag = els.blogTagNewInput.value.trim(); if (!tag) return;
@@ -15618,10 +15635,8 @@ function blogWireEvents() {
   els.blogTabListBtn.onclick = () => blogOpenListTab();
   els.blogTabViewBtn.onclick = () => { if (blogViewId) { blogCapturePosition(blogActiveSection()); blogSwitchTab("view"); blogRestorePosition("view"); } };
   els.blogTabEditBtn.onclick = () => blogNew();
-  els.blogTagToggle.onclick = (e) => { e.stopPropagation(); els.blogTagPanel.classList.toggle("hidden"); };
   els.blogTagAddBtn.onclick = () => blogAddTagCandidate();
   els.blogTagNewInput.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); blogAddTagCandidate(); } });
-  document.addEventListener("click", (e) => { if (!els.blogTagSelect.contains(e.target)) els.blogTagPanel.classList.add("hidden"); });
   els.blogTopBtn.onclick = () => blogScrollToTitle();
   els.blogCommentBtn.onclick = () => {
     const forumViewing = !els.blogTabForum.classList.contains("hidden") &&

@@ -1801,20 +1801,27 @@ body.info-modal-open { overflow: hidden; }
   padding-top: 16px;
   border-top: 1px solid #e5e7eb;
 }
-.blog-tag-select { position: relative; min-width: 0; }
-.blog-tag-panel {
-  position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 35;
-  max-height: 300px; overflow-y: auto; padding: 7px;
-  border: 1px solid #d1d5db; border-radius: 8px; background: #fff;
-  box-shadow: 0 8px 22px rgba(15, 23, 42, .16);
+.blog-tag-editor { min-width: 0; }
+.blog-tag-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.blog-tag-chip {
+  display: inline-flex; align-items: center; gap: 2px; max-width: 100%;
+  border: 1px solid #d1d5db; border-radius: 999px; background: #f9fafb;
+  color: #4b5563; font-size: 13px; line-height: 1.4;
 }
-.blog-tag-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; margin-bottom: 6px; }
+.blog-tag-chip.selected { border-color: #93c5fd; background: #eff6ff; color: #1d4ed8; }
+.blog-tag-chip-label {
+  border: 0; background: transparent; color: inherit; font: inherit;
+  padding: 4px 4px 4px 10px; cursor: pointer; max-width: 100%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.blog-tag-chip-delete {
+  border: 0; background: transparent; color: #b42318; font-size: 16px;
+  line-height: 1; padding: 3px 7px 4px 5px; cursor: pointer; border-radius: 999px;
+}
+.blog-tag-chip-delete:hover { background: #fee2e2; }
+.blog-tag-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
 .blog-tag-add input { width: 100%; min-width: 0; padding: 7px 8px; border: 1px solid #d1d5db; border-radius: 7px; }
-.blog-tag-option { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 7px; border-radius: 6px; }
-.blog-tag-option:hover { background: #f3f4f6; }
-.blog-tag-option label { display: flex; align-items: center; gap: 7px; flex: 1; color: #333; cursor: pointer; }
-.blog-tag-option input { width: 16px; height: 16px; }
-.blog-tag-option-delete { border: 0; background: transparent; color: #b42318; font-size: 18px; cursor: pointer; }
+
 #blogTabEdit .blog-image-tools {
   margin-top: 20px;
   padding-top: 16px;

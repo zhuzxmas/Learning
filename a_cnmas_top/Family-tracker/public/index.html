@@ -88,7 +88,7 @@
   <link rel="stylesheet" href="style.css?v=135" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
   <noscript><link rel="stylesheet" href="style.css?v=135" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
-  <link rel="preload" href="app.js?v=ba133e0c" as="script" />
+  <link rel="preload" href="app.js?v=e6715163" as="script" />
 </head>
 <body>
   <header class="topbar">
@@ -2527,12 +2527,9 @@
           </div>
           <div class="field field-wide blog-inline-field blog-tags-field">
             <label>标签</label>
-            <div class="blog-tag-select" id="blogTagSelect">
-              <button type="button" class="ms-toggle" id="blogTagToggle">选择标签</button>
-              <div class="blog-tag-panel hidden" id="blogTagPanel">
-                <div class="blog-tag-add"><input type="text" id="blogTagNewInput" placeholder="新增标签" /><button type="button" class="btn btn-mini btn-primary" id="blogTagAddBtn">添加</button></div>
-                <div id="blogTagOptions"></div>
-              </div>
+            <div class="blog-tag-editor" id="blogTagSelect">
+              <div class="blog-tag-chips" id="blogTagOptions"></div>
+              <div class="blog-tag-add"><input type="text" id="blogTagNewInput" placeholder="新增标签" /><button type="button" class="btn btn-mini btn-primary" id="blogTagAddBtn">添加</button></div>
             </div>
           </div>
           <div class="field field-wide blog-publish-field hidden" id="blogPublishField">
@@ -2869,6 +2866,6 @@
 <script defer src="solarlunar.min.js"></script>
 <script defer src="reminder-dates.js?v=2"></script>
 <script defer src="page-refresh.js?v=3"></script>
-<script defer src="app.js?v=ba133e0c" onerror="StartupTiming.scriptsFailed()"></script>
+<script defer src="app.js?v=e6715163" onerror="StartupTiming.scriptsFailed()"></script>
 </body>
 </html>
