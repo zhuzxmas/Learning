@@ -14934,27 +14934,37 @@ async function blogDeleteThis() {
     setStatus("这篇文章已公开，只有博主可以删除。", "warn", 5000);
     return;
   }
-  if (!confirm("确定删除这篇文章吗？\n「" + (post.title || "") + "」")) return;
+  const wasPublic = blogIsPublic(post);
+  const confirmMsg = wasPublic
+    ? "《" + (post.title || "") + "》已公开到 blog.cnmas.top。\n确定删除吗？删除后私人博客和公开页面都会移除。"
+    : "确定删除这篇文章吗？\n「" + (post.title || "") + "」";
+  if (!confirm(confirmMsg)) return;
   try {
     setStatus("正在删除…");
     const token = await getToken();
     await blogResolveFolder(token);
-    const wasPublic = blogIsPublic(post);
     blogPosts = blogPosts.filter((p) => p.id !== post.id);
     await blogWriteIndex(token);
-    await blogDeleteFile(token, "posts/" + post.id + ".md");
-    await blogDeleteFile(token, blogCommentPath(post.id));
+    // The index no longer contains the post: notify the Worker right away so
+    // the public page starts going offline while local files are deleted.
     let publishSyncFailed = false;
-    if (wasPublic && blogIsOwner()) {
-      try { await blogPublishCall(post, false); }
-      catch (e) { publishSyncFailed = true; console.warn("blog unpublish:", e); }
-    }
+    const publishPromise = (wasPublic && blogIsOwner())
+      ? blogPublishCall(post, false).catch((e) => { publishSyncFailed = true; console.warn("blog unpublish:", e); })
+      : Promise.resolve();
+    const fileResults = await Promise.allSettled([
+      blogDeleteFile(token, "posts/" + post.id + ".md"),
+      blogDeleteFile(token, blogCommentPath(post.id)),
+    ]);
+    const fileFailed = fileResults.find((r) => r.status === "rejected");
+    if (fileFailed) console.warn("blog delete files:", fileFailed.reason);
+    await publishPromise;
     blogViewId = null;
     blogRenderList();
     clearDeepLink();
     blogSwitchTab("list");
     if (publishSyncFailed) setStatus("已删除，但公开博客撤回提交失败，请稍后在公开站手动处理。", "warn", 6000);
-    else if (wasPublic) setStatus("已删除，并已提交从 blog.cnmas.top 撤回。", "ok", 4000);
+    else if (fileFailed) setStatus("已从列表移除并已通知公开站，但部分文件删除失败。", "warn", 6000);
+    else if (wasPublic) setStatus("已删除，并已通知公开站撤回（约 1–2 分钟后生效）。", "ok", 4500);
     else setStatus("已删除。", "ok", 2500);
   } catch (e) {
     setStatus("删除失败：" + (e.message || e), "error");
