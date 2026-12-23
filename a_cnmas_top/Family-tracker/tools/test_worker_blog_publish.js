@@ -92,5 +92,17 @@ async function post(body, options) {
     { env: { BLOG_OWNER_EMAIL: "" } });
   assert.equal(missingOwner.status, 403);
 
+  // Owner falls back to the existing STOCK_ADMIN_EMAIL secret.
+  graphEmail = "owner@example.com";
+  const fallbackOwner = await post({ id: "2025-01-20-01", publish: true },
+    { env: { BLOG_OWNER_EMAIL: "", STOCK_ADMIN_EMAIL: "owner@example.com" } });
+  assert.equal(fallbackOwner.status, 202);
+
+  // BLOG_DEPLOY_TOKEN works as the dispatch token when GH_BLOG_TOKEN is absent.
+  const deployToken = await post({ id: "2025-01-20-01", publish: false },
+    { env: { GH_BLOG_TOKEN: "", BLOG_DEPLOY_TOKEN: "deploy-token" } });
+  assert.equal(deployToken.status, 202);
+  assert.equal(requests[1].options.headers.Authorization, "Bearer deploy-token");
+
   console.log("worker blog publish tests passed");
 })();

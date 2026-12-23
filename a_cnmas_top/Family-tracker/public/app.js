@@ -13639,7 +13639,9 @@ async function blogTogglePublish() {
   if (!post || !blogIsOwner() || !blogCanEditPost(post)) return;
   const goingPublic = !blogIsPublic(post);
   const title = post.title || "";
-  if (!goingPublic && !confirm("确定从 blog.cnmas.top 撤回《" + title + "》吗？\n公开页面将被删除，私人博客内容不受影响。")) return;
+  if (goingPublic) {
+    if (!confirm("确定公开《" + title + "》到 blog.cnmas.top 吗？\n文章正文和图片将同步到公开博客，任何人都可以看到。")) return;
+  } else if (!confirm("确定从 blog.cnmas.top 撤回《" + title + "》吗？\n公开页面将被删除，私人博客内容不受影响。")) return;
   const old = { publish: post.publish, publishedAt: post.publishedAt, abbrlink: post.abbrlink };
   if (goingPublic && !post.abbrlink) post.abbrlink = blogGenerateAbbrlink();
   post.publish = goingPublic;
@@ -14840,6 +14842,12 @@ async function blogSave() {
     return;
   }
   const wantPublish = blogIsOwner() && els.blogPublishInput.checked;
+  if (blogIsOwner() && !(existing && blogIsPublic(existing)) && wantPublish) {
+    if (!confirm("确定公开《" + title + "》到 blog.cnmas.top 吗？\n文章正文和图片将同步到公开博客，任何人都可以看到。")) {
+      els.blogPublishInput.checked = false;
+      return;
+    }
+  }
   if (existing && blogIsPublic(existing) && !wantPublish && blogIsOwner()) {
     if (!confirm("取消勾选将从 blog.cnmas.top 撤回《" + (existing.title || title) + "》。\n公开页面将被删除，私人博客内容不受影响。是否继续？")) {
       els.blogPublishInput.checked = true;
@@ -15612,6 +15620,7 @@ function blogWireEvents() {
   els.blogEditThisBtn.onclick = () => blogEditThis();
   els.blogDeleteThisBtn.onclick = () => blogDeleteThis();
   els.blogPublishToggleBtn.onclick = () => blogTogglePublish();
+  els.blogPublishInput.addEventListener("change", () => { if (blogIsOwner()) blogSave(); });
   els.blogSaveBtn.onclick = () => blogSave();
   els.blogCancelBtn.onclick = () => { blogViewId ? blogSwitchTab("view") : blogSwitchTab("list"); };
 els.blogImageInput.addEventListener("change", () => blogOnPickImages(els.blogImageInput.files));

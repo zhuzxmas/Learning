@@ -558,12 +558,19 @@ async function dispatchGitHub(env, eventType, clientPayload) {
 // GH_BLOG_TOKEN: fine-grained PAT with Contents:write on zhuzxmas/blog_source_code.
 const GH_BLOG_REPO = "zhuzxmas/blog_source_code";
 
-async function dispatchBlogGitHub(env, clientPayload) {
-  return dispatchGitHubTo(GH_BLOG_REPO, env.GH_BLOG_TOKEN, GH_BLOG_PUBLISH_EVENT, clientPayload);
+function blogDispatchToken(env) {
+  return (env && (env.GH_BLOG_TOKEN || env.BLOG_DEPLOY_TOKEN)) || "";
 }
 
+async function dispatchBlogGitHub(env, clientPayload) {
+  return dispatchGitHubTo(GH_BLOG_REPO, blogDispatchToken(env), GH_BLOG_PUBLISH_EVENT, clientPayload);
+}
+
+// The owner is the same admin address that already guards stock emails
+// (STOCK_ADMIN_EMAIL); BLOG_OWNER_EMAIL is an optional override.
 function isBlogOwner(email, env) {
-  const owner = String((env && env.BLOG_OWNER_EMAIL) || "").trim().toLowerCase();
+  const owner = String(
+    (env && (env.BLOG_OWNER_EMAIL || env.STOCK_ADMIN_EMAIL)) || "").trim().toLowerCase();
   return !!owner && String(email || "").toLowerCase() === owner;
 }
 
