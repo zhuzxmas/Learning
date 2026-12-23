@@ -1470,6 +1470,8 @@ function logout() {
   setDirty(false);
   spendingLoaded = false;
   archiveLoaded = false;
+  spendingTodayJumpPending = true;   // next sign-in jumps to today again
+  spendingTodayJumped = false;
   // Reset income module state too.
   incomeLoaded = false;
   incomeRecords = [];
@@ -2090,6 +2092,10 @@ function finishLoad() {
   updateAddBtnLoadingState();   // re-enable submit now that data is loaded
   setStatus("已载入 " + records.length + " 条记录。", "ok", 2000);
   render();
+  // First open: land on today's first row (see scrollSpendingToTodayOnce).
+  if (mode === "spending" && currentSpendingTab() === "list" && spendingTodayJumpPending) {
+    scrollSpendingToTodayOnce();
+  }
   renderHiddenList();
   setDirty(false);
 }
@@ -2957,6 +2963,52 @@ function scrollToDay(day) {
   window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
 }
 
+/* First open of the page: jump to today's first spending row, leaving a little
+   of the row above visible under the sticky header so it is clear there are
+   more rows above. Runs only once per page load; later tab/mode switches use
+   the normal scroll memory. */
+let spendingTodayJumpPending = true;
+let spendingTodayJumped = false;
+const SPENDING_TODAY_PEEK_PX = 30;
+// Rows are newest-first: today's first row, else the first row of the nearest
+// earlier day, else null (empty list).
+function spendingTodayTargetRow() {
+  if (!els.recordsBody) return null;
+  const rows = els.recordsBody.querySelectorAll("tr[data-date]");
+  const today = todayStr();
+  let fallback = null;
+  for (const tr of rows) {
+    const d = tr.dataset.date || "";
+    if (d === today) return tr;
+    if (!fallback && d && d < today) fallback = tr;
+  }
+  return fallback;
+}
+function spendingStickyTopHeight() {
+  const topbar = document.querySelector(".topbar");
+  const modebar = document.querySelector(".mode-bar");
+  const tabs = document.querySelector("#spendingApp > .tabs");
+  const controls = document.querySelector("#tabList .list-controls");
+  return (topbar ? topbar.offsetHeight : 0) + (modebar ? modebar.offsetHeight : 0) +
+    (tabs ? tabs.offsetHeight : 0) + (controls ? controls.offsetHeight : 0);
+}
+// Consumes the pending flag. Returns true when the list has rows to jump to.
+function scrollSpendingToTodayOnce() {
+  spendingTodayJumpPending = false;
+  spendingTodayJumped = true;
+  const row = spendingTodayTargetRow();
+  if (!row) {
+    tabScrollRestorePosition(0);
+    return false;
+  }
+  // Only leave the peek room when there actually is a row above to reveal.
+  const peek = row.previousElementSibling ? SPENDING_TODAY_PEEK_PX : 0;
+  const y = row.getBoundingClientRect().top + tabScrollPosition() -
+    spendingStickyTopHeight() - peek;
+  tabScrollRestorePosition(Math.max(0, y));
+  return true;
+}
+
 // Format a YYYY-MM-DD date as YY/MM/DD (e.g. 2026-07-28 -> 26/07/28).
 function fmtDateShort(d) {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(d || "");
@@ -3218,7 +3270,11 @@ function switchTab(name) {
   }
   if (name === "settings") { renderHiddenList(); }
   if (mode === "spending") {
-    if (SCROLL_MEMORY_TABS.has(name)) tabScrollRestore("spending:" + name);
+    if (name === "list" && spendingTodayJumpPending && spendingLoaded &&
+        scrollSpendingToTodayOnce()) {
+      // first open: jump to today's first row instead of restoring the top
+    }
+    else if (SCROLL_MEMORY_TABS.has(name)) tabScrollRestore("spending:" + name);
     else if (prev !== name) tabScrollRestorePosition(0);
   }
 }
@@ -6955,6 +7011,7 @@ async function setMode(next, options) {
   ensureModuleUI(next);
   if (!options.preserveDeepLink && next !== "blog") clearDeepLink();
   const prevMode = mode;
+  const todayJumpPendingBefore = spendingTodayJumpPending;
   if (next !== mode) {
     const prevKey = currentModuleTabKey(mode);
     if (prevKey && SCROLL_MEMORY_TABS.has(prevKey.split(":")[1])) tabScrollSave(prevKey);
@@ -7001,7 +7058,13 @@ async function setMode(next, options) {
   if (prevMode !== next) {
     const nextKey = currentModuleTabKey(next);
     if (nextKey && SCROLL_MEMORY_TABS.has(nextKey.split(":")[1])) {
-      tabScrollRestore(nextKey);
+      if (isSpend && nextKey === "spending:list" && spendingTodayJumpPending) {
+        // First open: jump to today's first row once the data is rendered;
+        // until then wait at the top and keep the pending flag for finishLoad.
+        if (!spendingLoaded || !scrollSpendingToTodayOnce()) tabScrollRestorePosition(0);
+      } else {
+        tabScrollRestore(nextKey);
+      }
     } else {
       tabScrollRestorePosition(0);
     }
@@ -7074,7 +7137,12 @@ async function setMode(next, options) {
   if (mode === next && prevMode !== next) {
     const nextKey = currentModuleTabKey(next);
     if (nextKey && SCROLL_MEMORY_TABS.has(nextKey.split(":")[1])) {
-      tabScrollRestore(nextKey);
+      // finishLoad already jumped to today's first row on first open; keep it.
+      if (isSpend && nextKey === "spending:list" && todayJumpPendingBefore && !spendingTodayJumpPending) {
+        // jumped
+      } else {
+        tabScrollRestore(nextKey);
+      }
     } else {
       // Modules without tab memory (or an add/edit form) start at the top.
       tabScrollRestorePosition(0);
