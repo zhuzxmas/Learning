@@ -398,10 +398,11 @@ Flow:
    `source/blog-images/<abbrlink>/`, commits the change, builds Hexo and deploys
    `public/` to `zhuzxmas.github.io` with the `BLOG_DEPLOY_TOKEN` secret.
 
-Worker secrets required: only `GH_BLOG_TOKEN` (fine-grained PAT with
-Contents: write on `zhuzxmas/blog_source_code`; it can reuse the same token value
-as the blog repo's `BLOG_DEPLOY_TOKEN`). The owner is the existing
-`STOCK_ADMIN_EMAIL` secret; `BLOG_OWNER_EMAIL` is an optional override.
+Worker secrets required: one token secret, named either `BLOG_DEPLOY_TOKEN`
+(preferred, same name and value as the blog repo secret) or `GH_BLOG_TOKEN`.
+It is a fine-grained PAT with Contents: write on `zhuzxmas/blog_source_code`
+(dispatch) and `zhuzxmas/zhuzxmas.github.io` (Pages deploy). The owner is the
+existing `STOCK_ADMIN_EMAIL` secret; `BLOG_OWNER_EMAIL` is an optional override.
 `GH_DISPATCH_REPO` / `GH_DISPATCH_TOKEN` continue to target `zhuzxmas/Learning`
 only.
 

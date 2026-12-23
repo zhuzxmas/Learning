@@ -555,11 +555,12 @@ async function dispatchGitHub(env, eventType, clientPayload) {
 }
 
 // Public blog (blog.cnmas.top) publishing lives in the private source repo.
-// GH_BLOG_TOKEN: fine-grained PAT with Contents:write on zhuzxmas/blog_source_code.
+// BLOG_DEPLOY_TOKEN (or legacy GH_BLOG_TOKEN): fine-grained PAT with
+// Contents:write on zhuzxmas/blog_source_code.
 const GH_BLOG_REPO = "zhuzxmas/blog_source_code";
 
 function blogDispatchToken(env) {
-  return (env && (env.GH_BLOG_TOKEN || env.BLOG_DEPLOY_TOKEN)) || "";
+  return (env && (env.BLOG_DEPLOY_TOKEN || env.GH_BLOG_TOKEN)) || "";
 }
 
 async function dispatchBlogGitHub(env, clientPayload) {
