@@ -15832,13 +15832,40 @@ async function forumWriteTopic(token, topic, posts) {
     });
     if (res.ok) { const it = await res.json(); forumCurEtag = it.eTag; return; }
     if (res.status === 412) { // concurrent reply — merge posts by id, retry
+      // The server copy is newer (e.g. the transcoder just replaced a
+      // @[video-pending] marker with @[video]); never overwrite it with our
+      // stale copy. Keep remote posts and only append local posts it lacks.
       const fresh = await forumReadTopic(token, topic.id);
-      const byId = {}; fresh.posts.forEach((p) => { byId[p.id] = p; });
+      const byId = {};
       posts.forEach((p) => { byId[p.id] = p; });
+      fresh.posts.forEach((p) => { byId[p.id] = p; });
       posts = Object.values(byId);
       forumCurEtag = fresh.etag;
       continue;
     }
+    throw new Error("保存主题失败：" + res.status + " " + (await res.text()));
+  }
+  throw new Error("保存主题冲突，重试多次仍失败。");
+}
+
+// Append one post to the latest server copy of a topic (never overwrites
+// concurrent changes such as a transcoder replacing @[video-pending]).
+async function forumAppendPost(token, topic, newPost) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const fresh = await forumReadTopic(token, topic.id);
+    const posts = fresh.posts.concat([newPost]);
+    const headers = { Authorization: "Bearer " + token, "Content-Type": "application/json" };
+    if (fresh.etag) headers["If-Match"] = fresh.etag;
+    else headers["If-None-Match"] = "*";
+    const res = await fetch(forumContentUrl("forum/" + topic.id + ".json"), {
+      method: "PUT", headers, body: "\uFEFF" + JSON.stringify({ topic, posts }),
+    });
+    if (res.ok) {
+      forumCurPosts = posts;
+      forumCurEtag = (await res.json()).eTag || null;
+      return;
+    }
+    if (res.status === 409 || res.status === 412) continue;
     throw new Error("保存主题失败：" + res.status + " " + (await res.text()));
   }
   throw new Error("保存主题冲突，重试多次仍失败。");
@@ -16059,7 +16086,47 @@ async function forumRenderPosts(token) {
     }
     els.forumPosts.appendChild(div);
   });
-  if (token) await blogResolveImages(token, els.forumPosts);
+  // Media (thumbnails / video URLs) resolve in the background so text, the
+  // reply box and scroll-to-post are usable immediately.
+  if (token) blogResolveImages(token, els.forumPosts).catch((e) => console.warn("forum media:", e));
+  scheduleForumPendingRefresh(token);
+}
+
+// While a topic still shows "视频正在后台转码", poll the topic file and
+// re-render automatically once the transcoder replaces the pending marker.
+let forumPendingVideoTimer = null;
+const FORUM_PENDING_POLL_MS = 15000;
+function forumHasPendingVideos() {
+  return forumCurPosts.some((p) => /@\[video-pending\]\(/.test(String((p && p.content) || "")));
+}
+function clearForumPendingRefresh() {
+  if (forumPendingVideoTimer) { clearTimeout(forumPendingVideoTimer); forumPendingVideoTimer = null; }
+}
+function scheduleForumPendingRefresh(token, delay) {
+  clearForumPendingRefresh();
+  if (!token || !forumHasPendingVideos()) return;
+  const topicId = forumCurTopicId;
+  forumPendingVideoTimer = setTimeout(async () => {
+    forumPendingVideoTimer = null;
+    if (forumCurTopicId !== topicId) return;
+    if (mode !== "blog" || els.blogTabForum.classList.contains("hidden") ||
+        els.forumTopicView.classList.contains("hidden")) return;
+    try {
+      const fresh = await forumReadTopic(token, topicId);
+      if (forumCurTopicId !== topicId) return;
+      if (fresh.posts && JSON.stringify(fresh.posts) !== JSON.stringify(forumCurPosts)) {
+        const scrollY = tabScrollPosition();
+        forumCurPosts = fresh.posts;
+        forumCurEtag = fresh.etag || forumCurEtag;
+        await forumRenderPosts(token);
+        tabScrollRestorePosition(scrollY);
+        return;
+      }
+    } catch (e) {
+      console.warn("forum pending video refresh:", e);
+    }
+    if (forumCurTopicId === topicId && forumHasPendingVideos()) scheduleForumPendingRefresh(token);
+  }, delay == null ? FORUM_PENDING_POLL_MS : delay);
 }
 
 function forumPageForPost(id) {
@@ -16136,18 +16203,18 @@ async function forumSaveTopic() {
     }
     forumTopics.sort(forumCmp);
     await forumWriteIndex(token);
-    let videoSubmitFailed = false;
-    try {
-      await bindAndDispatchVideoJobs(token, content, {
-        kind: "forum-post", path: "forum/" + id + ".json", topicId: id, id: postId,
-      });
-    } catch (e) {
-      videoSubmitFailed = true;
-      console.warn("video job submit:", e);
-    }
     forumRenderList();
     await forumOpenTopic(id);
-    setStatus(videoSubmitFailed ? "内容已保存，但视频转码任务提交失败，请稍后重试保存。" : (editId ? "主题已更新。" : "主题已发布。"), videoSubmitFailed ? "warn" : "ok", videoSubmitFailed ? 6000 : 2500);
+    setStatus(editId ? "主题已更新。" : "主题已发布。", "ok", 2500);
+    // Bind and dispatch video jobs after the topic is already on screen.
+    if (blogVideoPendingIds(content).length) {
+      bindAndDispatchVideoJobs(token, content, {
+        kind: "forum-post", path: "forum/" + id + ".json", topicId: id, id: postId,
+      }).catch((e) => {
+        console.warn("video job submit:", e);
+        setStatus("内容已保存，但视频转码任务提交失败，请稍后重试保存。", "warn", 6000);
+      });
+    }
   } catch (e) {
     setStatus("发布失败：" + (e.message || e), "error");
   } finally {
@@ -16302,7 +16369,9 @@ async function forumReply() {
     } else {
       post = { id: "p" + Date.now(), author, content, created: new Date().toISOString() };
       forumCurPosts.push(post);
-      await forumWriteTopic(token, topic, forumCurPosts);
+      // Merge into the latest server copy instead of writing our cached posts,
+      // which may be stale (e.g. a pending video that has finished meanwhile).
+      await forumAppendPost(token, topic, post);
       topic.lastUpdated = post.created;
     }
     if (topic) {
@@ -16311,23 +16380,25 @@ async function forumReply() {
     forumTopics.sort(forumCmp);
     await forumWriteIndex(token);
     const targetId = editId || post.id;
-    let videoSubmitFailed = false;
-    try {
-      await bindAndDispatchVideoJobs(token, content, {
-        kind: "forum-post", path: "forum/" + topicId + ".json", topicId, id: targetId,
-      });
-    } catch (e) {
-      videoSubmitFailed = true;
-      console.warn("video job submit:", e);
-    }
     if (forumCurTopicId !== topicId) return;
+    // Show the reply and scroll to it immediately; video job binding and the
+    // GitHub dispatch run in the background so they never delay the jump.
     history.replaceState(null, "", deepLinkUrl("forum", topicId));
     forumResetReplyEditor();
     forumPostPage = forumPageForPost(targetId);
     await forumRenderPosts(token);
     scrollToRenderedItem(`[data-post-id="${CSS.escape(targetId)}"]`);
     forumRenderList();
-    setStatus(videoSubmitFailed ? "内容已保存，但视频转码任务提交失败，请稍后重试保存。" : (editId ? "回复已更新。" : "已回复。"), videoSubmitFailed ? "warn" : "ok", videoSubmitFailed ? 6000 : 2000);
+    setStatus(editId ? "回复已更新。" : "已回复。", "ok", 2000);
+    const videoJobIds = blogVideoPendingIds(content);
+    if (videoJobIds.length) {
+      bindAndDispatchVideoJobs(token, content, {
+        kind: "forum-post", path: "forum/" + topicId + ".json", topicId, id: targetId,
+      }).catch((e) => {
+        console.warn("video job submit:", e);
+        setStatus("内容已保存，但视频转码任务提交失败，请稍后重试保存。", "warn", 6000);
+      });
+    }
   } catch (e) {
     if (post) forumCurPosts = forumCurPosts.filter((p) => p.id !== post.id);
     setStatus("回复失败：" + (e.message || e), "error");

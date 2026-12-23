@@ -644,7 +644,16 @@ def process_job(graph, job_id):
         if manifest.get("status") == "completed" and reference_ready:
             log("Job %s is already completed." % job_id)
             return manifest
-        if manifest.get("status") not in ("bound", "failed", "processing", "transcoding", "uploading", "updating-reference"):
+        if manifest.get("status") == "completed":
+            # Completed earlier, but the target reference was overwritten (for
+            # example by a stale client write). The output is still valid, so
+            # only restore the reference and notify again.
+            if not output_ready:
+                raise JobError("completed job output is missing or changed", "verify", False)
+            log("Job %s completed earlier but the target reference is missing; restoring it." % job_id)
+            manifest = update_manifest(graph, job_id, {
+                "status": "updating-reference", "stage": "reference", "lastError": None})
+        elif manifest.get("status") not in ("bound", "failed", "processing", "transcoding", "uploading", "updating-reference"):
             raise JobError("manifest status is not processable", "manifest", False)
         if reference_ready:
             completed = utcnow()

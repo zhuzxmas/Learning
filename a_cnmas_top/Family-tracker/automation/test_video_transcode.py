@@ -218,6 +218,29 @@ class VideoTranscodeTests(unittest.TestCase):
     @mock.patch.object(vt, "notify")
     @mock.patch.object(vt, "replace_target_reference")
     @mock.patch.object(vt, "transcode")
+    @mock.patch.object(vt, "probe_video", return_value=(1, 10))
+    @mock.patch.object(vt, "update_manifest")
+    def test_completed_job_with_lost_reference_is_repaired(self, update, _probe, transcode, replace, notify):
+        # A stale client write can turn @[video](...) back into the pending
+        # marker after the job completed; the output is valid, so restore it.
+        data = manifest()
+        data.update({"status": "completed", "completedAt": "2026-01-01T00:00:00Z"})
+        output = self.with_output(data)
+        graph = mock.Mock()
+        graph.read_json.return_value = (data, '"e"')
+        graph.metadata.return_value = output
+        update.side_effect = lambda _graph, _job, changes: dict(data, **changes)
+        with mock.patch.object(vt, "target_has_final_ref", side_effect=[False, True]):
+            result = vt.process_job(graph, JOB)
+        transcode.assert_not_called()
+        graph.download.assert_not_called()
+        replace.assert_called_once()
+        self.assertEqual(result["status"], "completed")
+        notify.assert_called_once_with(True, JOB)
+
+    @mock.patch.object(vt, "notify")
+    @mock.patch.object(vt, "replace_target_reference")
+    @mock.patch.object(vt, "transcode")
     @mock.patch.object(vt, "update_manifest")
     def test_existing_output_resumes_at_reference(self, update, transcode, replace, notify):
         data = manifest()
