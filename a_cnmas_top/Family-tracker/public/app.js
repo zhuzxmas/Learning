@@ -968,7 +968,6 @@ const els = {
   blogShareBtn: $("blogShareBtn"),
   blogEditThisBtn: $("blogEditThisBtn"),
   blogDeleteThisBtn: $("blogDeleteThisBtn"),
-  blogPublishStatus: $("blogPublishStatus"),
   blogPublishToggleBtn: $("blogPublishToggleBtn"),
   blogPublishField: $("blogPublishField"),
   blogPublishInput: $("blogPublishInput"),
@@ -13598,41 +13597,12 @@ async function blogPublishCall(post, publish) {
   }
 }
 function blogRenderPublishStatus(post) {
-  const showOwner = blogIsOwner() && !post.isSummary && !post.podcastEpisodeId;
-  els.blogPublishStatus.classList.toggle("hidden", !showOwner);
+  const showOwner = !!post && blogIsOwner() && !post.isSummary && !post.podcastEpisodeId;
   els.blogPublishToggleBtn.classList.toggle("hidden", !showOwner);
-  if (!showOwner) return;
-  els.blogPublishStatus.innerHTML = "";
-  const badge = document.createElement("span");
-  if (blogIsPublic(post)) {
-    badge.className = "blog-badge blog-badge-public";
-    badge.textContent = "已公开";
-    els.blogPublishStatus.appendChild(badge);
-    if (post.abbrlink) {
-      const link = document.createElement("a");
-      link.href = "https://blog.cnmas.top/" + encodeURIComponent(post.abbrlink) + "/";
-      link.target = "_blank";
-      link.rel = "noopener";
-      link.textContent = "blog.cnmas.top/" + post.abbrlink + "/";
-      els.blogPublishStatus.appendChild(link);
-    }
-    if (post.publishedAt) {
-      const at = document.createElement("span");
-      at.className = "muted mini";
-      at.textContent = " 公开于 " + formatBeijingTime(post.publishedAt);
-      els.blogPublishStatus.appendChild(at);
-    }
-    els.blogPublishToggleBtn.textContent = "撤回公开";
-  } else {
-    badge.className = "blog-badge blog-badge-private";
-    badge.textContent = "未公开";
-    els.blogPublishStatus.appendChild(badge);
-    const hint = document.createElement("span");
-    hint.className = "muted mini";
-    hint.textContent = " 仅家人可见";
-    els.blogPublishStatus.appendChild(hint);
-    els.blogPublishToggleBtn.textContent = "公开到 blog.cnmas.top";
+  if (showOwner) {
+    els.blogPublishToggleBtn.textContent = blogIsPublic(post) ? "撤回公开" : "公开到 blog.cnmas.top";
   }
+  if (post && post.id === blogViewId) blogRenderViewMeta(post, blogCommentsData.length);
 }
 async function blogTogglePublish() {
   const post = blogPosts.find((p) => p.id === blogViewId);
@@ -14204,17 +14174,18 @@ function blogRenderList() {
     item.tabIndex = 0;
     const h = document.createElement("div");
     h.className = "blog-item-title";
-    h.textContent = p.title || "(无标题)";
+    if (!p.isSummary && blogIsOwner() && blogIsPublic(p)) {
+      const badge = document.createElement("span");
+      badge.className = "blog-badge blog-badge-public";
+      badge.textContent = "已公开";
+      h.appendChild(badge);
+      h.appendChild(document.createTextNode(" "));
+    }
+    h.appendChild(document.createTextNode(p.title || "(无标题)"));
     if (p.isSummary) {
       const badge = document.createElement("span");
       badge.className = "blog-badge";
       badge.textContent = "总结";
-      h.appendChild(document.createTextNode(" "));
-      h.appendChild(badge);
-    } else if (blogIsOwner() && blogIsPublic(p)) {
-      const badge = document.createElement("span");
-      badge.className = "blog-badge blog-badge-public";
-      badge.textContent = "已公开";
       h.appendChild(document.createTextNode(" "));
       h.appendChild(badge);
     }
@@ -14414,7 +14385,32 @@ async function blogLoadComments(token, articleId) {
 
 function blogRenderViewMeta(post, commentCount) {
   const base = post.created ? "发表于 " + formatBeijingTime(post.created) : (post.date || "");
-  els.blogViewDate.textContent = base + (commentCount > 0 ? "　·　" + commentCount + " 条评论" : "");
+  const el = els.blogViewDate;
+  el.textContent = "";
+  el.appendChild(document.createTextNode(base + (commentCount > 0 ? "　·　" + commentCount + " 条评论" : "")));
+  const showOwner = blogIsOwner() && !post.isSummary && !post.podcastEpisodeId;
+  if (!showOwner) return;
+  el.appendChild(document.createTextNode("　·　"));
+  if (blogIsPublic(post)) {
+    const badge = document.createElement("span");
+    badge.className = "blog-badge blog-badge-public";
+    badge.textContent = "已公开";
+    el.appendChild(badge);
+    if (post.abbrlink) {
+      el.appendChild(document.createTextNode(" "));
+      const link = document.createElement("a");
+      link.href = "https://blog.cnmas.top/" + encodeURIComponent(post.abbrlink) + "/";
+      link.target = "_blank";
+      link.rel = "noopener";
+      link.textContent = "blog.cnmas.top/" + post.abbrlink + "/";
+      el.appendChild(link);
+    }
+  } else {
+    const badge = document.createElement("span");
+    badge.className = "blog-badge blog-badge-private";
+    badge.textContent = "未公开";
+    el.appendChild(badge);
+  }
 }
 
 async function blogRenderComments(token) {

@@ -1959,6 +1959,15 @@ button.blog-tag:hover { background: #dbeafe; }
 .blog-publish-status a { color: #1d4ed8; word-break: break-all; }
 .blog-publish-label { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
 .blog-publish-label input[type="checkbox"] { width: 18px; height: 18px; }
+#blogTabEdit .blog-publish-field {
+  display: flex; flex-direction: column; align-items: flex-start;
+  gap: 6px; margin-bottom: 12px;
+}
+#blogTabEdit .blog-publish-field .blog-publish-label { margin: 0; }
+#blogTabEdit .blog-publish-field input[type="checkbox"] {
+  padding: 0; margin: 0; width: 18px; height: 18px; flex: 0 0 auto;
+}
+#blogTabEdit .blog-publish-field p { margin: 0; }
 
 /* ===================== Podcast History ===================== */
 #podcastApp > .tabs { top: calc(var(--topbar-height, 57px) + var(--modebar-height, 52px)); z-index: 1000; }
