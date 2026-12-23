@@ -968,6 +968,11 @@ const els = {
   blogShareBtn: $("blogShareBtn"),
   blogEditThisBtn: $("blogEditThisBtn"),
   blogDeleteThisBtn: $("blogDeleteThisBtn"),
+  blogPublishStatus: $("blogPublishStatus"),
+  blogPublishToggleBtn: $("blogPublishToggleBtn"),
+  blogPublishField: $("blogPublishField"),
+  blogPublishInput: $("blogPublishInput"),
+  blogPublishHint: $("blogPublishHint"),
   blogViewTitle: $("blogViewTitle"),
   blogViewDate: $("blogViewDate"),
   blogViewTags: $("blogViewTags"),
@@ -13557,6 +13562,105 @@ function formatBeijingTime(value) {
 
 // All list entries = editable posts + read-only auto summaries.
 function blogAllEntries() { return blogPosts.concat(blogSummaries); }
+
+/* ---- public blog (blog.cnmas.top) publishing state ----------------------- */
+function blogIsOwner() { return userRole === "owner"; }
+function blogIsPublic(post) { return !!(post && post.publish === true); }
+// Published posts are locked for everyone except the owner. Auto-generated
+// summaries and podcast-linked posts are always read-only.
+function blogCanEditPost(post) {
+  if (!post) return false;
+  if (post.isSummary || post.podcastEpisodeId) return false;
+  if (blogIsPublic(post) && !blogIsOwner()) return false;
+  return true;
+}
+function blogGenerateAbbrlink() {
+  const used = new Set(blogPosts.map((p) => String(p.abbrlink || "")));
+  for (let i = 0; i < 50; i++) {
+    const bytes = new Uint8Array(2);
+    crypto.getRandomValues(bytes);
+    const s = Array.from(bytes).map((b) => b.toString(16).padStart(2, "0")).join("");
+    if (s && !used.has(s)) return s;
+  }
+  return Date.now().toString(16).slice(-6);
+}
+async function blogPublishCall(post, publish) {
+  const token = await getToken();
+  const res = await fetch(CHAT_API_URL + "/blog-publish", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ id: post.id, publish: !!publish }),
+  });
+  if (!res.ok) {
+    let msg = "";
+    try { msg = (await res.json()).error || ""; } catch {}
+    throw new Error(msg || ("HTTP " + res.status));
+  }
+}
+function blogRenderPublishStatus(post) {
+  const showOwner = blogIsOwner() && !post.isSummary && !post.podcastEpisodeId;
+  els.blogPublishStatus.classList.toggle("hidden", !showOwner);
+  els.blogPublishToggleBtn.classList.toggle("hidden", !showOwner);
+  if (!showOwner) return;
+  els.blogPublishStatus.innerHTML = "";
+  const badge = document.createElement("span");
+  if (blogIsPublic(post)) {
+    badge.className = "blog-badge blog-badge-public";
+    badge.textContent = "已公开";
+    els.blogPublishStatus.appendChild(badge);
+    if (post.abbrlink) {
+      const link = document.createElement("a");
+      link.href = "https://blog.cnmas.top/" + encodeURIComponent(post.abbrlink) + "/";
+      link.target = "_blank";
+      link.rel = "noopener";
+      link.textContent = "blog.cnmas.top/" + post.abbrlink + "/";
+      els.blogPublishStatus.appendChild(link);
+    }
+    if (post.publishedAt) {
+      const at = document.createElement("span");
+      at.className = "muted mini";
+      at.textContent = " 公开于 " + formatBeijingTime(post.publishedAt);
+      els.blogPublishStatus.appendChild(at);
+    }
+    els.blogPublishToggleBtn.textContent = "撤回公开";
+  } else {
+    badge.className = "blog-badge blog-badge-private";
+    badge.textContent = "未公开";
+    els.blogPublishStatus.appendChild(badge);
+    const hint = document.createElement("span");
+    hint.className = "muted mini";
+    hint.textContent = " 仅家人可见";
+    els.blogPublishStatus.appendChild(hint);
+    els.blogPublishToggleBtn.textContent = "公开到 blog.cnmas.top";
+  }
+}
+async function blogTogglePublish() {
+  const post = blogPosts.find((p) => p.id === blogViewId);
+  if (!post || !blogIsOwner() || !blogCanEditPost(post)) return;
+  const goingPublic = !blogIsPublic(post);
+  const title = post.title || "";
+  if (!goingPublic && !confirm("确定从 blog.cnmas.top 撤回《" + title + "》吗？\n公开页面将被删除，私人博客内容不受影响。")) return;
+  const old = { publish: post.publish, publishedAt: post.publishedAt, abbrlink: post.abbrlink };
+  if (goingPublic && !post.abbrlink) post.abbrlink = blogGenerateAbbrlink();
+  post.publish = goingPublic;
+  post.publishedAt = goingPublic ? new Date().toISOString() : "";
+  els.blogPublishToggleBtn.disabled = true;
+  try {
+    const token = await getToken();
+    await blogWriteIndex(token);
+    await blogPublishCall(post, goingPublic);
+    setStatus(goingPublic ? "已提交公开，稍后可在 blog.cnmas.top 查看。" : "已提交撤回，公开页面即将下线。", "ok", 4500);
+  } catch (e) {
+    post.publish = old.publish; post.publishedAt = old.publishedAt;
+    if (!old.abbrlink) post.abbrlink = old.abbrlink;
+    try { await blogWriteIndex(await getToken()); } catch {}
+    setStatus((goingPublic ? "公开失败：" : "撤回失败：") + (e.message || e), "error", 6000);
+  } finally {
+    els.blogPublishToggleBtn.disabled = false;
+    blogRenderPublishStatus(post);
+    blogRenderList();
+  }
+}
 function blogNormalizeTags(value) {
   const values = Array.isArray(value) ? value : String(value || "").split(/[,;，；]/);
   return values.map((tag) => String(tag).trim()).filter((tag, i, arr) => tag && arr.indexOf(tag) === i);
@@ -14105,6 +14209,12 @@ function blogRenderList() {
       badge.textContent = "总结";
       h.appendChild(document.createTextNode(" "));
       h.appendChild(badge);
+    } else if (blogIsOwner() && blogIsPublic(p)) {
+      const badge = document.createElement("span");
+      badge.className = "blog-badge blog-badge-public";
+      badge.textContent = "已公开";
+      h.appendChild(document.createTextNode(" "));
+      h.appendChild(badge);
     }
     const meta = document.createElement("div");
     meta.className = "blog-item-meta";
@@ -14140,12 +14250,13 @@ async function blogOpen(id, fromDeepLink) {
   history.replaceState(null, "", deepLinkUrl("blog", id));
   blogSwitchTab("view");
   window.scrollTo({ top: 0, behavior: "auto" });
-  const readOnly = !!post.isSummary || !!post.podcastEpisodeId;
+  const readOnly = !blogCanEditPost(post);
   els.blogEditThisBtn.classList.toggle("hidden", readOnly);
   els.blogDeleteThisBtn.classList.toggle("hidden", readOnly);
   els.blogSummarySources.classList.toggle("hidden", !post.isSummary);
   els.blogSummarySources.open = false;
   els.blogViewTitle.textContent = post.title || "(无标题)";
+  blogRenderPublishStatus(post);
   blogRenderViewMeta(post, 0);
   blogRenderTagChips(els.blogViewTags, post.tags, true);
   els.blogViewBody.innerHTML = "<p class='muted'>正在载入…</p>";
@@ -14665,6 +14776,9 @@ function blogResetForm() {
   els.blogVideoHint.textContent = "支持 MP4 / MOV，单文件不超过 350MB；保存后会在后台压缩为 MP4。";
   els.blogImgPicker.classList.add("hidden");
   els.blogEditFormTitle.textContent = "写博文";
+  els.blogPublishInput.checked = false;
+  els.blogPublishInput.disabled = false;
+  els.blogPublishField.classList.toggle("hidden", !blogIsOwner());
 }
 function blogNew() { blogCapturePosition(blogActiveSection()); clearDeepLink(); blogResetForm(); blogSwitchTab("edit"); window.scrollTo({ top: 0, behavior: "auto" }); }
 async function blogEditThis() {
@@ -14676,6 +14790,9 @@ async function blogEditThis() {
   els.blogTitleInput.value = post.title || "";
   els.blogDateInput.value = post.date || todayStr();
   blogSelectedTags = new Set(blogNormalizeTags(post.tags)); blogRenderTagOptions();
+  els.blogPublishInput.checked = blogIsPublic(post);
+  els.blogPublishField.classList.toggle("hidden", !blogIsOwner());
+  els.blogPublishInput.disabled = !blogIsOwner();
   blogCapturePosition("view"); blogSwitchTab("edit"); window.scrollTo({ top: 0, behavior: "auto" });
   els.blogBodyInput.value = "载入中…";
   try {
@@ -14716,30 +14833,70 @@ async function blogSave() {
   const date = els.blogDateInput.value || todayStr();
   const body = els.blogBodyInput.value;
   if (!title) { setStatus("请填写标题。", "warn"); els.blogTitleInput.focus(); return; }
+  const editingId = els.blogEditId.value;
+  const existing = editingId ? blogPosts.find((p) => p.id === editingId) : null;
+  if (existing && blogIsPublic(existing) && !blogIsOwner()) {
+    setStatus("这篇文章已公开，只有博主可以编辑。", "warn", 5000);
+    return;
+  }
+  const wantPublish = blogIsOwner() && els.blogPublishInput.checked;
+  if (existing && blogIsPublic(existing) && !wantPublish && blogIsOwner()) {
+    if (!confirm("取消勾选将从 blog.cnmas.top 撤回《" + (existing.title || title) + "》。\n公开页面将被删除，私人博客内容不受影响。是否继续？")) {
+      els.blogPublishInput.checked = true;
+      return;
+    }
+  }
   els.blogSaveBtn.disabled = true;
   try {
     setStatus("正在保存文章…");
     const token = await getToken();
     await blogResolveFolder(token);
-    let id = els.blogEditId.value;
+    let id = editingId;
     const isNew = !id;
     if (isNew) id = blogNextId(date);
     await blogWriteText(token, "posts/" + id + ".md", body);
     const imgCount = (body.match(/!\[[^\]]*\]\([^)]*\)/g) || []).length;
     const oldEntry = blogPosts.find((p) => p.id === id);
+    const wasPublic = !!(oldEntry && oldEntry.publish === true);
+    const nowPublish = blogIsOwner() ? wantPublish : wasPublic;
     const entry = {
+      ...(oldEntry || {}),
       id, title, date, tags: [...blogSelectedTags],
       created: (oldEntry && oldEntry.created) || new Date().toISOString(),
       modified: new Date().toISOString(),
       excerpt: blogMakeExcerpt(body),
       searchText: blogMakeExcerpt(body).slice(0, 2000),
       images: imgCount,
+      publish: nowPublish,
     };
+    if (nowPublish) {
+      if (!entry.abbrlink) entry.abbrlink = (oldEntry && oldEntry.abbrlink) || blogGenerateAbbrlink();
+      if (!entry.publishedAt || !wasPublic) entry.publishedAt = new Date().toISOString();
+    } else if (oldEntry && oldEntry.publishedAt) {
+      entry.publishedAt = "";
+    }
     const idx = blogPosts.findIndex((p) => p.id === id);
     if (idx >= 0) blogPosts[idx] = entry; else blogPosts.push(entry);
     blogPosts.sort(blogCmp);
     blogRenderTagOptions();
     await blogWriteIndex(token);
+    let publishSyncFailed = false;
+    const publishChanged = nowPublish !== wasPublic;
+    // Owner: publish/unpublish or refresh the public copy when a published post changes.
+    if (blogIsOwner() && (publishChanged || nowPublish)) {
+      try {
+        await blogPublishCall(entry, nowPublish);
+      } catch (e) {
+        publishSyncFailed = true;
+        console.warn("blog publish sync:", e);
+      }
+      if (publishSyncFailed && publishChanged) {
+        entry.publish = wasPublic;
+        entry.publishedAt = oldEntry && oldEntry.publishedAt || "";
+        if (!wasPublic) entry.abbrlink = oldEntry && oldEntry.abbrlink;
+        try { await blogWriteIndex(await getToken()); } catch {}
+      }
+    }
     let videoSubmitFailed = false;
     try {
       await bindAndDispatchVideoJobs(token, body, { kind: "blog-post", path: "posts/" + id + ".md", id });
@@ -14747,7 +14904,15 @@ async function blogSave() {
       videoSubmitFailed = true;
       console.warn("video job submit:", e);
     }
-    setStatus(videoSubmitFailed ? "内容已保存，但视频转码任务提交失败，请稍后重试保存。" : "已保存。", videoSubmitFailed ? "warn" : "ok", videoSubmitFailed ? 6000 : 2500);
+    if (publishSyncFailed) {
+      setStatus(publishChanged ? "保存已取消公开同步：无法提交到 blog.cnmas.top。" : "已保存，但公开博客同步提交失败。", "warn", 6000);
+    } else if (videoSubmitFailed) {
+      setStatus("内容已保存，但视频转码任务提交失败，请稍后重试保存。", "warn", 6000);
+    } else if (blogIsOwner() && nowPublish) {
+      setStatus("已保存，并已提交同步到 blog.cnmas.top。", "ok", 4500);
+    } else {
+      setStatus("已保存。", "ok", 2500);
+    }
     blogViewId = id;
     blogRenderList();
     blogOpen(id);
@@ -14761,20 +14926,32 @@ async function blogSave() {
 async function blogDeleteThis() {
   const post = blogPosts.find((p) => p.id === blogViewId);
   if (!post) return;
+  if (blogIsPublic(post) && !blogIsOwner()) {
+    setStatus("这篇文章已公开，只有博主可以删除。", "warn", 5000);
+    return;
+  }
   if (!confirm("确定删除这篇文章吗？\n「" + (post.title || "") + "」")) return;
   try {
     setStatus("正在删除…");
     const token = await getToken();
     await blogResolveFolder(token);
+    const wasPublic = blogIsPublic(post);
     blogPosts = blogPosts.filter((p) => p.id !== post.id);
     await blogWriteIndex(token);
     await blogDeleteFile(token, "posts/" + post.id + ".md");
     await blogDeleteFile(token, blogCommentPath(post.id));
+    let publishSyncFailed = false;
+    if (wasPublic && blogIsOwner()) {
+      try { await blogPublishCall(post, false); }
+      catch (e) { publishSyncFailed = true; console.warn("blog unpublish:", e); }
+    }
     blogViewId = null;
     blogRenderList();
     clearDeepLink();
     blogSwitchTab("list");
-    setStatus("已删除。", "ok", 2500);
+    if (publishSyncFailed) setStatus("已删除，但公开博客撤回提交失败，请稍后在公开站手动处理。", "warn", 6000);
+    else if (wasPublic) setStatus("已删除，并已提交从 blog.cnmas.top 撤回。", "ok", 4000);
+    else setStatus("已删除。", "ok", 2500);
   } catch (e) {
     setStatus("删除失败：" + (e.message || e), "error");
   }
@@ -15434,6 +15611,7 @@ function blogWireEvents() {
   };
   els.blogEditThisBtn.onclick = () => blogEditThis();
   els.blogDeleteThisBtn.onclick = () => blogDeleteThis();
+  els.blogPublishToggleBtn.onclick = () => blogTogglePublish();
   els.blogSaveBtn.onclick = () => blogSave();
   els.blogCancelBtn.onclick = () => { blogViewId ? blogSwitchTab("view") : blogSwitchTab("list"); };
 els.blogImageInput.addEventListener("change", () => blogOnPickImages(els.blogImageInput.files));

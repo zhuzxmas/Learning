@@ -373,3 +373,53 @@ logs print one summary line per run (and only a failure stage, not the Graph
 response body) instead of the manifest paths, file names, or per-job detail.
 Enable the workflow's `verbose` input to restore detailed logs for a single
 debugging run.
+
+## Public blog publishing (blog.cnmas.top)
+
+Family Tracker's private blog can optionally publish individual articles to the
+public Hexo blog at `blog.cnmas.top`. Only the owner account can publish or
+unpublish (client-side role check + Worker `BLOG_OWNER_EMAIL` check). Published
+articles are read-only for every other signed-in account.
+
+Flow:
+
+1. In the reader view the owner clicks "公开到 blog.cnmas.top" (or unchecks the
+   box in the editor, which asks for confirmation first).
+2. The SPA stores `publish`, `publishedAt` and `abbrlink` on the post's
+   `blog-index.json` entry and calls `POST https://api.cnmas.top/blog-publish`.
+3. The Worker (`tools/deepseek-worker.js`) authorizes the caller through Graph,
+   verifies the email equals the `BLOG_OWNER_EMAIL` secret, then dispatches the
+   `blog-publish-event` repository event to the private source repository
+   `zhuzxmas/blog_source_code` with the `GH_BLOG_TOKEN` secret
+   (fine-grained PAT, Contents: write on that repository).
+4. `blog_source_code/.github/workflows/blog-publish.yml` runs
+   `tools/sync_from_onedrive.py`, which reads `blog-index.json` / `posts/<id>.md`
+   / `images/` from OneDrive, regenerates `source/_posts/pub-<id>.md` plus
+   `source/blog-images/<abbrlink>/`, commits the change, builds Hexo and deploys
+   `public/` to `zhuzxmas.github.io` with the `BLOG_DEPLOY_TOKEN` secret.
+
+Worker secrets required: `BLOG_OWNER_EMAIL` (owner's sign-in email) and
+`GH_BLOG_TOKEN` (fine-grained PAT with Contents: write on
+`zhuzxmas/blog_source_code`). `GH_DISPATCH_REPO` / `GH_DISPATCH_TOKEN` continue
+to target `zhuzxmas/Learning` only.
+
+`blog_source_code` repository secrets required: `ONEDRIVE_CLIENT_ID`,
+`ONEDRIVE_REFRESH_TOKEN_ENC`, `TOKEN_ENC_KEY` (a read-only copy of the Learning
+token; the workflow only exchanges it for an access token and persists a rotated
+value back only when `GH_BLOG_SECRETS_PAT` is present), `GH_BLOG_SECRETS_PAT`
+(optional, Secrets: write on `blog_source_code`) and `BLOG_DEPLOY_TOKEN`
+(fine-grained PAT with Contents: write on `zhuzxmas/zhuzxmas.github.io`).
+`_config.yml` must not contain a plaintext token; CI passes the deploy token
+through `_config.deploy.yml`.
+
+One-time import of the 13 existing Hexo posts into the private blog:
+
+```
+set ONEDRIVE_CLIENT_ID=...
+set ONEDRIVE_REFRESH_TOKEN_ENC=...
+set TOKEN_ENC_KEY=...
+python tools/import_hexo_blog.py --source "..\..\..\..\Hexo-Blog\blog-demo\source\_posts"
+```
+
+Set `IMPORT_DRY_RUN=1` first to preview, `IMPORT_OVERWRITE=1` to replace existing
+posts with the same id. The import keeps each post's `abbrlink` and `password`.

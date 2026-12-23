@@ -90,6 +90,8 @@ const GH_VIDEO_CLEANUP_EVENT = "video-cleanup-event";
 const GH_REMINDER_DISPATCH_EVENT = "reminder-daily";
 const GH_ANNUAL_DISPATCH_EVENT = "annual-summary-event";
 const GH_BIWEEKLY_SUMMARY_EVENT = "biweekly-summary-event";
+const GH_BLOG_PUBLISH_EVENT = "blog-publish-event";
+const BLOG_PUBLISH_PATH = "/blog-publish";
 // One `0 8,12,20,22 * * *` (UTC) trigger serves all scheduled jobs. Because every
 // firing reports the same `controller.cron`, route by Beijing date/hour instead:
 // 04:00 reminder, even-ISO-week Sat 06:00 summary, 16:00 finance, and
@@ -476,6 +478,13 @@ function dispatchLogFields(eventType, payload) {
       run_key: payload.run_key,
     };
   }
+  if (eventType === GH_BLOG_PUBLISH_EVENT) {
+    return {
+      dispatch_type: "blog_publish",
+      post_id: payload.id,
+      publish: payload.publish === true,
+    };
+  }
   return {
     dispatch_type: "scheduled",
     beijing_date: payload.beijing_date,
@@ -483,23 +492,23 @@ function dispatchLogFields(eventType, payload) {
   };
 }
 
-async function dispatchGitHub(env, eventType, clientPayload) {
+async function dispatchGitHubTo(repo, token, eventType, clientPayload) {
   const started = Date.now();
   const logFields = dispatchLogFields(eventType, clientPayload);
-  if (!env.GH_DISPATCH_TOKEN) {
+  if (!token) {
     workerLog("error", "github_dispatch", {
       ...logFields, status: "configuration_error", duration_ms: 0,
     });
-    throw new Error("GH_DISPATCH_TOKEN is not configured");
+    throw new Error("GitHub dispatch token is not configured");
   }
   let lastError;
   for (let attempt = 0; attempt < 3; attempt++) {
     let response;
     try {
-      response = await fetch(`https://api.github.com/repos/${GH_DISPATCH_REPO}/dispatches`, {
+      response = await fetch(`https://api.github.com/repos/${repo}/dispatches`, {
         method: "POST",
         headers: {
-          "Authorization": "Bearer " + env.GH_DISPATCH_TOKEN,
+          "Authorization": "Bearer " + token,
           "Accept": "application/vnd.github+json",
           "Content-Type": "application/json",
           "User-Agent": "family-tracker-worker",
@@ -539,6 +548,50 @@ async function dispatchGitHub(env, eventType, clientPayload) {
     duration_ms: Date.now() - started,
   });
   throw lastError || new Error("GitHub dispatch failed");
+}
+
+async function dispatchGitHub(env, eventType, clientPayload) {
+  return dispatchGitHubTo(GH_DISPATCH_REPO, env.GH_DISPATCH_TOKEN, eventType, clientPayload);
+}
+
+// Public blog (blog.cnmas.top) publishing lives in the private source repo.
+// GH_BLOG_TOKEN: fine-grained PAT with Contents:write on zhuzxmas/blog_source_code.
+const GH_BLOG_REPO = "zhuzxmas/blog_source_code";
+
+async function dispatchBlogGitHub(env, clientPayload) {
+  return dispatchGitHubTo(GH_BLOG_REPO, env.GH_BLOG_TOKEN, GH_BLOG_PUBLISH_EVENT, clientPayload);
+}
+
+function isBlogOwner(email, env) {
+  const owner = String((env && env.BLOG_OWNER_EMAIL) || "").trim().toLowerCase();
+  return !!owner && String(email || "").toLowerCase() === owner;
+}
+
+async function handleBlogPublish(request, env, email, origin) {
+  let body;
+  try { body = await request.json(); } catch { body = null; }
+  if (!body || typeof body !== "object") {
+    return jsonError(400, "Invalid request body.", origin);
+  }
+  const id = String(body.id || "").trim();
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(id)) {
+    return jsonError(400, "Invalid article id.", origin);
+  }
+  const publish = body.publish === true;
+  // Only the blog owner may publish, refresh, or unpublish articles.
+  if (!isBlogOwner(email, env)) {
+    workerLog("warn", "blog_publish", { status: "denied", reason: "not_owner" });
+    return jsonError(403, "Only the blog owner can publish or unpublish articles.", origin);
+  }
+  try {
+    await dispatchBlogGitHub(env, { id, publish, published_at: new Date().toISOString(), requested_by: email });
+  } catch (e) {
+    return jsonError(502, "GitHub dispatch failed: " + ((e && e.message) || e), origin);
+  }
+  return new Response(JSON.stringify({ ok: true, id, publish }), {
+    status: 202,
+    headers: { "Content-Type": "application/json", ...corsHeaders(origin) },
+  });
 }
 
 function beijingSchedule(scheduledTime) {
@@ -1039,8 +1092,13 @@ export default {
 
     if (pathname !== DEEPSEEK_CHAT_PATH && pathname !== "/" &&
         pathname !== "/trigger-stock" && pathname !== "/send-stock-detail-email" &&
-        pathname !== "/notify-stock-trade" && pathname !== VIDEO_TRANSCODE_PATH) {
+        pathname !== "/notify-stock-trade" && pathname !== VIDEO_TRANSCODE_PATH &&
+        pathname !== BLOG_PUBLISH_PATH) {
       return jsonError(404, "Not found", origin);
+    }
+
+    if (pathname === BLOG_PUBLISH_PATH) {
+      return handleBlogPublish(request, env, email, origin);
     }
 
     if (pathname === VIDEO_TRANSCODE_PATH) {

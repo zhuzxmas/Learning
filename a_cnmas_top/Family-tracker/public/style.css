@@ -1950,6 +1950,15 @@ button.blog-tag:hover { background: #dbeafe; }
   font-size: 11px; font-weight: 700; color: #fff; background: #26890D;
   border-radius: 8px; padding: 1px 7px; line-height: 1.5;
 }
+.blog-badge-public { background: #1d4ed8; }
+.blog-badge-private { background: #6b7280; }
+.blog-publish-status {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  margin: 4px 0 10px; font-size: 13px;
+}
+.blog-publish-status a { color: #1d4ed8; word-break: break-all; }
+.blog-publish-label { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
+.blog-publish-label input[type="checkbox"] { width: 18px; height: 18px; }
 
 /* ===================== Podcast History ===================== */
 #podcastApp > .tabs { top: calc(var(--topbar-height, 57px) + var(--modebar-height, 52px)); z-index: 1000; }

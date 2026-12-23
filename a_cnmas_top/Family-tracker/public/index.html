@@ -88,7 +88,7 @@
   <link rel="stylesheet" href="style.css?v=135" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
   <noscript><link rel="stylesheet" href="style.css?v=135" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
-  <link rel="preload" href="app.js?v=c13784eb" as="script" />
+  <link rel="preload" href="app.js?v=bc001657" as="script" />
 </head>
 <body>
   <header class="topbar">
@@ -2450,10 +2450,12 @@
           <h2 id="blogViewTitle"></h2>
           <p class="muted" id="blogViewDate"></p>
           <div id="blogViewTags" class="blog-tags"></div>
+          <div id="blogPublishStatus" class="blog-publish-status hidden"></div>
           <div id="blogViewTravel" class="blog-view-travel hidden"></div>
           <div class="blog-view-actions">
             <button type="button" class="btn btn-ghost" id="blogBackBtn">← 返回列表</button>
             <button type="button" class="btn btn-ghost" id="blogShareBtn">分享</button>
+            <button type="button" class="btn btn-ghost hidden" id="blogPublishToggleBtn">公开到 blog.cnmas.top</button>
             <button type="button" class="btn btn-ghost" id="blogEditThisBtn">编辑</button>
             <button type="button" class="btn btn-danger" id="blogDeleteThisBtn">删除</button>
           </div>
@@ -2533,6 +2535,10 @@
                 <div id="blogTagOptions"></div>
               </div>
             </div>
+          </div>
+          <div class="field field-wide blog-inline-field hidden" id="blogPublishField">
+            <label class="blog-publish-label"><input type="checkbox" id="blogPublishInput" /> 公开到 blog.cnmas.top</label>
+            <p class="muted mini" id="blogPublishHint">勾选后立即保存并同步到公开博客；取消勾选会先确认再从公开博客撤回。仅博主可操作。</p>
           </div>
           <div class="field field-wide blog-body-field">
             <label for="blogBodyInput">正文（Markdown）</label>
@@ -2864,6 +2870,6 @@
 <script defer src="solarlunar.min.js"></script>
 <script defer src="reminder-dates.js?v=2"></script>
 <script defer src="page-refresh.js?v=3"></script>
-<script defer src="app.js?v=c13784eb" onerror="StartupTiming.scriptsFailed()"></script>
+<script defer src="app.js?v=bc001657" onerror="StartupTiming.scriptsFailed()"></script>
 </body>
 </html>
