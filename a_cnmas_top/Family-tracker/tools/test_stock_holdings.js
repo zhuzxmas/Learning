@@ -56,7 +56,7 @@ const context = vm.createContext({
   escapeHtml: (value) => String(value == null ? "" : value)
     .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"),
 });
-for (const name of ["stkIsFundCode", "stkHoldingKind", "stkHoldingSort", "stkHoldingsRows", "stkRenderHoldings", "stkComputeDerived"]) {
+for (const name of ["stkIsFundCode", "stkHoldingKind", "stkFmtAvgCost", "stkHoldingSort", "stkHoldingsRows", "stkRenderHoldings", "stkComputeDerived"]) {
   const match = app.match(new RegExp(`^function ${name}\\([^]*?^}`, "m"));
   assert.ok(match, name);
   vm.runInContext(match[0], context);
@@ -127,7 +127,7 @@ assert.match(html, /id="stkTabHoldings"/);
 assert.match(html, /id="stkHoldingsPies"/);
 assert.match(html, /id="stkHoldingsBody"/);
 assert.match(html, /id="stkHoldingsPies" class="stk-holdings-pies"/);
-assert.match(html, /<th>类型<\/th>[\s\S]*<th>名称<\/th>[\s\S]*<th>账户<\/th>[\s\S]*<th class="num">股数<\/th>[\s\S]*<th class="num">总成本<\/th>[\s\S]*<th class="num">占比<\/th>/);
+assert.match(html, /<th>类型<\/th>[\s\S]*<th>名称<\/th>[\s\S]*<th>账户<\/th>[\s\S]*<th class="num">股数<\/th>[\s\S]*<th class="num">平均成本<\/th>[\s\S]*<th class="num">总成本<\/th>[\s\S]*<th class="num">占比<\/th>/);
 assert.doesNotMatch(html, /<th class="num">成交价<\/th>/);
 
 context.stockRecords = [
@@ -201,6 +201,7 @@ assert.doesNotMatch(mainCard.children[3].innerHTML, /10\.05|平均|单价/);
 assert.equal(els.stkHoldingsBody.children[0].innerHTML,
   "<td><span class=\"stk-kind-badge stk-kind-stock\">股票</span></td>" +
   "<td>000002&lt;测试&gt;</td><td>15教育账户</td><td></td><td class=\"num\">100</td>" +
+  "<td class=\"num\">20.05</td>" +
   "<td class=\"num strong\">2005.00</td><td class=\"num\">18.9%</td>");
 assert.match(els.stkHoldingsBody.children[1].innerHTML, /159915创业板ETF/);
 assert.match(els.stkHoldingsBody.children[1].innerHTML, /stk-kind-fund.*基金/);
@@ -209,14 +210,21 @@ assert.match(els.stkHoldingsBody.children[1].innerHTML, /28\.3%/);
 assert.match(els.stkHoldingsBody.children[2].innerHTML, /000001测试/);
 assert.match(els.stkHoldingsBody.children[2].innerHTML, /stk-kind-stock.*股票/);
 assert.match(els.stkHoldingsBody.children[2].innerHTML, /<td class="num">60<\/td>/);
+assert.match(els.stkHoldingsBody.children[2].innerHTML, /<td class="num">10\.05<\/td>/);
 assert.match(els.stkHoldingsBody.children[2].innerHTML, /603\.00/);
 assert.match(els.stkHoldingsBody.children[2].innerHTML, /5\.7%/);
 assert.match(els.stkHoldingsBody.children[3].innerHTML, /510300沪深300ETF/);
 assert.match(els.stkHoldingsBody.children[3].innerHTML, /stk-kind-fund.*基金/);
+assert.match(els.stkHoldingsBody.children[3].innerHTML, /<td class="num">50\.00<\/td>/);
 assert.match(els.stkHoldingsBody.children[3].innerHTML, /5000\.00/);
 assert.match(els.stkHoldingsBody.children[3].innerHTML, /47\.1%/);
-assert.doesNotMatch(els.stkHoldingsBody.innerHTML, /成交价|平均成本/);
+assert.doesNotMatch(els.stkHoldingsBody.innerHTML, /成交价/);
 
+assert.equal(context.stkFmtAvgCost(20.05), "20.05");
+assert.equal(context.stkFmtAvgCost(50), "50.00");
+assert.equal(context.stkFmtAvgCost(3.45678), "3.4568");
+assert.equal(context.stkFmtAvgCost(10.1), "10.10");
+assert.equal(context.stkFmtAvgCost(0), "0.00");
 context.stockRecords = [];
 context.stkRenderHoldings();
 assert.equal(els.stkHoldingsBody.children.length, 0);

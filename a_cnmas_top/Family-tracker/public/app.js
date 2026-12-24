@@ -9497,6 +9497,17 @@ function stkHoldingKind(code) {
   return stkIsFundCode(code) ? "fund" : "stock";
 }
 
+// Average cost per share (fees included): costBasis / shares, up to 4 decimals,
+// trailing zeros trimmed but never fewer than 2 decimals (20.0500 -> 20.05,
+// 3.45678 -> 3.4568, 50 -> 50.00).
+function stkFmtAvgCost(n) {
+  const v = Number(n);
+  if (!isFinite(v)) return "—";
+  let s = v.toFixed(4);
+  while (s.endsWith("0") && !/\.\d\d$/.test(s)) s = s.slice(0, -1);
+  return s.includes(".") ? s : s + ".00";
+}
+
 // Sub-account label for a holdings row: the tagged sub-account if every open
 // position of this (code, account) carries the same tag, otherwise a joined list
 // or "" when untagged.
@@ -9689,6 +9700,7 @@ function stkRenderHoldings() {
         `<td>${escapeHtml(row.account)}</td>` +
         `<td>${escapeHtml(stkHoldingSubAccountLabel(row))}</td>` +
         `<td class="num">${fmtInt(row.shares)}</td>` +
+        `<td class="num">${stkFmtAvgCost(row.costBasis / (Number(row.shares) || 1))}</td>` +
         `<td class="num strong">${fmtAmount(row.costBasis)}</td>` +
         `<td class="num">${pct.toFixed(1)}%</td>`;
       els.stkHoldingsBody.appendChild(tr);
