@@ -313,6 +313,19 @@
           <h3>管理隐藏分类</h3>
           <div id="hiddenList"></div>
         </div>
+        <div class="secret-guide spending-guide">
+          <h4>家庭支出：数据与使用说明</h4>
+          <p>支出数据保存在 OneDrive 共享文件夹 <code>/Apps/SpendingTracker/</code>，分为两个文件：<code>records-current.json</code>（当月记录，每次新增都写这个小文件）和 <code>records-archive.json</code>（以前月份的历史记录，仅编辑旧记录或跨月时写入）。</p>
+          <ul>
+            <li><b>共享与协同</b>：两个账号通过同一个文件夹编辑共享链接访问同一份数据；每个文件使用 ETag 乐观并发，同时保存时会自动合并重试，不丢记录。</li>
+            <li><b>自动拆分与滚动</b>：首次加载时若只有旧的单文件 <code>records.json</code>，会自动拆分成当月+归档两个文件；每次打开时跳出当月的记录会自动归入归档。</li>
+            <li><b>分类管理</b>：一/二/三级分类来自 <code>categories.js</code>（按 <code>SpendingCat.csv</code> 顺序）；可在表单旁的＋/－新增或隐藏分类，自定义与隐藏设置保存在 <code>categories-custom.json</code>，上方「管理隐藏分类」可随时恢复。</li>
+            <li><b>明细与筛选</b>：列表按日期最新在前，每次打开会自动滚动到今天的第一条（上方保留约 30px 提示）；支持按日期、一~三级分类筛选和关键词搜索。编辑、删除都会先弹确认。</li>
+            <li><b>看病分类</b>：一级「看病」与三级「看病」分类由「看病」模块自动记录，不能在此处新增，请前往「看病」提交。</li>
+            <li><b>图表</b>：「家庭支出」按年汇总；点击饼图/图例中的一级分类可下钻查看二级合计，再点二级查看三级；标题行和年份选择器滚动时吸顶。</li>
+            <li><b>其他模块引用</b>：支出数据会用于年度总结（每年 1 月 10 日自动生成）和双周总结。</li>
+          </ul>
+        </div>
         <div class="secret-guide">
           <h4>股票邮件：腾讯企业邮箱 SMTP</h4>
           <p>股票详情邮件和定时筹码排行邮件使用 <code>smtp.exmail.qq.com:465</code>（SSL），以发件邮箱完整地址和客户端专用密码登录。</p>
