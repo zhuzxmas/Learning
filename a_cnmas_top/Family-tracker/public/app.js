@@ -7485,6 +7485,45 @@ function stkSubTradeStats(subAccountId) {
   return { trades: rows.length, cost: round2(cost), pnl, untagged, sells };
 }
 
+// Spendable amount for a sub-account: ledger balance minus the holdings cost
+// already occupied by its tagged trades. Buying with this sub-account checks
+// that the buy cost does not exceed this available amount.
+// `excludeRecordId` removes one record from the cost (used when editing a buy,
+// so the record being edited is not counted twice).
+function stkSubAvailable(subAccountId, excludeRecordId) {
+  const ledger = stkSubLedger(subAccountId);
+  const rows = stockRecords.filter((r) => r && r.subAccountId === subAccountId && (!excludeRecordId || r.id !== excludeRecordId));
+  let cost = 0;
+  if (rows.length && typeof StockRealization !== "undefined" && StockRealization.deriveHoldings) {
+    cost = StockRealization.deriveHoldings(rows).reduce((sum, row) => sum + (Number(row.costBasis) || 0), 0);
+  }
+  cost = round2(cost);
+  return { balance: ledger.balance, cost, available: round2(ledger.balance - cost) };
+}
+
+// Check a new/edit buy against a sub-account's available amount.
+// Returns null when OK, or { sub, available, need, short, balance, cost } when short.
+function stkSubBuyShortfall(records, rec, isEdit) {
+  if (!rec || !rec.subAccountId) return null;
+  const shares = Number(rec.shares) || 0;
+  if (shares >= 0) return null; // sells / dividends are not checked
+  const sub = stkSubAccountById(rec.subAccountId);
+  if (!sub) return null;
+  const need = round2(Math.abs(Number(rec.total) || 0));
+  const ledger = stkSubLedger(rec.subAccountId);
+  const list = records.filter((r) => r && r.subAccountId === rec.subAccountId && (!isEdit || r.id !== rec.id));
+  let cost = 0;
+  if (list.length && typeof StockRealization !== "undefined" && StockRealization.deriveHoldings) {
+    cost = StockRealization.deriveHoldings(list).reduce((sum, row) => sum + (Number(row.costBasis) || 0), 0);
+  }
+  cost = round2(cost);
+  const available = round2(ledger.balance - cost);
+  if (need > available + 0.005) {
+    return { sub, available, need, short: round2(need - available), balance: ledger.balance, cost };
+  }
+  return null;
+}
+
 function stkSubRenderSelect(keepId, keepAccount) {
   const sel = els.stkSubAccount;
   if (!sel) return;
@@ -7682,7 +7721,7 @@ async function stkSubMarkGroup(code, account) {
   } catch (e) { stockRecords = snap; stkRender(); setStatus("标记失败：" + (e.message || e), "error"); }
 }
 
-// Render the virtual sub-account cards + ledger table on the holdings tab.
+// Render the virtual sub-account cards + ledger table on the settings tab.
 function stkRenderSubAccounts() {
   const list = els.stkSubAccountsList;
   if (!list) return;
@@ -7694,6 +7733,8 @@ function stkRenderSubAccounts() {
   for (const a of accounts) {
     const led = stkSubLedger(a.id);
     const stats = stkSubTradeStats(a.id);
+    const statsWithAvail = stkSubAvailable(a.id);
+    stats.available = statsWithAvail.available;
     const card = document.createElement("div");
     card.className = "stk-sub-card";
     card.dataset.subId = a.id;
@@ -7722,6 +7763,8 @@ function stkRenderSubAccounts() {
         `<strong class="stk-sub-num-val">${fmtAmount(stats.cost)}</strong></div>` +
       `<div class="stk-sub-num"><span class="stk-sub-num-label">关联已实现盈亏</span>` +
         `<strong class="stk-sub-num-val${stats.pnl < 0 ? " neg" : ""}">${fmtAmount(stats.pnl)}</strong></div>` +
+      `<div class="stk-sub-num"><span class="stk-sub-num-label">可用金额（余额 − 持仓成本）</span>` +
+        `<strong class="stk-sub-num-val${stats.available < 0 ? " neg" : ""}">${fmtAmount(stats.available)}</strong></div>` +
       `<div class="stk-sub-num"><span class="stk-sub-num-label">累计转入 / 转出</span>` +
         `<strong class="stk-sub-num-val stk-sub-num-small">${fmtAmount(led.in)} / ${fmtAmount(led.out)}</strong></div>`;
     card.appendChild(nums);
@@ -8202,7 +8245,8 @@ async function stkReadLatestRecords(token) {
     else incRenderTable();
   }
   if (stockLoaded && stkTab === "chart") stkRenderChart();
-  if (stockLoaded && stkTab === "holdings") { stkRenderHoldings(); stkRenderSubAccounts(); }
+  if (stockLoaded && stkTab === "holdings") stkRenderHoldings();
+  if (stockLoaded && stkTab === "settings") stkRenderSubAccounts();
 }
 
 async function stkLoad() {
@@ -8671,6 +8715,15 @@ async function stkOnSubmit(e) {
     setStatus(`卖出股数超过当前持仓，不能保存：${oversell.code} / ${oversell.account}，可卖 ${fmtInt(oversell.available)}，本次卖出 ${fmtInt(oversell.selling)}。`, "warn", 8000);
     return;
   }
+  // Buying with a virtual sub-account must not exceed its available amount
+  // (ledger balance minus holdings cost already occupied by tagged trades).
+  const subShort = stkSubBuyShortfall(stockRecords, rec, isEdit);
+  if (subShort) {
+    stockRecords = snap;
+    stkRender();
+    setStatus(`虚拟子账户「${subShort.sub.name}」可用 ${fmtAmount(subShort.available)}（账面余额 ${fmtAmount(subShort.balance)} − 持仓成本 ${fmtAmount(subShort.cost)}），本次买入 ${fmtAmount(subShort.need)}，还差 ${fmtAmount(subShort.short)}；请先转入或调整余额。`, "warn", 9000);
+    return;
+  }
   // Warn when a stock/account group mixes sub-account tags with untagged trades:
   // tagged-only stats would then be incomplete (e.g. buys untagged, sell tagged).
   const checkGroups = [[code, els.stkAccount.value]];
@@ -8975,7 +9028,8 @@ function stkRender() {
   else if (incomeLoaded && mode === "income" && incTab === "list" &&
       !els.incEditId.value) incRenderTable();
   if (stkTab === "chart") stkRenderChart();
-  if (stkTab === "holdings") { stkRenderHoldings(); stkRenderSubAccounts(); }
+  if (stkTab === "holdings") stkRenderHoldings();
+  if (stkTab === "settings") stkRenderSubAccounts();
   const monthFilter = stkFilterOn && els.stkFilterDate ? els.stkFilterDate.value.slice(0, 7) : "";
   const sorted = [...stockRecords].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   const q = stkSearchText.trim().toLowerCase();
@@ -9658,8 +9712,8 @@ function stkSwitchTab(name) {
     if (tabs[k].btn) tabs[k].btn.classList.toggle("active", active);
   }
   if (name === "chart") stkRenderChart();
-  if (name === "holdings") { stkRenderHoldings(); stkRenderSubAccounts(); }
-  if (name === "settings") { stkRenderHidden(); stkRenderFees(); }
+  if (name === "holdings") stkRenderHoldings();
+  if (name === "settings") { stkRenderHidden(); stkRenderFees(); stkRenderSubAccounts(); }
 }
 
 function stkWireEvents() {

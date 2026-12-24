@@ -54,6 +54,7 @@ const context = vm.createContext({
   stkRealizedRows: () => [],
 });
 for (const n of ["stkNormSubAccounts", "stkSubAccountById", "stkSubLedger", "stkSubTradeStats",
+  "stkSubAvailable", "stkSubBuyShortfall",
   "stkSubRenderSelect", "stkSubRebuildSelect", "stkSubAccountLabel"]) {
   vm.runInContext(sourceOf(n), context);
 }
@@ -142,6 +143,67 @@ context.stkSubRenderSelect("a2", "88主账户");
 assert.equal(els.stkSubAccount.value, "", "sub-account of another account is not selectable");
 context.stkSubRenderSelect("", "不存在账户");
 assert.equal(els.stkSubField.classList.contains("hidden"), true, "no sub-accounts hides the field");
+
+// Available amount = ledger balance - tagged holdings cost.
+context.stkSubData = {
+  accounts: [{ id: "a1", name: "父母养老", parentAccount: "88主账户" }],
+  entries: [
+    { id: "e1", subAccountId: "a1", date: "2026-01-01", type: "in", amount: 1000 },
+    { id: "e2", subAccountId: "a1", date: "2026-02-01", type: "out", amount: 100 },
+  ],
+};
+// After the tagged-trade section above, context.stockRecords has b1 (-100 @10) + s1 (40 @12) tagged = 600 cost.
+let avail = context.stkSubAvailable("a1");
+assert.equal(avail.balance, 900);
+assert.equal(avail.cost, 600);
+assert.equal(avail.available, 300);
+
+// A buy costing 400 exceeds available 300 -> blocked with shortfall 100.
+const buyShort = { id: "nb", code: "000003测试", account: "88主账户", date: "2026-03-01",
+  shares: -20, price: 19, total: -400, subAccountId: "a1" };
+let short = context.stkSubBuyShortfall(context.stockRecords, buyShort, false);
+assert.ok(short, "insufficient buy is rejected");
+assert.equal(short.available, 300);
+assert.equal(short.need, 400);
+assert.equal(short.short, 100);
+assert.equal(short.sub.name, "父母养老");
+
+// A buy costing exactly 300 is allowed.
+const buyOk = { id: "nb2", code: "000003测试", account: "88主账户", date: "2026-03-01",
+  shares: -20, price: 15, total: -300, subAccountId: "a1" };
+assert.equal(context.stkSubBuyShortfall(context.stockRecords, buyOk, false), null);
+
+// Untagged (no sub-account) buys are never checked; sells/dividends are never checked.
+assert.equal(context.stkSubBuyShortfall(context.stockRecords,
+  { id: "nb3", shares: -100, total: -99999, subAccountId: "" }, false), null);
+assert.equal(context.stkSubBuyShortfall(context.stockRecords,
+  { id: "ns", shares: 10, total: 500, subAccountId: "a1" }, false), null);
+assert.equal(context.stkSubBuyShortfall(context.stockRecords,
+  { id: "nd", shares: 0, total: 50, subAccountId: "a1" }, false), null);
+
+// Editing an existing buy excludes that record's own cost from the check.
+const ctx2 = context.stockRecords.slice();
+ctx2.push({ id: "eb", code: "000004测试", account: "88主账户", date: "2026-04-01",
+  shares: -10, price: 25, total: -250, subAccountId: "a1" });
+// Its own cost (250) is excluded: available stays 300 and its 260 edit fits.
+const editRec = ctx2[ctx2.length - 1];
+assert.equal(context.stkSubBuyShortfall(ctx2, Object.assign({}, editRec, { total: -260 }), true), null);
+// Editing it to 350 exceeds 300.
+const editShort = context.stkSubBuyShortfall(ctx2, Object.assign({}, editRec, { total: -350 }), true);
+assert.ok(editShort);
+assert.equal(editShort.short, 50);
+
+// Sub-account section lives in the settings tab, not the holdings tab.
+const holdStart = html.indexOf('id="stkTabHoldings"');
+const setStart = html.indexOf('id="stkTabSettings"');
+const subStart = html.indexOf('id="stkSubAccountsSection"');
+assert.ok(holdStart > 0 && setStart > holdStart && subStart > setStart,
+  "sub-account section is inside settings, after holdings");
+assert.ok(!app.includes('if (stkTab === "holdings") { stkRenderHoldings(); stkRenderSubAccounts(); }'));
+assert.ok(app.includes('if (stkTab === "settings") stkRenderSubAccounts();'));
+assert.ok(app.includes('if (name === "settings") { stkRenderHidden(); stkRenderFees(); stkRenderSubAccounts(); }'));
+assert.ok(html.includes("可用金额"));
+assert.ok(app.includes("还差"));
 
 // Markup wiring.
 assert.ok(html.includes('id="stkSubField"'));
