@@ -88,7 +88,7 @@
   <link rel="stylesheet" href="style.css?v=135" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
   <noscript><link rel="stylesheet" href="style.css?v=135" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
-  <link rel="preload" href="app.js?v=d4e07fc6" as="script" />
+  <link rel="preload" href="app.js?v=30fb8059" as="script" />
 </head>
 <body>
   <header class="topbar">
@@ -608,6 +608,10 @@
             <label for="stkFx">汇率<span class="muted mini">（仅 H 股）</span></label>
             <input type="number" id="stkFx" step="0.00001" inputmode="decimal" placeholder="A股免填" />
           </div>
+          <div class="field" id="stkSubField">
+            <label for="stkSubAccount">虚拟子账户（可选，不影响真实账户）</label>
+            <select id="stkSubAccount"></select>
+          </div>
           <div class="field">
             <label for="stkDate">交易时间</label>
             <input type="date" id="stkDate" required />
@@ -746,6 +750,14 @@
           </div>
         </div>
         <div id="stkHoldingsPies" class="stk-holdings-pies"></div>
+        <section id="stkSubAccountsSection" class="stk-subaccounts">
+          <div class="stk-subaccounts-head">
+            <h3>虚拟子账户（逻辑划分：不影响真实账户的交易、持仓和收益归属）</h3>
+            <button type="button" class="btn btn-mini btn-ghost" id="stkSubAddBtn">＋ 新增子账户</button>
+          </div>
+          <div id="stkSubAccountsList" class="stk-subaccounts-list"></div>
+          <p id="stkSubAccountsEmpty" class="muted mini">暂无虚拟子账户。点击「＋ 新增子账户」创建，如「父母养老」挂在「88主账户」下。</p>
+        </section>
         <div class="chart-cell">
           <div class="chart-cell-title">持仓列表（按持仓成本从高到低；51 开头为沪市基金，15 开头为深市基金）</div>
           <div class="table-wrap">
@@ -755,6 +767,7 @@
                   <th>类型</th>
                   <th>名称</th>
                   <th>账户</th>
+                  <th>子账户</th>
                   <th class="num">股数</th>
                   <th class="num">总成本</th>
                   <th class="num">占比</th>
@@ -779,6 +792,15 @@
         <div class="cat-manager">
           <h3>管理隐藏交易账户</h3>
           <div id="stkHiddenAccounts"></div>
+        </div>
+        <div class="cat-manager">
+          <h3>虚拟子账户说明</h3>
+          <p class="muted mini">虚拟子账户是真实交易账户里的「名义资金划分」（例如「父母养老」挂在「88主账户」下），不改变真实账户的交易、持仓、已实现收益和家庭收入归属。</p>
+          <ul class="muted mini">
+            <li><b>账面余额</b> = 累计转入 − 累计转出 ± 累计调整；转入/转出/调整只改子账户的名义台账，不会写入、扣减或修改主账户的任何交易。</li>
+            <li><b>关联持仓成本 / 关联已实现盈亏</b>：给交易选上「虚拟子账户」后，按现有移动平均成本和已实现收益口径自动统计，仅作另一种统计视角。</li>
+            <li>与账面余额是两个独立数字，不强制相加。子账户定义和流水保存在 OneDrive 的 <code>stock-subaccounts.json</code>，交易的子账户标签存在 <code>stock-records.json</code> 的 <code>subAccountId</code> 字段。</li>
+          </ul>
         </div>
         <div class="cat-manager">
           <h3>佣金 / 费率设置</h3>
@@ -2859,6 +2881,6 @@
 <script defer src="solarlunar.min.js"></script>
 <script defer src="reminder-dates.js?v=2"></script>
 <script defer src="page-refresh.js?v=3"></script>
-<script defer src="app.js?v=d4e07fc6" onerror="StartupTiming.scriptsFailed()"></script>
+<script defer src="app.js?v=30fb8059" onerror="StartupTiming.scriptsFailed()"></script>
 </body>
 </html>

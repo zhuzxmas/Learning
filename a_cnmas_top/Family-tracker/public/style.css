@@ -1654,6 +1654,40 @@ body.info-modal-open { overflow: hidden; }
 .sp-drill-caret { display: inline-block; width: 14px; color: #6b7280; }
 .sp-drill-l3-row td { background: #fafbfc; color: #555; font-size: 12px; }
 .sp-drill-l3-name { padding-left: 28px !important; }
+/* Stock virtual sub-accounts on the holdings tab */
+.stk-subaccounts { margin: 0 0 18px; padding-top: 16px; border-top: 1px solid var(--border); }
+.stk-subaccounts-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.stk-subaccounts-head h3 { margin: 0; font-size: 14px; font-weight: 600; color: #444; line-height: 1.4; }
+.stk-subaccounts-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.stk-sub-card { min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); }
+.stk-sub-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.stk-sub-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.stk-sub-title strong { font-size: 15px; color: #111827; }
+.stk-sub-parent { font-size: 12px; color: var(--gray); }
+.stk-sub-actions { display: flex; gap: 4px; flex: 0 0 auto; }
+.stk-sub-note { margin: 4px 0 0; }
+.stk-sub-nums { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; margin: 10px 0; }
+.stk-sub-num { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.stk-sub-num-label { font-size: 11px; color: var(--gray); }
+.stk-sub-num-val { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.stk-sub-num-val.neg { color: #D64550; }
+.stk-sub-num-val.stk-sub-num-small { font-size: 12px; font-weight: 600; }
+.stk-sub-btns { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+.stk-sub-ledger-wrap { max-height: 190px; overflow-y: auto; border-top: 1px dashed var(--border); padding-top: 6px; }
+.stk-sub-ledger-empty { margin: 4px 0 0; }
+.stk-sub-ledger-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.stk-sub-ledger-table th, .stk-sub-ledger-table td { padding: 5px 6px; border-bottom: 1px solid #f0f2f5; text-align: left; white-space: nowrap; }
+.stk-sub-ledger-table th { color: #555; background: #f7f9fb; position: sticky; top: 0; }
+.stk-sub-ledger-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.stk-sub-in { color: #26890D; font-weight: 600; }
+.stk-sub-out { color: #D64550; font-weight: 600; }
+.stk-sub-adjust { color: #9B57D3; font-weight: 600; }
+.stk-account-subs { margin: 4px 0 2px; padding-top: 4px; border-top: 1px dashed var(--border); }
+.stk-account-sub-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.stk-account-sub-val { font-size: 12px; font-weight: 600; }
+@media (max-width: 480px) {
+  .stk-subaccounts-list { grid-template-columns: 1fr; }
+}
 /* Horizontal per-person bars */
 .person-bars { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
 .pb-row { display: grid; grid-template-columns: 72px 1fr auto; align-items: center; gap: 10px; }

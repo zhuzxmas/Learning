@@ -36,6 +36,10 @@ const context = vm.createContext({
   document: { createElement: () => new Element() },
   stockRecords: [],
   stkMeta: null,
+  stkSubData: { accounts: [], entries: [] },
+  stkSubAccountLabel: () => "",
+  stkSubLedger: () => ({ balance: 0 }),
+  stkHoldingSubAccountLabel: () => "",
   STK_FEE_DEFAULTS: {
     a: { comm: 0.0001, commMin: 5, stamp: 0.0005, transfer: 0.00001 },
     h: { comm: 0.0002, commMin: 5, stamp: 0.001127, transfer: 0 },
@@ -196,7 +200,7 @@ assert.doesNotMatch(mainCard.children[3].innerHTML, /10\.05|平均|单价/);
 // Table follows the same account -> stock -> fund order as the pies.
 assert.equal(els.stkHoldingsBody.children[0].innerHTML,
   "<td><span class=\"stk-kind-badge stk-kind-stock\">股票</span></td>" +
-  "<td>000002&lt;测试&gt;</td><td>15教育账户</td><td class=\"num\">100</td>" +
+  "<td>000002&lt;测试&gt;</td><td>15教育账户</td><td></td><td class=\"num\">100</td>" +
   "<td class=\"num strong\">2005.00</td><td class=\"num\">18.9%</td>");
 assert.match(els.stkHoldingsBody.children[1].innerHTML, /159915创业板ETF/);
 assert.match(els.stkHoldingsBody.children[1].innerHTML, /stk-kind-fund.*基金/);

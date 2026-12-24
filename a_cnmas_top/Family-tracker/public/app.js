@@ -112,6 +112,7 @@ const STOCK_FOLDER_SHARE_URL = INCOME_FOLDER_SHARE_URL;
 const STOCK_RECORDS_FILE = "stock-records.json";
 const STOCK_META_FILE = "stock-meta.json"; // {codes:{custom,hidden}, accounts:{custom,hidden}, fees}
 const STOCK_CSV_FILE = "stock-records.csv"; // human-readable mirror of stock-records.json, for viewing in Excel
+const STOCK_SUBACCOUNTS_FILE = "stock-subaccounts.json"; // virtual sub-accounts + cash ledger (logical split only)
 
 /* --------------------------- MEDICAL CONFIG ------------------------------ */
 // Medical records live in their own dedicated shared folder (both accounts
@@ -541,6 +542,12 @@ const els = {
   stkHoldingsPies: $("stkHoldingsPies"),
   stkHoldingsBody: $("stkHoldingsBody"),
   stkHoldingsEmpty: $("stkHoldingsEmpty"),
+  stkSubField: $("stkSubField"),
+  stkSubAccount: $("stkSubAccount"),
+  stkSubAccountsSection: $("stkSubAccountsSection"),
+  stkSubAccountsList: $("stkSubAccountsList"),
+  stkSubAddBtn: $("stkSubAddBtn"),
+  stkSubAccountsEmpty: $("stkSubAccountsEmpty"),
   // --- stock form ---
   stkForm: $("stkForm"),
   stkEditId: $("stkEditId"),
@@ -7392,6 +7399,340 @@ function stkCloneFees(f) {
   return { a: Object.assign({}, f.a), h: Object.assign({}, f.h) };
 }
 
+/* ------------------------ Stock virtual sub-accounts ---------------------- *
+ * Virtual sub-accounts are a logical split of money inside a real account
+ * (e.g. 父母养老 under 88主账户). They never change the real account's trades,
+ * holdings cost, realized P&L, family income payee or forum posts.
+ *   Ledger: balance = sum(in) - sum(out) + sum(adjust)
+ *   Tagged trades (record.subAccountId): extra view of holdings cost / realized P&L.
+ * Stored in stock-subaccounts.json:
+ *   { accounts: [{id,name,parentAccount,note,createdAt}],
+ *     entries:  [{id,subAccountId,date,type:"in"|"out"|"adjust",amount,note,...}] }
+ */
+let stkSubData = { accounts: [], entries: [] };
+let stkSubEtag = null;
+let stkSubLoaded = false;
+
+function stkNormSubAccounts(d) {
+  d = (d && typeof d === "object") ? d : {};
+  const accounts = (Array.isArray(d.accounts) ? d.accounts : []).filter((a) => a && a.id)
+    .map((a) => ({
+      id: String(a.id),
+      name: String(a.name || "").trim() || "未命名子账户",
+      parentAccount: String(a.parentAccount || ""),
+      note: String(a.note || ""),
+      createdAt: a.createdAt || "",
+    }));
+  const ids = new Set(accounts.map((a) => a.id));
+  const entries = (Array.isArray(d.entries) ? d.entries : []).filter((e) => e && e.id && ids.has(String(e.subAccountId)))
+    .map((e) => ({
+      id: String(e.id),
+      subAccountId: String(e.subAccountId),
+      date: String(e.date || ""),
+      type: (e.type === "out" || e.type === "adjust") ? e.type : "in",
+      amount: round2(Number(e.amount) || 0),
+      note: String(e.note || ""),
+      createdBy: String(e.createdBy || ""),
+      createdAt: e.createdAt || "",
+      modified: e.modified || "",
+    }));
+  return { accounts, entries };
+}
+
+function stkSubAccountById(id) {
+  return stkSubData.accounts.find((a) => a.id === id) || null;
+}
+
+// Ledger summary for one sub-account: in / out / adjust / balance.
+function stkSubLedger(subAccountId) {
+  let inSum = 0, outSum = 0, adjustSum = 0;
+  for (const e of stkSubData.entries) {
+    if (e.subAccountId !== subAccountId) continue;
+    if (e.type === "in") inSum += e.amount;
+    else if (e.type === "out") outSum += e.amount;
+    else adjustSum += e.amount;
+  }
+  return {
+    in: round2(inSum), out: round2(outSum), adjust: round2(adjustSum),
+    balance: round2(inSum - outSum + adjustSum),
+  };
+}
+
+// Tagged-trade summary: holdings cost (same moving-average model) and realized P&L.
+function stkSubTradeStats(subAccountId) {
+  const rows = stockRecords.filter((r) => r && r.subAccountId === subAccountId);
+  let cost = 0;
+  if (rows.length && typeof StockRealization !== "undefined" && StockRealization.deriveHoldings) {
+    const holdings = StockRealization.deriveHoldings(rows);
+    cost = holdings.reduce((sum, row) => sum + (Number(row.costBasis) || 0), 0);
+  }
+  let pnl = 0;
+  if (rows.length) {
+    try { pnl = round2(stkRealizedRows(rows).reduce((sum, row) => sum + (Number(row.pnl) || 0), 0)); }
+    catch (e) { pnl = 0; }
+  }
+  return { trades: rows.length, cost: round2(cost), pnl };
+}
+
+function stkSubRenderSelect(keepId, keepAccount) {
+  const sel = els.stkSubAccount;
+  if (!sel) return;
+  const account = keepAccount !== undefined ? keepAccount : (els.stkAccount ? els.stkAccount.value : "");
+  const options = stkSubData.accounts.filter((a) => !account || a.parentAccount === account);
+  sel.innerHTML = "";
+  const ph = document.createElement("option");
+  ph.value = ""; ph.textContent = options.length ? "不划分（仅计入真实账户）" : "不划分";
+  sel.appendChild(ph);
+  for (const a of options) {
+    const o = document.createElement("option");
+    o.value = a.id; o.textContent = a.name;
+    sel.appendChild(o);
+  }
+  sel.value = (keepId && options.some((a) => a.id === keepId)) ? keepId : "";
+  if (els.stkSubField) els.stkSubField.classList.toggle("hidden", options.length === 0);
+}
+
+function stkSubRebuildSelect(keepId) {
+  stkSubRenderSelect(keepId, els.stkAccount ? els.stkAccount.value : "");
+}
+
+function stkSubAccountLabel(id) {
+  const a = stkSubAccountById(id);
+  return a ? a.name : "";
+}
+
+async function stkSaveSubAccounts() {
+  const token = await getToken();
+  stkSubEtag = await stkWriteJson(
+    token, STOCK_SUBACCOUNTS_FILE, () => stkSubData, stkSubEtag,
+    (fresh) => {
+      // Merge: union accounts by id and entries by id (last write wins per id).
+      const local = stkSubData;
+      const remote = stkNormSubAccounts(fresh);
+      const accMap = new Map(remote.accounts.map((a) => [a.id, a]));
+      for (const a of local.accounts) accMap.set(a.id, a);
+      const entryMap = new Map(remote.entries.map((e) => [e.id, e]));
+      for (const e of local.entries) entryMap.set(e.id, e);
+      stkSubData = stkNormSubAccounts({ accounts: [...accMap.values()], entries: [...entryMap.values()] });
+    }
+  );
+  stkSubLoaded = true;
+}
+
+async function stkSubAddAccount() {
+  const name = (prompt("新虚拟子账户名称（如：父母养老）：") || "").trim();
+  if (!name) return;
+  if (stkSubData.accounts.some((a) => a.name === name)) { setStatus("子账户名称已存在：" + name, "warn"); return; }
+  const parents = stkVisAccounts();
+  if (!parents.length) { setStatus("请先创建交易账户。", "warn"); return; }
+  const parent = (prompt("所属真实账户（" + parents.join(" / ") + "）：", parents[0]) || "").trim();
+  if (!parent) return;
+  if (!parents.includes(parent)) { setStatus("所属真实账户不存在：" + parent, "warn"); return; }
+  const note = (prompt("备注（可空）：", "") || "").trim();
+  const now = new Date().toISOString();
+  const rec = { id: uuid(), name, parentAccount: parent, note, createdAt: now, modified: now };
+  const snap = JSON.parse(JSON.stringify(stkSubData));
+  stkSubData.accounts.push(rec);
+  try {
+    await stkSaveSubAccounts();
+    stkSubRebuildSelect();
+    stkRender();
+    setStatus("已新增子账户：" + name, "ok", 3000);
+  } catch (e) { stkSubData = snap; stkRender(); setStatus("保存失败：" + (e.message || e), "error"); }
+}
+
+async function stkSubEditAccount(id) {
+  const a = stkSubAccountById(id);
+  if (!a) return;
+  const name = (prompt("子账户名称：", a.name) || "").trim();
+  if (!name) return;
+  if (stkSubData.accounts.some((x) => x.id !== id && x.name === name)) { setStatus("子账户名称已存在：" + name, "warn"); return; }
+  const parents = stkVisAccounts();
+  const parent = (prompt("所属真实账户（" + parents.join(" / ") + "）：", a.parentAccount) || "").trim();
+  if (!parent) return;
+  if (!parents.includes(parent)) { setStatus("所属真实账户不存在：" + parent, "warn"); return; }
+  const note = (prompt("备注（可空）：", a.note || "") || "").trim();
+  const snap = JSON.parse(JSON.stringify(stkSubData));
+  a.name = name; a.parentAccount = parent; a.note = note; a.modified = new Date().toISOString();
+  try {
+    await stkSaveSubAccounts();
+    stkSubRebuildSelect();
+    stkRender();
+    setStatus("已保存子账户：" + name, "ok", 3000);
+  } catch (e) { stkSubData = snap; stkRender(); setStatus("保存失败：" + (e.message || e), "error"); }
+}
+
+async function stkSubDeleteAccount(id) {
+  const a = stkSubAccountById(id);
+  if (!a) return;
+  const entryCount = stkSubData.entries.filter((e) => e.subAccountId === id).length;
+  const tagCount = stockRecords.filter((r) => r && r.subAccountId === id).length;
+  if (!confirm(`删除虚拟子账户「${a.name}」？\n仅删除逻辑划分（${entryCount} 条流水，${tagCount} 条交易标签会清除），不会删除交易记录、主账户数据或家庭收入。`)) return;
+  const snap = JSON.parse(JSON.stringify(stkSubData));
+  stkSubData.accounts = stkSubData.accounts.filter((x) => x.id !== id);
+  stkSubData.entries = stkSubData.entries.filter((e) => e.subAccountId !== id);
+  // Clear tags on records (best-effort through the normal record persist path).
+  const tagged = stockRecords.filter((r) => r && r.subAccountId === id);
+  for (const r of tagged) delete r.subAccountId;
+  try {
+    await stkSaveSubAccounts();
+    if (tagged.length) {
+      for (const r of tagged) await stkPersist({ type: "edit", rec: r });
+    }
+    stkSubRebuildSelect();
+    stkRender();
+    setStatus("已删除子账户：" + a.name, "ok", 3000);
+  } catch (e) { stkSubData = snap; stkRender(); setStatus("删除失败：" + (e.message || e), "error"); }
+}
+
+async function stkSubAddEntry(id, presetType) {
+  const a = stkSubAccountById(id);
+  if (!a) return;
+  let type = presetType;
+  if (!type) {
+    const input = (prompt("类型：in=转入，out=转出，adjust=调整", "in") || "").trim();
+    if (!input) return;
+    type = input;
+  }
+  if (!["in", "out", "adjust"].includes(type)) { setStatus("类型无效（应为 in/out/adjust）。", "warn"); return; }
+  const amountRaw = prompt(type === "adjust" ? "调整金额（正数增加余额，负数减少余额）：" : (type === "in" ? "转入金额：" : "转出金额："), "");
+  if (amountRaw === null) return;
+  const amount = Number(String(amountRaw).replace(/[,，\s]/g, ""));
+  if (!isFinite(amount) || amount === 0) { setStatus("金额无效。", "warn"); return; }
+  if (type !== "adjust" && amount < 0) { setStatus("转入/转出金额应为正数，减少余额请用转出。", "warn"); return; }
+  const date = todayStr();
+  const note = (prompt("备注（可空）：", type === "in" ? "从" + a.parentAccount + "划入" : "") || "").trim();
+  const now = new Date().toISOString();
+  const rec = {
+    id: uuid(), subAccountId: id, date, type,
+    amount: round2(type === "out" ? Math.abs(amount) : amount),
+    note, createdBy: (account && (account.name || account.username)) || "",
+    createdAt: now, modified: now,
+  };
+  const snap = JSON.parse(JSON.stringify(stkSubData));
+  stkSubData.entries.push(rec);
+  try {
+    await stkSaveSubAccounts();
+    stkRender();
+    const label = type === "in" ? "转入" : type === "out" ? "转出" : "调整";
+    setStatus("已记录：" + a.name + " " + label + " " + fmtAmount(Math.abs(amount)), "ok", 4000);
+  } catch (e) { stkSubData = snap; stkRender(); setStatus("保存失败：" + (e.message || e), "error"); }
+}
+
+async function stkSubDeleteEntry(id) {
+  const e = stkSubData.entries.find((x) => x.id === id);
+  if (!e) return;
+  const label = e.type === "in" ? "转入" : e.type === "out" ? "转出" : "调整";
+  if (!confirm(`删除这条流水？\n${e.date} ${label} ${fmtAmount(e.amount)}`)) return;
+  const snap = JSON.parse(JSON.stringify(stkSubData));
+  stkSubData.entries = stkSubData.entries.filter((x) => x.id !== id);
+  try {
+    await stkSaveSubAccounts();
+    stkRender();
+    setStatus("已删除流水。", "ok", 3000);
+  } catch (err) { stkSubData = snap; stkRender(); setStatus("删除失败：" + (err.message || err), "error"); }
+}
+
+// Render the virtual sub-account cards + ledger table on the holdings tab.
+function stkRenderSubAccounts() {
+  const list = els.stkSubAccountsList;
+  if (!list) return;
+  list.innerHTML = "";
+  const accounts = stkSubData.accounts.slice()
+    .sort((a, b) => String(a.parentAccount).localeCompare(String(b.parentAccount), "zh") ||
+      String(a.name).localeCompare(String(b.name), "zh"));
+  if (els.stkSubAccountsEmpty) els.stkSubAccountsEmpty.classList.toggle("hidden", accounts.length > 0);
+  for (const a of accounts) {
+    const led = stkSubLedger(a.id);
+    const stats = stkSubTradeStats(a.id);
+    const card = document.createElement("div");
+    card.className = "stk-sub-card";
+    card.dataset.subId = a.id;
+    const head = document.createElement("div");
+    head.className = "stk-sub-card-head";
+    head.innerHTML =
+      `<div class="stk-sub-title"><strong>${escapeHtml(a.name)}</strong>` +
+      `<span class="stk-sub-parent">${escapeHtml(a.parentAccount || "未指定账户")}</span></div>` +
+      `<div class="stk-sub-actions">` +
+        `<button type="button" class="btn btn-mini btn-ghost" data-act="edit">编辑</button>` +
+        `<button type="button" class="btn btn-mini btn-ghost" data-act="delete">删除</button>` +
+      `</div>`;
+    card.appendChild(head);
+    if (a.note) {
+      const note = document.createElement("p");
+      note.className = "muted mini stk-sub-note";
+      note.textContent = a.note;
+      card.appendChild(note);
+    }
+    const nums = document.createElement("div");
+    nums.className = "stk-sub-nums";
+    nums.innerHTML =
+      `<div class="stk-sub-num"><span class="stk-sub-num-label">账面余额</span>` +
+        `<strong class="stk-sub-num-val${led.balance < 0 ? " neg" : ""}">${fmtAmount(led.balance)}</strong></div>` +
+      `<div class="stk-sub-num"><span class="stk-sub-num-label">关联持仓成本</span>` +
+        `<strong class="stk-sub-num-val">${fmtAmount(stats.cost)}</strong></div>` +
+      `<div class="stk-sub-num"><span class="stk-sub-num-label">关联已实现盈亏</span>` +
+        `<strong class="stk-sub-num-val${stats.pnl < 0 ? " neg" : ""}">${fmtAmount(stats.pnl)}</strong></div>` +
+      `<div class="stk-sub-num"><span class="stk-sub-num-label">累计转入 / 转出</span>` +
+        `<strong class="stk-sub-num-val stk-sub-num-small">${fmtAmount(led.in)} / ${fmtAmount(led.out)}</strong></div>`;
+    card.appendChild(nums);
+    const btns = document.createElement("div");
+    btns.className = "stk-sub-btns";
+    btns.innerHTML =
+      `<button type="button" class="btn btn-mini btn-primary" data-act="in">转入</button>` +
+      `<button type="button" class="btn btn-mini" data-act="out">转出</button>` +
+      `<button type="button" class="btn btn-mini" data-act="adjust">调整</button>`;
+    card.appendChild(btns);
+    card.querySelectorAll("button[data-act]").forEach((b) => {
+      b.onclick = () => {
+        const act = b.dataset.act;
+        if (act === "edit") stkSubEditAccount(a.id);
+        else if (act === "delete") stkSubDeleteAccount(a.id);
+        else stkSubAddEntry(a.id, act);
+      };
+    });
+    const entries = stkSubData.entries.filter((e) => e.subAccountId === a.id)
+      .slice().sort((x, y) => String(y.date).localeCompare(String(x.date)) || String(y.createdAt).localeCompare(String(x.createdAt)));
+    const wrap = document.createElement("div");
+    wrap.className = "table-wrap stk-sub-ledger-wrap";
+    if (!entries.length) {
+      wrap.innerHTML = '<p class="muted mini stk-sub-ledger-empty">暂无流水；点击「转入 / 转出 / 调整」记录资金变动。</p>';
+    } else {
+      const table = document.createElement("table");
+      table.className = "stk-sub-ledger-table";
+      table.innerHTML = `<thead><tr><th>日期</th><th>类型</th><th class="num">金额</th><th>备注</th><th>操作</th></tr></thead>`;
+      const tbody = document.createElement("tbody");
+      for (const e of entries) {
+        const tr = document.createElement("tr");
+        const kind = e.type === "in" ? "转入" : e.type === "out" ? "转出" : "调整";
+        const signed = e.type === "out" ? -Math.abs(e.amount) : e.amount;
+        const cls = e.type === "in" ? "stk-sub-in" : e.type === "out" ? "stk-sub-out" : "stk-sub-adjust";
+        tr.innerHTML =
+          `<td>${escapeHtml(e.date)}</td><td><span class="${cls}">${kind}</span></td>` +
+          `<td class="num ${signed < 0 ? "neg" : ""}">${signed > 0 ? "+" : ""}${fmtAmount(signed)}</td>` +
+          `<td>${escapeHtml(e.note || "")}</td>` +
+          `<td><button type="button" class="btn btn-mini btn-ghost" data-act="del-entry">删除</button></td>`;
+        tr.querySelector('button[data-act="del-entry"]').onclick = () => stkSubDeleteEntry(e.id);
+        tbody.appendChild(tr);
+      }
+      table.appendChild(tbody);
+      wrap.appendChild(table);
+    }
+    card.appendChild(wrap);
+    list.appendChild(card);
+  }
+}
+
+async function stkLoadSubAccounts() {
+  if (stkSubLoaded) return;
+  const token = await getToken();
+  await stkResolveFolder(token);
+  const r = await stkReadJson(token, STOCK_SUBACCOUNTS_FILE);
+  stkSubData = stkNormSubAccounts(r.data);
+  stkSubEtag = r.etag;
+  stkSubLoaded = true;
+}
+
 const STK_INCOME_SOURCE_TYPE = "closed-cycle";
 const STK_INCOME_ID_PREFIX = "generated:stock-close:v1:";
 const STK_REALIZED_SOURCE_TYPE = "realized-transaction";
@@ -7800,7 +8141,7 @@ async function stkReadLatestRecords(token) {
     else incRenderTable();
   }
   if (stockLoaded && stkTab === "chart") stkRenderChart();
-  if (stockLoaded && stkTab === "holdings") stkRenderHoldings();
+  if (stockLoaded && stkTab === "holdings") { stkRenderHoldings(); stkRenderSubAccounts(); }
 }
 
 async function stkLoad() {
@@ -7813,6 +8154,8 @@ async function stkLoad() {
   stkEtagMeta = m.etag;
   await stkReadLatestRecords(token);
   stockLoaded = true;
+  try { await stkLoadSubAccounts(); }
+  catch (e) { setStatus("股票已载入，虚拟子账户载入失败：" + (e.message || e), "warn", 6000); }
   stkInitForm();
   stkFillFilters();
   stkRender();
@@ -8104,11 +8447,12 @@ function stkFillSelect(sel, options, placeholder, keep) {
     op.value = o; op.textContent = o; sel.appendChild(op);
   }
 }
-function stkRebuildSelects(keepCode, keepAccount) {
+function stkRebuildSelects(keepCode, keepAccount, keepSubAccount) {
   stkFillSelect(els.stkCode, stkVisCodes(), "请选择股票代码", keepCode);
   if (keepCode) els.stkCode.value = keepCode;
   stkFillSelect(els.stkAccount, stkVisAccounts(), "请选择交易账户", keepAccount);
   if (keepAccount) els.stkAccount.value = keepAccount;
+  if (typeof stkSubRebuildSelect === "function") stkSubRebuildSelect(keepSubAccount);
 }
 function stkNum(el) { const v = parseFloat(el.value); return isNaN(v) ? 0 : v; }
 
@@ -8231,6 +8575,7 @@ async function stkOnSubmit(e) {
     id: els.stkEditId.value || uuid(),
     code: code,
     account: els.stkAccount.value,
+    subAccountId: (els.stkSubAccount && els.stkSubAccount.value) || "",
     price: price,
     shares: shares,
     fx: isH ? fx : 0,
@@ -8309,7 +8654,7 @@ function stkStartEdit(id) {
   const r = stockRecords.find((x) => x.id === id);
   if (!r) return;
   els.stkEditId.value = r.id;
-  stkRebuildSelects(r.code, r.account);
+  stkRebuildSelects(r.code, r.account, r.subAccountId || "");
   els.stkPrice.value = r.price;
   els.stkShares.value = r.shares;
   els.stkFx.value = r.fx || "";
@@ -8552,7 +8897,7 @@ function stkRender() {
   else if (incomeLoaded && mode === "income" && incTab === "list" &&
       !els.incEditId.value) incRenderTable();
   if (stkTab === "chart") stkRenderChart();
-  if (stkTab === "holdings") stkRenderHoldings();
+  if (stkTab === "holdings") { stkRenderHoldings(); stkRenderSubAccounts(); }
   const monthFilter = stkFilterOn && els.stkFilterDate ? els.stkFilterDate.value.slice(0, 7) : "";
   const sorted = [...stockRecords].sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
   const q = stkSearchText.trim().toLowerCase();
@@ -9020,6 +9365,17 @@ function stkHoldingKind(code) {
   return stkIsFundCode(code) ? "fund" : "stock";
 }
 
+// Sub-account label for a holdings row: the tagged sub-account if every open
+// position of this (code, account) carries the same tag, otherwise a joined list
+// or "" when untagged.
+function stkHoldingSubAccountLabel(row) {
+  const tags = new Set(stockRecords
+    .filter((r) => r && r.code === row.code && r.account === row.account && r.subAccountId)
+    .map((r) => r.subAccountId));
+  if (!tags.size) return "";
+  return [...tags].map((id) => stkSubAccountLabel(id)).filter(Boolean).join("、");
+}
+
 function stkHoldingsRows() {
   if (typeof StockRealization === "undefined" || !StockRealization.deriveHoldings) return [];
   return StockRealization.deriveHoldings(stockRecords).sort((a, b) =>
@@ -9134,6 +9490,17 @@ function stkRenderHoldings() {
         `<strong class="stk-account-total-val${acctTotal < 0 ? " neg" : ""}">${fmtAmount(acctTotal)}</strong>` +
       `</div>`;
     card.appendChild(totalBox);
+    const subs = stkSubData.accounts.filter((a) => a.parentAccount === acct);
+    if (subs.length) {
+      const subBox = document.createElement("div");
+      subBox.className = "stk-account-subs";
+      subBox.innerHTML = subs.map((a) => {
+        const led = stkSubLedger(a.id);
+        return `<div class="stk-account-sub-row"><span class="stk-account-total-label">其中 ${escapeHtml(a.name)}</span>` +
+          `<strong class="stk-account-total-val stk-account-sub-val">台账 ${fmtAmount(led.balance)}</strong></div>`;
+      }).join("");
+      card.appendChild(subBox);
+    }
 
     const legend = document.createElement("div");
     legend.className = "pie-legend stk-account-legend";
@@ -9176,6 +9543,7 @@ function stkRenderHoldings() {
         `<td><span class="stk-kind-badge ${kind === "fund" ? "stk-kind-fund" : "stk-kind-stock"}">${kind === "fund" ? "基金" : "股票"}</span></td>` +
         `<td>${escapeHtml(row.code)}</td>` +
         `<td>${escapeHtml(row.account)}</td>` +
+        `<td>${escapeHtml(stkHoldingSubAccountLabel(row))}</td>` +
         `<td class="num">${fmtInt(row.shares)}</td>` +
         `<td class="num strong">${fmtAmount(row.costBasis)}</td>` +
         `<td class="num">${pct.toFixed(1)}%</td>`;
@@ -9200,7 +9568,7 @@ function stkSwitchTab(name) {
     if (tabs[k].btn) tabs[k].btn.classList.toggle("active", active);
   }
   if (name === "chart") stkRenderChart();
-  if (name === "holdings") stkRenderHoldings();
+  if (name === "holdings") { stkRenderHoldings(); stkRenderSubAccounts(); }
   if (name === "settings") { stkRenderHidden(); stkRenderFees(); }
 }
 
@@ -9221,6 +9589,10 @@ function stkWireEvents() {
   els.stkCancelBtn.onclick = stkResetForm;
   els.stkAddCode.onclick = stkAddCodeFn;
   els.stkAddAccount.onclick = stkAddAccountFn;
+  if (els.stkAccount) els.stkAccount.addEventListener("change", () => {
+    if (typeof stkSubRebuildSelect === "function") stkSubRebuildSelect();
+  });
+  if (els.stkSubAddBtn) els.stkSubAddBtn.onclick = stkSubAddAccount;
   els.stkHideCode.onclick = stkHideCodeFn;
   els.stkHideAccount.onclick = stkHideAccountFn;
   els.feeSaveBtn.onclick = stkSaveFees;
@@ -10819,7 +11191,7 @@ function stkCsvCell(v) {
 }
 function stkBuildCsv() {
   const headers = [
-    "日期", "代码名称", "账户", "价格", "股数", "汇率",
+    "日期", "代码名称", "账户", "虚拟子账户", "价格", "股数", "汇率",
     "成交金额", "佣金", "印花税", "过户费", "总金额", "收益规则版本", "记录人", "修改时间",
   ];
   const rows = stockRecords.slice().sort((a, b) =>
@@ -10827,7 +11199,7 @@ function stkBuildCsv() {
   const lines = [headers.map(stkCsvCell).join(",")];
   for (const r of rows) {
     lines.push([
-      r.date, r.code, r.account, r.price, r.shares, r.fx,
+      r.date, r.code, r.account, stkSubAccountLabel(r.subAccountId), r.price, r.shares, r.fx,
       r.amount, r.commission, r.stampTax, r.transferFee, stkRecordTotal(r),
       r.realizationVersion || 1, r.createdBy, r.modified,
     ].map(stkCsvCell).join(","));
