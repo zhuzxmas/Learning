@@ -207,6 +207,19 @@ assert.ok(app.includes("还差"));
 
 // Markup wiring.
 assert.ok(html.includes('id="stkSubField"'));
+assert.ok(html.includes('id="stkSubForm"'));
+assert.ok(html.includes('id="stkSubFormName"'));
+assert.ok(html.includes('id="stkSubFormParent"'));
+assert.ok(html.includes('id="stkSubFormNote"'));
+assert.ok(html.includes('id="stkSubFormSave"'));
+assert.ok(html.includes('id="stkSubFormCancel"'));
+assert.ok(html.includes('<select id="stkSubFormParent" required></select>'));
+assert.ok(app.includes("function stkSubFillParentSelect("));
+assert.ok(app.includes('ph.textContent = "请选择主账户"'));
+assert.ok(app.includes('els.stkSubForm.addEventListener("submit", stkSubSaveForm)'));
+assert.ok(!app.includes('prompt("新虚拟子账户名称'));
+assert.ok(!app.includes('prompt("所属真实账户（"'));
+assert.ok(css.includes(".stk-sub-form"));
 assert.ok(html.includes('id="stkSubAccount"'));
 assert.ok(html.includes('id="stkSubAccountsSection"'));
 assert.ok(html.includes('id="stkSubAccountsList"'));

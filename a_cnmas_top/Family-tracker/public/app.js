@@ -548,6 +548,13 @@ const els = {
   stkSubAccountsList: $("stkSubAccountsList"),
   stkSubAddBtn: $("stkSubAddBtn"),
   stkSubAccountsEmpty: $("stkSubAccountsEmpty"),
+  stkSubForm: $("stkSubForm"),
+  stkSubFormId: $("stkSubFormId"),
+  stkSubFormName: $("stkSubFormName"),
+  stkSubFormParent: $("stkSubFormParent"),
+  stkSubFormNote: $("stkSubFormNote"),
+  stkSubFormSave: $("stkSubFormSave"),
+  stkSubFormCancel: $("stkSubFormCancel"),
   // --- stock form ---
   stkForm: $("stkForm"),
   stkEditId: $("stkEditId"),
@@ -7569,47 +7576,88 @@ async function stkSaveSubAccounts() {
   stkSubLoaded = true;
 }
 
-async function stkSubAddAccount() {
-  const name = (prompt("新虚拟子账户名称（如：父母养老）：") || "").trim();
-  if (!name) return;
-  if (stkSubData.accounts.some((a) => a.name === name)) { setStatus("子账户名称已存在：" + name, "warn"); return; }
+function stkSubFillParentSelect(selected) {
+  const sel = els.stkSubFormParent;
+  if (!sel) return;
   const parents = stkVisAccounts();
-  if (!parents.length) { setStatus("请先创建交易账户。", "warn"); return; }
-  const parent = (prompt("所属真实账户（" + parents.join(" / ") + "）：", parents[0]) || "").trim();
-  if (!parent) return;
-  if (!parents.includes(parent)) { setStatus("所属真实账户不存在：" + parent, "warn"); return; }
-  const note = (prompt("备注（可空）：", "") || "").trim();
+  sel.innerHTML = "";
+  const ph = document.createElement("option");
+  ph.value = ""; ph.textContent = "请选择主账户"; ph.disabled = true;
+  sel.appendChild(ph);
+  for (const p of parents) {
+    const o = document.createElement("option");
+    o.value = p; o.textContent = p;
+    sel.appendChild(o);
+  }
+  sel.value = (selected && parents.includes(selected)) ? selected : (parents[0] || "");
+}
+
+function stkSubOpenForm(id) {
+  const form = els.stkSubForm;
+  if (!form) return;
+  const a = id ? stkSubAccountById(id) : null;
+  if (id && !a) return;
+  if (!stkVisAccounts().length) { setStatus("请先创建交易账户。", "warn"); return; }
+  els.stkSubFormId.value = a ? a.id : "";
+  els.stkSubFormName.value = a ? a.name : "";
+  stkSubFillParentSelect(a ? a.parentAccount : "");
+  els.stkSubFormNote.value = a ? (a.note || "") : "";
+  els.stkSubFormSave.textContent = a ? "保存修改" : "保存子账户";
+  form.classList.remove("hidden");
+  if (els.stkSubFormName) els.stkSubFormName.focus();
+}
+
+function stkSubCloseForm() {
+  if (!els.stkSubForm) return;
+  els.stkSubForm.classList.add("hidden");
+  els.stkSubFormId.value = "";
+}
+
+async function stkSubSaveForm(e) {
+  if (e && e.preventDefault) e.preventDefault();
+  const id = els.stkSubFormId.value;
+  const name = (els.stkSubFormName.value || "").trim();
+  const parent = (els.stkSubFormParent.value || "").trim();
+  const note = (els.stkSubFormNote.value || "").trim();
+  if (!name) { setStatus("请填写子账户名称。", "warn"); return; }
+  if (stkSubData.accounts.some((x) => x.id !== id && x.name === name)) { setStatus("子账户名称已存在：" + name, "warn"); return; }
+  const parents = stkVisAccounts();
+  if (!parent || !parents.includes(parent)) { setStatus("请选择有效的主账户。", "warn"); return; }
   const now = new Date().toISOString();
-  const rec = { id: uuid(), name, parentAccount: parent, note, createdAt: now, modified: now };
   const snap = JSON.parse(JSON.stringify(stkSubData));
-  stkSubData.accounts.push(rec);
+  const existing = id ? stkSubAccountById(id) : null;
+  let rec;
+  if (existing) {
+    existing.name = name; existing.parentAccount = parent; existing.note = note;
+    existing.modified = now;
+    rec = existing;
+  } else {
+    rec = { id: uuid(), name, parentAccount: parent, note, createdAt: now, modified: now };
+    stkSubData.accounts.push(rec);
+  }
+  if (els.stkSubFormSave) els.stkSubFormSave.disabled = true;
   try {
+    setStatus("正在保存子账户…");
     await stkSaveSubAccounts();
+    stkSubCloseForm();
     stkSubRebuildSelect();
     stkRender();
-    setStatus("已新增子账户：" + name, "ok", 3000);
-  } catch (e) { stkSubData = snap; stkRender(); setStatus("保存失败：" + (e.message || e), "error"); }
+    setStatus((existing ? "已保存子账户：" : "已新增子账户：") + name + "（主账户 " + parent + "）", "ok", 3000);
+  } catch (err) {
+    stkSubData = snap;
+    stkRender();
+    setStatus("保存失败：" + (err.message || err), "error");
+  } finally {
+    if (els.stkSubFormSave) els.stkSubFormSave.disabled = false;
+  }
+}
+
+async function stkSubAddAccount() {
+  stkSubOpenForm(null);
 }
 
 async function stkSubEditAccount(id) {
-  const a = stkSubAccountById(id);
-  if (!a) return;
-  const name = (prompt("子账户名称：", a.name) || "").trim();
-  if (!name) return;
-  if (stkSubData.accounts.some((x) => x.id !== id && x.name === name)) { setStatus("子账户名称已存在：" + name, "warn"); return; }
-  const parents = stkVisAccounts();
-  const parent = (prompt("所属真实账户（" + parents.join(" / ") + "）：", a.parentAccount) || "").trim();
-  if (!parent) return;
-  if (!parents.includes(parent)) { setStatus("所属真实账户不存在：" + parent, "warn"); return; }
-  const note = (prompt("备注（可空）：", a.note || "") || "").trim();
-  const snap = JSON.parse(JSON.stringify(stkSubData));
-  a.name = name; a.parentAccount = parent; a.note = note; a.modified = new Date().toISOString();
-  try {
-    await stkSaveSubAccounts();
-    stkSubRebuildSelect();
-    stkRender();
-    setStatus("已保存子账户：" + name, "ok", 3000);
-  } catch (e) { stkSubData = snap; stkRender(); setStatus("保存失败：" + (e.message || e), "error"); }
+  stkSubOpenForm(id);
 }
 
 async function stkSubDeleteAccount(id) {
@@ -9749,6 +9797,8 @@ function stkWireEvents() {
     if (typeof stkSubRebuildSelect === "function") stkSubRebuildSelect();
   });
   if (els.stkSubAddBtn) els.stkSubAddBtn.onclick = stkSubAddAccount;
+  if (els.stkSubForm) els.stkSubForm.addEventListener("submit", stkSubSaveForm);
+  if (els.stkSubFormCancel) els.stkSubFormCancel.onclick = stkSubCloseForm;
   els.stkHideCode.onclick = stkHideCodeFn;
   els.stkHideAccount.onclick = stkHideAccountFn;
   els.feeSaveBtn.onclick = stkSaveFees;

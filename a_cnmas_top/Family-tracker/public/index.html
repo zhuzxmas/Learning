@@ -88,7 +88,7 @@
   <link rel="stylesheet" href="style.css?v=135" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
   <noscript><link rel="stylesheet" href="style.css?v=135" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
-  <link rel="preload" href="app.js?v=366d0994" as="script" />
+  <link rel="preload" href="app.js?v=9a2d2f69" as="script" />
 </head>
 <body>
   <header class="topbar">
@@ -792,6 +792,25 @@
             <button type="button" class="btn btn-mini btn-ghost" id="stkSubAddBtn">＋ 新增子账户</button>
           </div>
           <div id="stkSubAccountsList" class="stk-subaccounts-list"></div>
+          <form id="stkSubForm" class="record-form stk-sub-form hidden">
+            <input type="hidden" id="stkSubFormId" />
+            <div class="field">
+              <label for="stkSubFormName">子账户名称</label>
+              <input type="text" id="stkSubFormName" autocomplete="off" placeholder="如：父母养老" required />
+            </div>
+            <div class="field">
+              <label for="stkSubFormParent">所属主账户</label>
+              <select id="stkSubFormParent" required></select>
+            </div>
+            <div class="field field-wide">
+              <label for="stkSubFormNote">备注（可空）</label>
+              <input type="text" id="stkSubFormNote" autocomplete="off" />
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary" id="stkSubFormSave">保存子账户</button>
+              <button type="button" class="btn btn-ghost" id="stkSubFormCancel">取消</button>
+            </div>
+          </form>
           <p id="stkSubAccountsEmpty" class="muted mini">暂无虚拟子账户。点击「＋ 新增子账户」创建，如「父母养老」挂在「88主账户」下。</p>
         </section>
 
@@ -2884,6 +2903,6 @@
 <script defer src="solarlunar.min.js"></script>
 <script defer src="reminder-dates.js?v=2"></script>
 <script defer src="page-refresh.js?v=3"></script>
-<script defer src="app.js?v=366d0994" onerror="StartupTiming.scriptsFailed()"></script>
+<script defer src="app.js?v=9a2d2f69" onerror="StartupTiming.scriptsFailed()"></script>
 </body>
 </html>
