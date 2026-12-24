@@ -427,24 +427,28 @@ that refreshes the token copy and reports failures through the existing WeCom
 failure step; a no-change keepalive sync does not build or deploy.
 
 If `Blog Publish Sync` fails with `invalid_grant`, a decrypt error, or
-`missing environment variable`, re-sync the trio:
+`missing environment variable`, or when you manually rotate a shared secret,
+run the local helper in the private `zhuzxmas/blog_source_code` repo
+(`tools/sync_shared_secrets.py`). It asks for each value (blank = skip), writes
+the same-named secret to both `zhuzxmas/Learning` and
+`zhuzxmas/blog_source_code`, and then triggers `Blog Publish Sync` to verify:
 
-1. In the Learning repository open Settings -> Secrets and variables -> Actions
-   and copy the current values of `ONEDRIVE_CLIENT_ID`,
-   `ONEDRIVE_REFRESH_TOKEN_ENC` and `TOKEN_ENC_KEY` (copy all three together;
-   the ciphertext and the key must match).
-2. In `zhuzxmas/blog_source_code` open Settings -> Secrets and variables ->
-   Actions and update the same three secrets with those values. Keep
-   `GH_BLOG_SECRETS_PAT`, `BLOG_DEPLOY_TOKEN` and `QY_WECHAT_API_KEY` as they
+1. In `blog_source_code` (local checkout): `python tools/sync_shared_secrets.py`
+   (needs `pip install requests cryptography pynacl`). Enter a GitHub PAT with
+   Secrets: write on both repos (or set `GH_PAT`); inputs are hidden.
+2. Leave prompts blank to keep the current value. Shared names handled:
+   `ONEDRIVE_CLIENT_ID`, `ONEDRIVE_REFRESH_TOKEN_ENC`, `TOKEN_ENC_KEY`,
+   `QY_WECHAT_API_KEY`. Ciphertext and its key are always written as a pair.
+3. For a brand-new OneDrive refresh token + key, run
+   `automation/bootstrap.py` (this repo, non-corporate network) first and
+   paste its printed values into the prompts.
+4. Keep `GH_PAT_SECRETS` / `GH_BLOG_SECRETS_PAT` / `BLOG_DEPLOY_TOKEN` as they
    are (`GH_BLOG_SECRETS_PAT` must keep Secrets: write on `blog_source_code`,
    otherwise the rotated token cannot be saved and the keepalive run fails).
-3. Verify: `blog_source_code` -> Actions -> Blog Publish Sync -> Run workflow
-   (leave `id` blank, do not tick `rebuild`). The sync step must succeed and log
-   either `Rotated refresh token persisted` or no persist warning; with no post
-   changes it stops before build/deploy and sends no success notification.
-4. Repeat step 1-2 after Learning runs `Rotate token key` or rotates its
-   refresh token again; the `blog_source_code` keepalive keeps its own copy
-   fresh in between.
+5. If the dispatch is not automatic: `blog_source_code` -> Actions -> Blog
+   Publish Sync -> Run workflow (blank `id`, no `rebuild`). The sync step must
+   succeed and log either `Rotated refresh token persisted` or no persist
+   warning; with no post changes it stops before build/deploy.
 
 One-time import of the 13 existing Hexo posts into the private blog:
 
