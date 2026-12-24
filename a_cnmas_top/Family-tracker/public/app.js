@@ -7818,7 +7818,7 @@ function stkRenderSubAccounts() {
     card.appendChild(nums);
     const hints = [];
     if (stats.untagged > 0) {
-      hints.push(`同股票同账户还有 ${stats.untagged} 笔未标记交易；同一只股票的买卖应一起标记，否则关联持仓成本和已实现盈亏可能不完整（可在上方账户卡片点「标记子账户」批量标记）。`);
+      hints.push(`同股票同账户还有 ${stats.untagged} 笔未标记交易；同一只股票的买卖应一起标记，否则关联持仓成本和已实现盈亏可能不完整。`);
     } else if (stats.pnl === 0 && stats.sells > 0) {
       hints.push("该子账户有卖出/股息记录但已实现盈亏为 0，请核对是否缺少对应的买入记录或标签。");
     }
@@ -9716,18 +9716,6 @@ function stkRenderHoldings() {
             `</span>` +
             `<span class="stk-holding-legend-sub">${fmtInt(row.shares)} 股 · 总成本 ${fmtAmount(row.costBasis)}</span>` +
           `</span>`;
-        if (stkSubData.accounts.some((a) => a.parentAccount === acct)) {
-          const batch = document.createElement("button");
-          batch.type = "button";
-          batch.className = "stk-sub-batch-btn";
-          batch.textContent = "标记子账户";
-          batch.title = "把这只股票在本账户的全部交易标记为某个虚拟子账户";
-          batch.onclick = (ev) => {
-            if (ev && ev.stopPropagation) ev.stopPropagation();
-            stkSubMarkGroup(row.code, acct);
-          };
-          item.appendChild(batch);
-        }
         legend.appendChild(item);
       }
     }

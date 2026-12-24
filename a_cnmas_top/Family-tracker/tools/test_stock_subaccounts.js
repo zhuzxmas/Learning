@@ -234,8 +234,14 @@ assert.ok(css.includes(".stk-subaccounts-list"));
 assert.ok(css.includes(".stk-sub-ledger-table"));
 assert.ok(css.includes(".stk-sub-hint"));
 assert.ok(css.includes(".stk-sub-batch-btn"));
-assert.ok(app.includes("async function stkSubMarkGroup("));
-assert.ok(app.includes('batch.textContent = "标记子账户"'));
-assert.ok(app.includes("同一只股票的买入和卖出一致标记后"));
-assert.ok(html.includes("标记子账户"));
+assert.ok(app.includes("async function stkSubMarkGroup("), "batch helper stays for legacy use");
+// Holdings page no longer shows the "标记子账户" button.
+assert.ok(!app.includes('batch.textContent = "标记子账户"'));
+assert.ok(!html.includes("标记子账户"));
+// Settings sub-account block is a collapsible <details>, collapsed by default.
+assert.ok(html.includes('<details id="stkSubAccountsSection"'));
+assert.ok(!/<details id="stkSubAccountsSection"[^>]*\bopen\b/.test(html), "default collapsed");
+assert.ok(html.includes('class="stk-subaccounts-summary"'));
+assert.ok(html.includes('class="stk-subaccounts-body"'));
+assert.ok(css.includes("details.stk-subaccounts[open]"));
 console.log("stock sub-account tests passed");

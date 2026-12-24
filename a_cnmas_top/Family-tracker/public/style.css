@@ -1656,6 +1656,14 @@ body.info-modal-open { overflow: hidden; }
 .sp-drill-l3-name { padding-left: 28px !important; }
 /* Stock virtual sub-accounts on the holdings tab */
 .stk-subaccounts { margin: 0 0 18px; padding-top: 16px; border-top: 1px solid var(--border); }
+details.stk-subaccounts { padding-top: 0; border-top: 0; }
+.stk-subaccounts-summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; padding: 6px 0; }
+.stk-subaccounts-summary::-webkit-details-marker { display: none; }
+.stk-subaccounts-summary::before { content: "▸"; color: #6b7280; font-size: 12px; flex: 0 0 auto; }
+details.stk-subaccounts[open] > .stk-subaccounts-summary::before { content: "▾"; }
+.stk-subaccounts-summary h3 { margin: 0; font-size: 14px; font-weight: 600; color: #444; line-height: 1.4; }
+.stk-subaccounts-body { padding-top: 8px; }
+.stk-subaccounts-head { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-bottom: 8px; }
 .stk-subaccounts-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
 .stk-subaccounts-head h3 { margin: 0; font-size: 14px; font-weight: 600; color: #444; line-height: 1.4; }
 .stk-subaccounts-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
