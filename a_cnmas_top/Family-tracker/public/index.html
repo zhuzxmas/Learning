@@ -314,16 +314,14 @@
           <div id="hiddenList"></div>
         </div>
         <div class="secret-guide spending-guide">
-          <h4>共享 Secret 手动更新（OneDrive 认证 / 企微）</h4>
-          <p>Learning 与 blog_source_code 两个仓库保存同名的共享 Secret：<code>ONEDRIVE_CLIENT_ID</code>、<code>ONEDRIVE_REFRESH_TOKEN_ENC</code>、<code>TOKEN_ENC_KEY</code>、<code>QY_WECHAT_API_KEY</code>。手工维护时不需要到两个仓库分别填写，在私有仓库 <code>zhuzxmas/blog_source_code</code> 本地运行 <code>tools/sync_shared_secrets.py</code>，一次写入两边并触发校验。</p>
+          <h4>共享密钥手动更新（OneDrive 认证 / 企微）</h4>
+          <p>多个自动化仓库保存同名的共享密钥（OneDrive 认证、企业微信等）。手工维护时不需要逐仓填写：在本地运行共享密钥同步脚本，一次写入所有仓库并触发校验。</p>
           <ol>
-            <li>若需要全新的 OneDrive refresh token 和密钥：先在 Learning 仓库运行 <code>a_cnmas_top/Family-tracker/automation/bootstrap.py</code>（非公司网络：<code>pip install requests cryptography</code> → <code>python bootstrap.py</code>，输入 Entra 应用 client id，按提示在 <code>microsoft.com/devicelogin</code> 输入 code 登录），它会打印 <code>ONEDRIVE_CLIENT_ID</code>、<code>ONEDRIVE_REFRESH_TOKEN_ENC</code>、<code>TOKEN_ENC_KEY</code> 三项（不写文件）。</li>
-            <li>在本地 <code>blog_source_code</code> 仓库目录安装依赖后运行：<code>pip install requests cryptography pynacl</code> → <code>python tools/sync_shared_secrets.py</code>。</li>
-            <li>按提示输入：GitHub PAT（隐藏输入，需对两个仓库有 Secrets 读写权限；或设置环境变量 <code>GH_PAT</code>）；然后逐项粘贴要更新的值，<b>留空的项不更新</b>。</li>
-            <li>OneDrive 认证可粘贴 bootstrap 输出的密文 + 对应密钥（脚本会先校验能解密）；也可只粘贴明文 refresh token，<code>TOKEN_ENC_KEY</code> 留空会自动生成新密钥并加密。<code>ONEDRIVE_REFRESH_TOKEN_ENC</code> 与 <code>TOKEN_ENC_KEY</code> 始终成对写入两个仓库。</li>
-            <li>写入完成后脚本自动触发 <code>zhuzxmas/blog_source_code</code> 的 <b>Blog Publish Sync</b> 工作流做校验（无文章变更不会构建部署）；Learning 在下一次定时任务自动使用新值。</li>
+            <li>需要全新的 OneDrive 认证时，先在本地（非公司网络）运行引导脚本 <code>bootstrap.py</code> 生成新的刷新令牌与加密密钥，按提示完成登录后复制它打印的三项值。</li>
+            <li>运行同步脚本 <code>sync_shared_secrets.py</code>，按提示输入一个有仓库密钥写权限的 GitHub PAT（隐藏输入），再逐项粘贴要更新的值；<b>留空的项不更新</b>。</li>
+            <li>刷新令牌密文与其加密密钥始终成对写入；写入完成后自动触发一次校验工作流。</li>
           </ol>
-          <p>不同名的 <code>GH_PAT_SECRETS</code> / <code>GH_BLOG_SECRETS_PAT</code>、<code>BLOG_DEPLOY_TOKEN</code> 保持各自维护；脚本本身不含任何密钥，输入不回显、不落盘。全部留空则不改任何 Secret、不触发工作流。</p>
+          <p>脚本不含任何密钥，输入不回显、不落盘；全部留空则不做任何修改。详细步骤见私有仓库文档与脚本内提示。</p>
         </div>
         <div class="secret-guide">
           <h4>股票邮件：腾讯企业邮箱 SMTP</h4>
