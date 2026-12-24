@@ -441,5 +441,99 @@ class AnnualSummaryTests(unittest.TestCase):
         self.assertTrue(image.startswith(b"\x89PNG\r\n\x1a\n"))
 
 
+class AnnualIncomeStockTaxTests(unittest.TestCase):
+    """Salary tax/social/housing vs stock buy fees/tax annual statistics."""
+
+    def test_salary_three_and_rates(self):
+        data = {"income": {"records": [
+            {"date": "2024-01-01", "title": "工资收入", "grossTotal": 100000, "netAmount": 70000,
+             "incomeTax": 10000, "socialSecurity": 10000, "housingFund": 10000},
+            {"date": "2024-02-01", "title": "年终奖(含13薪)", "grossTotal": 20000, "netAmount": 18000,
+             "incomeTax": 2000},
+            {"date": "2024-03-01", "title": "股票投资收入", "id": "generated:stock-realized:v2:x",
+             "grossTotal": 5000, "netAmount": 5000},
+            {"date": "2024-04-01", "title": "理财收益", "grossTotal": 2000, "netAmount": 2000},
+            {"date": "2024-05-01", "title": "南京人才安居", "grossTotal": 3000, "netAmount": 3000},
+        ]}}
+        income = annual_summary.compute_stats(2024, data)["income"]
+        self.assertEqual(income["salary_gross"], 120000.0)
+        self.assertEqual(income["income_tax"], 12000.0)
+        self.assertEqual(income["social_security"], 10000.0)
+        self.assertEqual(income["housing_fund"], 10000.0)
+        self.assertEqual(income["salary_three_total"], 32000.0)
+        self.assertAlmostEqual(income["salary_three_rate"], 32000 / 120000)
+        self.assertAlmostEqual(income["income_tax_rate"], 12000 / 120000)
+        self.assertAlmostEqual(income["social_security_rate"], 10000 / 120000)
+        self.assertAlmostEqual(income["housing_fund_rate"], 10000 / 120000)
+        # total gross still includes every income record
+        self.assertEqual(income["gross"], 130000.0)
+
+    def test_zero_salary_has_no_rate(self):
+        income = annual_summary.compute_stats(2024, {"income": {"records": [
+            {"date": "2024-01-01", "title": "理财收益", "grossTotal": 2000, "netAmount": 2000},
+        ]}})["income"]
+        self.assertEqual(income["salary_gross"], 0.0)
+        self.assertIsNone(income["salary_three_rate"])
+        self.assertEqual(annual_summary._fmt_pct(income["salary_three_rate"]), "—")
+
+    def test_stock_buy_total_fees_tax_and_rates(self):
+        data = {"stock": {"records": [
+            {"date": "2024-01-02", "shares": -100, "total": -1005, "commission": -5,
+             "transferFee": 0, "stampTax": 0},
+            {"date": "2024-02-02", "shares": -200, "total": -2020, "commission": -12,
+             "transferFee": -0.2, "stampTax": -7.8},
+            {"date": "2024-03-02", "shares": 50, "total": 600, "commission": -1,
+             "stampTax": -0.6, "transferFee": 0},
+            {"date": "2023-12-31", "shares": -10, "total": -100, "commission": -1,
+             "transferFee": 0, "stampTax": 0},
+        ]}}
+        stock = annual_summary.compute_stats(2024, data)["stock"]
+        self.assertEqual(stock["invest_total"], 3025.0)
+        self.assertEqual(stock["fee_total"], 17.2)
+        self.assertEqual(stock["tax_total"], 7.8)
+        self.assertEqual(stock["fee_tax_total"], 25.0)
+        self.assertAlmostEqual(stock["fee_rate"], 17.2 / 3025)
+        self.assertAlmostEqual(stock["tax_rate"], 7.8 / 3025)
+        self.assertAlmostEqual(stock["fee_tax_rate"], 25.0 / 3025)
+
+    def test_comparison_text_and_markdown(self):
+        data = {
+            "income": {"records": [
+                {"date": "2024-01-01", "title": "工资收入", "grossTotal": 100000,
+                 "netAmount": 70000, "incomeTax": 10000, "socialSecurity": 10000,
+                 "housingFund": 10000},
+            ]},
+            "stock": {"records": [
+                {"date": "2024-01-02", "shares": -100, "total": -1005, "commission": -5,
+                 "transferFee": 0, "stampTax": 0},
+                {"date": "2024-02-02", "shares": -200, "total": -2010, "commission": -10,
+                 "transferFee": 0, "stampTax": 0},
+            ]},
+        }
+        current = annual_summary.compute_stats(2024, data)
+        previous = annual_summary.compute_stats(2023, {})
+        text = annual_summary.stock_vs_salary_comparison(current, previous)
+        self.assertIn("0.5%", text)
+        self.assertIn("30.0%", text)
+        self.assertIn("低 29.5 个百分点", text)
+        markdown = annual_summary.render_markdown(
+            2024, current, previous,
+            annual_summary._fallback_prose(2024, current, previous), {})
+        for needle in ("工资税前总收入（工作收入分类）",
+                       "纳税总额", "社保总额", "公积金总额",
+                       "纳税 + 社保 + 公积金 三者之和",
+                       "股票投资总金额（当年买入总金额，含费用和税）",
+                       "费用总额（佣金 + 过户费）",
+                       "税总额（印花税）",
+                       "费用 + 税 合计", "成本占比对比"):
+            self.assertIn(needle, markdown)
+        self.assertIn("三者之和占工资税前总收入", markdown)
+        # AI evidence carries the new numbers and comparison text
+        evidence = annual_summary._annual_ai_evidence(current)
+        self.assertEqual(evidence["income"]["salary_gross"], 100000.0)
+        self.assertEqual(evidence["stock"]["invest_total"], 3015.0)
+        self.assertIn("百分点", evidence["income"]["stock_vs_salary"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

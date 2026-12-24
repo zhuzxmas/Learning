@@ -51,6 +51,33 @@ def _records(value):
     return []
 
 
+# Income titles that count as salary/work income (same grouping as
+# charts.INCOME_GROUPS / INC_GROUP_MAP in public/app.js).
+WORK_INCOME_TITLES = ("工资收入", "年终奖(含13薪)", "南昌外派补贴",
+                      "Ford储蓄计划", "项目奖金收入", "出差补贴")
+_STOCK_INCOME_TITLE = "股票投资收入"
+
+
+def _income_gross(row):
+    """Gross amount of one income record, with the same fallback as before."""
+    gross = _num(row.get("grossTotal"))
+    if not gross:
+        gross = sum(_num(row.get(key)) for key in
+                    ("baseSalary", "overtime", "bonus", "otherIncome"))
+    return gross
+
+
+def _pct(part, whole):
+    """Part / whole as a fraction (0..1), or None when whole is 0."""
+    whole = _num(whole)
+    return (_num(part) / whole) if whole else None
+
+
+def _fmt_pct(value):
+    """Format a 0..1 fraction as a one-decimal percentage."""
+    return "—" if value is None else "%.1f%%" % (value * 100.0)
+
+
 def _date(record, *keys):
     for key in keys or ("date",):
         value = str((record or {}).get(key) or "")
@@ -215,27 +242,42 @@ def compute_stats(year, data):
     })
 
     income = {"total": 0.0, "gross": 0.0, "deductions": 0.0, "count": 0,
-              "monthly": [0.0] * 12}
+              "monthly": [0.0] * 12,
+              "salary_gross": 0.0, "income_tax": 0.0, "social_security": 0.0,
+              "housing_fund": 0.0}
     by_title, by_payee = defaultdict(float), defaultdict(float)
     for row in incomes:
         if not _in_year(row, year, "date"):
             continue
+        title = str(row.get("title") or "")
+        generated_stock = (title == _STOCK_INCOME_TITLE and
+                           str(row.get("id") or "").startswith("generated:"))
         amount = _num(row.get("netAmount") if row.get("netAmount") is not None else row.get("amount"))
-        gross = _num(row.get("grossTotal"))
-        if not gross:
-            gross = sum(_num(row.get(key)) for key in
-                        ("baseSalary", "overtime", "bonus", "otherIncome"))
-        deductions = sum(_num(row.get(key)) for key in
-                         ("socialSecurity", "housingFund", "incomeTax"))
+        gross = _income_gross(row)
+        tax = _num(row.get("incomeTax"))
+        social = _num(row.get("socialSecurity"))
+        housing = _num(row.get("housingFund"))
+        deductions = tax + social + housing
         income["total"] += amount
         income["gross"] += gross or amount + deductions
         income["deductions"] += deductions
         income["count"] += 1
+        if not generated_stock and title in WORK_INCOME_TITLES:
+            income["salary_gross"] += gross or (amount + deductions)
+            income["income_tax"] += tax
+            income["social_security"] += social
+            income["housing_fund"] += housing
         month = _month(row, "date")
         if month:
             income["monthly"][month - 1] += amount
-        _add(by_title, row.get("title"), amount)
+        _add(by_title, title, amount)
         _add(by_payee, row.get("payee"), amount)
+    income["salary_three_total"] = (income["income_tax"] + income["social_security"]
+                                    + income["housing_fund"])
+    income["salary_three_rate"] = _pct(income["salary_three_total"], income["salary_gross"])
+    income["income_tax_rate"] = _pct(income["income_tax"], income["salary_gross"])
+    income["social_security_rate"] = _pct(income["social_security"], income["salary_gross"])
+    income["housing_fund_rate"] = _pct(income["housing_fund"], income["salary_gross"])
     income.update({"by_title": _plain(by_title), "by_payee": _plain(by_payee)})
     income["groups"] = [{"name": group, "val": value, "slices": dict(slices)}
                         for group, value, slices in charts.group_income_totals(income["by_title"])]
@@ -244,6 +286,7 @@ def compute_stats(year, data):
                 if str(event.get("date") or "").startswith(str(year) + "-")]
     stock = {"pnl": 0.0, "sales": 0, "dividends": 0.0,
               "trade_count": 0, "buy_count": 0, "buy_cash": 0.0,
+              "invest_total": 0.0, "fee_total": 0.0, "tax_total": 0.0,
               "sell_count": 0, "sell_cash": 0.0,
               "events": realized, "by_code": {}, "by_account": {},
               "holdings": stock_realization.derive_holdings(stocks, "%d-12-31" % year)}
@@ -261,7 +304,12 @@ def compute_stats(year, data):
         if shares < 0:
             accounts[account_name]["buy_count"] += 1
             stock["buy_count"] += 1
-            stock["buy_cash"] += abs(_num(row.get("total")))
+            buy_total = abs(_num(row.get("total")))
+            stock["buy_cash"] += buy_total
+            stock["invest_total"] += buy_total
+            stock["fee_total"] += (abs(_num(row.get("commission")))
+                                   + abs(_num(row.get("transferFee"))))
+            stock["tax_total"] += abs(_num(row.get("stampTax")))
         elif shares > 0:
             accounts[account_name]["sell_count"] += 1
             stock["sell_count"] += 1
@@ -283,6 +331,10 @@ def compute_stats(year, data):
     for holding in stock["holdings"]:
         account_name = str(holding.get("account") or "").strip() or "未指定账户"
         accounts[account_name]["holding_count"] += 1
+    stock["fee_tax_total"] = stock["fee_total"] + stock["tax_total"]
+    stock["fee_rate"] = _pct(stock["fee_total"], stock["invest_total"])
+    stock["tax_rate"] = _pct(stock["tax_total"], stock["invest_total"])
+    stock["fee_tax_rate"] = _pct(stock["fee_tax_total"], stock["invest_total"])
     stock["by_code"] = _plain(by_code)
     stock["by_account"] = dict(sorted(
         ((name, dict(values)) for name, values in accounts.items()),
@@ -738,6 +790,35 @@ def _structured_prose(text):
     return "\n".join("- " + sentence for sentence in sentences[:10])
 
 
+def _pct_diff_text(diff):
+    if abs(diff) < 0.0005:
+        return "持平"
+    return ("高 %.1f 个百分点" % diff) if diff > 0 else ("低 %.1f 个百分点" % abs(diff))
+
+
+def stock_vs_salary_comparison(current, previous=None):
+    """Compare salary tax/social/housing share vs stock fee+tax share (pp)."""
+    income = current.get("income") or {}
+    stock = current.get("stock") or {}
+    salary_rate = income.get("salary_three_rate")
+    stock_rate = stock.get("fee_tax_rate")
+    if salary_rate is None or stock_rate is None:
+        return "薪酬三险一金与个税占比 %s；股票费用与税占比 %s，无法比较。" % (
+            _fmt_pct(salary_rate), _fmt_pct(stock_rate))
+    diff = (stock_rate - salary_rate) * 100.0
+    prev_text = ""
+    if previous:
+        prev_income = previous.get("income") or {}
+        prev_stock = previous.get("stock") or {}
+        prev_salary = prev_income.get("salary_three_rate")
+        prev_stock_rate = prev_stock.get("fee_tax_rate")
+        if prev_salary is not None and prev_stock_rate is not None:
+            prev_text = "（上年工资占比 %s、股票占比 %s）" % (
+                _fmt_pct(prev_salary), _fmt_pct(prev_stock_rate))
+    return ("股票费用+税占股票投资总金额 %s，比工资纳税+社保+公积金占工资税前总收入 %s %s%s。" %
+            (_fmt_pct(stock_rate), _fmt_pct(salary_rate), _pct_diff_text(diff), prev_text))
+
+
 def _section_facts(title, current, previous):
     net = current["income"]["total"] - current["expense"]["total"]
     savings = net / current["income"]["total"] * 100 if current["income"]["total"] else 0
@@ -748,6 +829,21 @@ def _section_facts(title, current, previous):
             _bullet("家庭税前总收入（含投资收益）", _fmt_money(current["income"]["gross"])),
             _bullet("家庭税后总收入（含投资收益）", _fmt_money(current["income"]["total"])),
             _bullet("扣除项", _fmt_money(current["income"]["deductions"])),
+            _bullet("工资税前总收入（工作收入分类合计）",
+                    "%s（%s）" % (_fmt_money(current["income"]["salary_gross"]),
+                                 "、".join(WORK_INCOME_TITLES))),
+            _bullet("纳税总额", "%s（占工资税前 %s）" % (
+                _fmt_money(current["income"]["income_tax"]),
+                _fmt_pct(current["income"]["income_tax_rate"]))),
+            _bullet("社保总额", "%s（占工资税前 %s）" % (
+                _fmt_money(current["income"]["social_security"]),
+                _fmt_pct(current["income"]["social_security_rate"]))),
+            _bullet("公积金总额", "%s（占工资税前 %s）" % (
+                _fmt_money(current["income"]["housing_fund"]),
+                _fmt_pct(current["income"]["housing_fund_rate"]))),
+            _bullet("纳税 + 社保 + 公积金 三者之和", "%s（占工资税前 %s）" % (
+                _fmt_money(current["income"]["salary_three_total"]),
+                _fmt_pct(current["income"]["salary_three_rate"]))),
             _bullet("家庭支出", _fmt_money(current["expense"]["total"])),
             _bullet("日常生活支出（剔除南昌外派与育儿专项）",
                     "%s（上年 %s，%s）" % (
@@ -776,6 +872,19 @@ def _section_facts(title, current, previous):
             _bullet("交易活动", "%s 笔交易，其中买入 %s 笔、卖出 %s 笔、已实现事件 %s 项。" %
                     tuple(_fmt(value) for value in (current["stock"]["trade_count"], current["stock"]["buy_count"], current["stock"]["sell_count"], len(current["stock"]["events"])))),
             _bullet("理财", "%s 笔记录，到期收益 %s。" % (_fmt(current["invest"]["count"]), _fmt_money(current["invest"]["earn"]))),
+            _bullet("股票投资总金额（当年买入总金额，含费用和税）",
+                    _fmt_money(current["stock"]["invest_total"])),
+            _bullet("费用总额（佣金 + 过户费）", "%s（占股票投资总金额 %s）" % (
+                _fmt_money(current["stock"]["fee_total"]),
+                _fmt_pct(current["stock"]["fee_rate"]))),
+            _bullet("税总额（印花税）", "%s（占股票投资总金额 %s）" % (
+                _fmt_money(current["stock"]["tax_total"]),
+                _fmt_pct(current["stock"]["tax_rate"]))),
+            _bullet("费用 + 税 合计", "%s（占股票投资总金额 %s）" % (
+                _fmt_money(current["stock"]["fee_tax_total"]),
+                _fmt_pct(current["stock"]["fee_tax_rate"]))),
+            _bullet("成本占比对比",
+                    stock_vs_salary_comparison(current, previous)),
             _bullet("口径", "投资收益已包含在收入记录中，本节只作分析，不重复加总。"),
         ])
     if title == FOLDS[2]:
@@ -820,6 +929,28 @@ def render_markdown(year, current, previous, prose, chart_names):
                   previous["expense"]["daily_total"], "元"),
                   ("收支结余", net, prev_net, "元"),
                   ("结余率", savings_rate, prev_savings_rate, "%"),
+                  ("工资税前总收入（工作收入分类）", current["income"]["salary_gross"],
+                   previous["income"]["salary_gross"], "元"),
+                  ("　纳税总额", current["income"]["income_tax"],
+                   previous["income"]["income_tax"], "元"),
+                  ("　社保总额", current["income"]["social_security"],
+                   previous["income"]["social_security"], "元"),
+                  ("　公积金总额", current["income"]["housing_fund"],
+                   previous["income"]["housing_fund"], "元"),
+                  ("　纳税+社保+公积金 三者之和", current["income"]["salary_three_total"],
+                   previous["income"]["salary_three_total"], "元"),
+                  ("　三者之和占工资税前总收入", (current["income"]["salary_three_rate"] or 0) * 100,
+                   (previous["income"]["salary_three_rate"] or 0) * 100, "%"),
+                  ("股票投资总金额（买入，含费用和税）", current["stock"]["invest_total"],
+                   previous["stock"]["invest_total"], "元"),
+                  ("　费用总额（佣金+过户费）", current["stock"]["fee_total"],
+                   previous["stock"]["fee_total"], "元"),
+                  ("　税总额（印花税）", current["stock"]["tax_total"],
+                   previous["stock"]["tax_total"], "元"),
+                  ("　费用+税 合计", current["stock"]["fee_tax_total"],
+                   previous["stock"]["fee_tax_total"], "元"),
+                  ("　费用+税占股票投资总金额", (current["stock"]["fee_tax_rate"] or 0) * 100,
+                   (previous["stock"]["fee_tax_rate"] or 0) * 100, "%"),
                  ("股票已实现盈亏", current["stock"]["pnl"], previous["stock"]["pnl"], "元"),
                  ("旅行记录", current["travel"]["count"], previous["travel"]["count"], "次"),
                  ("听完播客", current["podcast"]["count"], previous["podcast"]["count"], "集"),
@@ -855,8 +986,8 @@ def _fallback_prose(year, current, previous):
     net = current["income"]["total"] - current["expense"]["total"]
     return {
         "overview": "%d 年家庭税前总收入（含投资收益）为 %s，税后总收入（含投资收益）为 %s，家庭支出 %s，年度结余 %s。以下内容仅依据 Family Tracker 已记录的数据整理。" % (year, _fmt_money(current["income"]["gross"]), _fmt_money(current["income"]["total"]), _fmt_money(current["expense"]["total"]), _fmt_money(net)),
-        "支出与收入": "本节统计家庭税前总收入（含投资收益）、家庭税后总收入（含投资收益）与支出；结余和结余率均以税后总收入计算。",
-        "投资（股票 / 理财）": "本节仅分析股票与理财表现。相关收益已经包含在收入记录中，此处不再加总；股票已实现盈亏采用完整交易历史的移动平均成本法计算，持仓截取至年末。",
+        "支出与收入": "本节统计家庭税前总收入（含投资收益）、家庭税后总收入（含投资收益）与支出；结余和结余率均以税后总收入计算。工资部分按工作收入分类（工资收入、年终奖(含13薪)、南昌外派补贴、Ford储蓄计划、项目奖金收入、出差补贴）统计工资税前总收入，以及纳税、社保、公积金和三者之和占税前收入的比例。",
+        "投资（股票 / 理财）": "本节仅分析股票与理财表现。相关收益已经包含在收入记录中，此处不再加总；股票已实现盈亏采用完整交易历史的移动平均成本法计算，持仓截取至年末。当年买入总金额（含费用和税）单独列出，并拆分费用总额（佣金+过户费）与税总额（印花税）及其占买入总金额的比例，再与工资三险一金及个税占工资税前收入的比例比较百分点差。",
         "Celine 存钱罐": "本节汇总年度存入、取出、净变化，并以截至年末的全部历史记录计算余额。",
         "生活记录（双周总结 + 旅行）": _fallback_life_article(year, current),
         "播客": "本节按听完时间汇总节目、时长和已写评价，未记录时长的单集不推测时长。",
@@ -972,6 +1103,9 @@ def _annual_ai_evidence(stats):
     nested = expense.pop("l2_by_l1", {})
     expense["top4_l2"] = {name: nested.get(name, {}) for name, _value in top_l1}
     evidence["expense"] = expense
+    income = dict(evidence.get("income") or {})
+    income["stock_vs_salary"] = stock_vs_salary_comparison(stats)
+    evidence["income"] = income
     return evidence
 
 
@@ -1003,8 +1137,8 @@ def generate_prose(year, current, previous, api_key, model):
     system = "你是家庭年度报告编辑。必须使用事实准确、克制自然的中文，不得虚构材料中没有的人物、事件、原因、情绪或结论；金额和数量不得自行改写。金额绝对值达到1万元时统一写成‘48.6万（48,6200元）’，不足1万元只写精确元，负数保留负号。除年度概览、生活长文和结语外，每个短章节必须输出4至8条以‘- ’开头的简洁项目符号，不写表格、不写标题、不写连续长段落。"
     prompts = {
         "overview": "写4句年度概览，覆盖收支、投资、生活和健康。",
-        "支出与收入": "用项目符号说明支出与收入，使用完整名称‘家庭税前总收入（含投资收益）’和‘家庭税后总收入（含投资收益）’。income.by_title 是按收入类型汇总的税后/实际收入，income.groups 是收入大类（工作收入、投资理财、其他及未归入大类的独立分类）及其小类明细；分析税后收入构成、一级与二级支出中最明显的同比增减，以及正净支出最大的四个一级分类及其二级构成。expense.daily_total 是剔除一级分类“南昌外派”和“育儿专项”后的日常生活总支出，必须与上年比较金额变化；expense.expat 与 expense.parenting 分别单列，育儿专项需比较每年的金额变化。结余基于税后总收入。负值是退款或亏损调整，不得改写成正值。",
-        "投资（股票 / 理财）": "用项目符号说明股票已实现盈亏、账户表现、年末持仓项数与理财收益；明确这些投资收益已包含在收入中，此处只作分析、不再次加总。不要输出买入总金额、卖出总金额、理财本金或成本。",
+        "支出与收入": "用项目符号说明支出与收入，使用完整名称‘家庭税前总收入（含投资收益）’和‘家庭税后总收入（含投资收益）’。必须提及 income.salary_gross（工资税前总收入，工作收入分类合计）、income.income_tax/income.social_security/income.housing_fund（纳税/社保/公积金总额）、income.salary_three_total（三者之和）以及 income.salary_three_rate（三者之和占工资税前总收入的百分比）；数值直接引用，不得自行改写。income.by_title 是按收入类型汇总的税后/实际收入，income.groups 是收入大类（工作收入、投资理财、其他及未归入大类的独立分类）及其小类明细；分析税后收入构成、一级与二级支出中最明显的同比增减，以及正净支出最大的四个一级分类及其二级构成。expense.daily_total 是剔除一级分类“南昌外派”和“育儿专项”后的日常生活总支出，必须与上年比较金额变化；expense.expat 与 expense.parenting 分别单列，育儿专项需比较每年的金额变化。结余基于税后总收入。负值是退款或亏损调整，不得改写成正值。",
+        "投资（股票 / 理财）": "用项目符号说明股票已实现盈亏、账户表现、年末持仓项数与理财收益；明确这些投资收益已包含在收入中，此处只作分析、不再次加总。必须提及 stock.invest_total（当年买入总金额，含费用和税）、stock.fee_total 与 stock.tax_total（费用总额=佣金+过户费，税总额=印花税）及其各自占比 stock.fee_rate / stock.tax_rate、stock.fee_tax_total 与 stock.fee_tax_rate（费用+税合计及占比），并比较 stock.fee_tax_rate 与 income.salary_three_rate 的百分点差（引用 stock_vs_salary 说明或自行按两者百分比计算）；不要输出卖出总金额、理财本金。",
         "Celine 存钱罐": "用项目符号说明存钱罐存入、取出、净变化和年末余额。",
         "播客": "用项目符号回顾播客收听、总时长、节目主题和评价。",
         "看病与健康（含孩子成长）": "用项目符号说明看病费用、健康记录和孩子年度成长，不作医学判断。",
