@@ -326,7 +326,7 @@ const els = {
   barChart: $("barChart"),
   pieChart: $("pieChart"),
   pieLegend: $("pieLegend"),
-  topSelect: $("topSelect"),
+  chartDrillDetails: $("chartDrillDetails"),
   statusMsg: $("statusMsg"),
   savebar: $("savebar"),
   bootStatus: $("bootStatus"),
@@ -3034,8 +3034,7 @@ const PIE_COLORS = [
 ];
 const ACCENT_L1 = { "人情往来": CHART_MAGENTA };
 
-let chartAgg = null;     // cached { total, l1: [{name,val,l2:[{name,val}]}] }
-let selectedRank = 0;    // which top-N level-1 category the pie shows (0/1/2)
+let chartAgg = null;     // cached { year, total, l1: [{name,val,l2:[{name,val,l3:[...]}]}] }
 let chartYearVal = null; // selected year for the spending chart
 
 // Distinct years present in the records (descending).
@@ -3045,7 +3044,8 @@ function spendYears() {
   return [...s].sort().reverse();
 }
 
-// Aggregate the selected year's records by level-1 (and level-2).
+// Aggregate the selected year's records by level-1, level-2 and level-3.
+// Shape: { year, total, l1: [{ name, val, l2: [{ name, val, l3: [{ name, val }] }] }] }
 function yearAgg() {
   const year = chartYearVal || String(new Date().getFullYear());
   const l1map = new Map();
@@ -3057,15 +3057,37 @@ function yearAgg() {
     let e = l1map.get(r.i_cat);
     if (!e) { e = { name: r.i_cat, val: 0, l2: new Map() }; l1map.set(r.i_cat, e); }
     e.val += amt;
-    e.l2.set(r.ii_cat, (e.l2.get(r.ii_cat) || 0) + amt);
+    let e2 = e.l2.get(r.ii_cat);
+    if (!e2) { e2 = { name: r.ii_cat, val: 0, l3: new Map() }; e.l2.set(r.ii_cat, e2); }
+    e2.val += amt;
+    const k3 = r.iii_cat || "";
+    e2.l3.set(k3, (e2.l3.get(k3) || 0) + amt);
   }
+  const sortSlices = (m) => [...m.entries()]
+    .map(([name, val]) => ({ name, val }))
+    .sort((a, b) => b.val - a.val);
   const l1 = [...l1map.values()].map((e) => ({
     name: e.name,
     val: e.val,
-    l2: [...e.l2.entries()].map(([name, val]) => ({ name, val }))
-      .sort((a, b) => b.val - a.val),
+    l2: [...e.l2.values()].map((e2) => ({
+      name: e2.name,
+      val: e2.val,
+      l3: sortSlices(e2.l3),
+    })).sort((a, b) => b.val - a.val),
   })).sort((a, b) => b.val - a.val);
   return { year, total, l1 };
+}
+
+let selectedL1 = null;    // selected level-1 category name
+let drillL2 = null;       // expanded level-2 category name (null = collapsed)
+
+function chartSelectedEntry() {
+  if (!chartAgg || !chartAgg.l1.length) return null;
+  const found = chartAgg.l1.find((e) => e.name === selectedL1);
+  if (found) return found;
+  selectedL1 = chartAgg.l1[0].name;
+  drillL2 = null;
+  return chartAgg.l1[0];
 }
 
 function renderChart() {
@@ -3083,52 +3105,80 @@ function renderChart() {
   }
 
   chartAgg = yearAgg();
-  els.chartYearTitle.textContent = chartAgg.year + " 年度家庭支出明细";
+  els.chartYearTitle.textContent = chartAgg.year + " 年度家庭支出";
   els.chartTotal.textContent = fmtAmount(chartAgg.total);
 
   const has = chartAgg.l1.length > 0;
   els.chartEmpty.classList.toggle("hidden", has);
   if (!has) {
+    selectedL1 = null; drillL2 = null;
     els.barChart.innerHTML = "";
     els.pieChart.style.background = "";
     els.pieLegend.innerHTML = "";
     els.pieTitle.textContent = "分类明细";
+    renderChartDrillDetails();
     return;
   }
-  if (selectedRank >= chartAgg.l1.length) selectedRank = 0;
+  chartSelectedEntry();
   buildBars();
   buildPie();
-  syncTopButtons();
 }
 
-// Static HTML/CSS column chart of level-1 totals.
+// Static HTML/CSS column chart of level-1 totals. Every column can be clicked
+// (no top-3 limit); the selected one drives the pie and the drill-down table.
 function buildBars() {
   const data = chartAgg.l1;
   const max = Math.max(...data.map((d) => d.val), 1);
   els.barChart.innerHTML = "";
-  data.forEach((d, k) => {
+  data.forEach((d) => {
+    const active = d.name === selectedL1;
     const col = document.createElement("div");
-    col.className = "bar-col" + (k === selectedRank ? " active" : "");
+    col.className = "bar-col" + (active ? " active" : "");
+    col.dataset.l1 = d.name;
+    col.setAttribute("role", "button");
+    col.setAttribute("tabindex", "0");
+    col.setAttribute("aria-pressed", active ? "true" : "false");
     const color = ACCENT_L1[d.name] || CHART_BLUE;
     col.innerHTML =
       `<div class="bar-val">${fmtInt(d.val)}</div>` +
       `<div class="bar-track"><div class="bar-fill" style="height:${(d.val / max) * 100}%;background:${color}"></div></div>` +
       `<div class="bar-name">${escapeHtml(d.name)}</div>`;
-    col.onclick = () => { selectedRank = k; buildPie(); syncTopButtons(); highlightBars(); };
+    const select = () => {
+      if (selectedL1 === d.name) return;
+      selectedL1 = d.name;
+      drillL2 = null;
+      highlightBars();
+      buildPie();
+    };
+    col.onclick = select;
+    col.onkeydown = (ev) => {
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); select(); }
+    };
     els.barChart.appendChild(col);
   });
 }
 
 function highlightBars() {
   const cols = els.barChart.querySelectorAll(".bar-col");
-  cols.forEach((c, k) => c.classList.toggle("active", k === selectedRank));
+  cols.forEach((c) => {
+    const on = c.dataset && c.dataset.l1 === selectedL1;
+    c.classList.toggle("active", on);
+    c.setAttribute("aria-pressed", on ? "true" : "false");
+  });
 }
 
-// Static pie via CSS conic-gradient + DOM legend, for the selected category.
+// Static pie via CSS conic-gradient + DOM legend, for the selected level-1
+// category. Legend rows are clickable: clicking a level-2 row expands/collapses
+// its level-3 totals in the detail table below.
 function buildPie() {
-  const entry = chartAgg.l1[selectedRank];
+  const entry = chartSelectedEntry();
   els.pieTitle.textContent = entry ? (entry.name + " 明细") : "分类明细";
-  if (!entry) { els.pieChart.style.background = ""; els.pieLegend.innerHTML = ""; return; }
+  if (!entry) {
+    els.pieChart.style.background = "";
+    els.pieLegend.innerHTML = "";
+    renderChartDrillDetails();
+    return;
+  }
   const slices = entry.l2;
   const sum = slices.reduce((s, x) => s + x.val, 0) || 1;
 
@@ -3147,25 +3197,110 @@ function buildPie() {
   slices.forEach((s, k) => {
     const col = PIE_COLORS[k % PIE_COLORS.length];
     const pct = ((s.val / sum) * 100).toFixed(0);
-    const row = document.createElement("div");
-    row.className = "legend-row";
+    const expanded = drillL2 === s.name;
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "legend-row inc-group-row" + (expanded ? " active" : "");
+    row.dataset.l2 = s.name;
+    row.setAttribute("aria-expanded", expanded ? "true" : "false");
+    row.title = expanded ? "点击收起三级分类" : "点击查看三级分类";
     row.innerHTML =
       `<span class="legend-dot" style="background:${col}"></span>` +
       `<span class="legend-name">${escapeHtml(s.name)}</span>` +
       `<span class="legend-val">${fmtInt(s.val)} (${pct}%)</span>`;
+    row.onclick = () => {
+      drillL2 = drillL2 === s.name ? null : s.name;
+      buildPie();
+    };
     els.pieLegend.appendChild(row);
   });
+  if (sum) {
+    const totalRow = document.createElement("div");
+    totalRow.className = "legend-row inc-group-total";
+    totalRow.innerHTML =
+      `<span class="legend-dot inc-group-total-dot"></span>` +
+      `<span class="legend-name">合计</span>` +
+      `<span class="legend-val">${fmtInt(entry.val)}</span>`;
+    els.pieLegend.appendChild(totalRow);
+  }
+  renderChartDrillDetails();
 }
 
-// Reflect the current rank on the Top-N buttons; disable ranks with no data.
-function syncTopButtons() {
-  if (!els.topSelect) return;
-  const btns = els.topSelect.querySelectorAll(".top-btn");
-  btns.forEach((b) => {
-    const rank = Number(b.dataset.rank);
-    b.classList.toggle("active", rank === selectedRank);
-    b.disabled = rank >= chartAgg.l1.length;
+// Drill-down table under the charts: every level-2 category of the selected
+// level-1 category with its total; clicking a level-2 row expands its level-3
+// category totals.
+function renderChartDrillDetails() {
+  const box = els.chartDrillDetails;
+  if (!box) return;
+  box.innerHTML = "";
+  const entry = chartSelectedEntry();
+  if (!entry || !entry.l2.length) { box.classList.add("hidden"); return; }
+  box.classList.remove("hidden");
+
+  const head = document.createElement("div");
+  head.className = "inc-group-details-head";
+  head.innerHTML =
+    `<h3>${escapeHtml(entry.name)} · 二级分类</h3>` +
+    `<span class="muted">合计 ${fmtAmount(entry.val)}</span>`;
+  box.appendChild(head);
+
+  const wrap = document.createElement("div");
+  wrap.className = "table-wrap";
+  const table = document.createElement("table");
+  table.className = "stk-pnl-details-table inc-group-details-table";
+  const thead = document.createElement("thead");
+  thead.innerHTML = `<tr><th>二级分类</th><th class="num">总金额</th><th class="num">占本类比例</th></tr>`;
+  table.appendChild(thead);
+  const tbody = document.createElement("tbody");
+
+  entry.l2.forEach((s2) => {
+    const expanded = drillL2 === s2.name;
+    const pct = entry.val ? ((s2.val / entry.val) * 100).toFixed(1) : "—";
+    const tr = document.createElement("tr");
+    tr.className = "sp-drill-row" + (expanded ? " active" : "");
+    tr.dataset.l2 = s2.name;
+    tr.setAttribute("role", "button");
+    tr.setAttribute("tabindex", "0");
+    tr.setAttribute("aria-expanded", expanded ? "true" : "false");
+    tr.title = expanded ? "点击收起三级分类" : "点击查看三级分类";
+    tr.innerHTML =
+      `<td><span class="sp-drill-caret">${expanded ? "▾" : "▸"}</span>${escapeHtml(s2.name)}</td>` +
+      `<td class="num">${fmtAmount(s2.val)}</td>` +
+      `<td class="num">${pct === "—" ? pct : pct + "%"}</td>`;
+    const toggle = () => {
+      drillL2 = drillL2 === s2.name ? null : s2.name;
+      buildPie();
+    };
+    tr.onclick = toggle;
+    tr.onkeydown = (ev) => {
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); toggle(); }
+    };
+    tbody.appendChild(tr);
+
+    if (expanded) {
+      s2.l3.forEach((s3) => {
+        const pct3 = s2.val ? ((s3.val / s2.val) * 100).toFixed(1) : "—";
+        const tr3 = document.createElement("tr");
+        tr3.className = "sp-drill-l3-row";
+        tr3.innerHTML =
+          `<td class="sp-drill-l3-name">${escapeHtml(s3.name || "（未分类）")}</td>` +
+          `<td class="num">${fmtAmount(s3.val)}</td>` +
+          `<td class="num">${pct3 === "—" ? pct3 : pct3 + "%"}</td>`;
+        tbody.appendChild(tr3);
+      });
+    }
   });
+
+  const totalTr = document.createElement("tr");
+  totalTr.className = "inc-group-detail-total";
+  totalTr.innerHTML =
+    `<td>合计</td>` +
+    `<td class="num">${fmtAmount(entry.val)}</td>` +
+    `<td class="num">${entry.val ? "100.0%" : "—"}</td>`;
+  tbody.appendChild(totalTr);
+  table.appendChild(tbody);
+  wrap.appendChild(table);
+  box.appendChild(wrap);
 }
 
 function fmtInt(n) { return groupBy4(Math.round(Number(n) || 0)); }
@@ -3316,16 +3451,6 @@ function wireEvents() {
   if (els.tabChartBtn) els.tabChartBtn.onclick = () => switchTab("chart");
   if (els.tabSettingsBtn) els.tabSettingsBtn.onclick = () => switchTab("settings");
   if (els.chartYear) els.chartYear.onchange = () => { chartYearVal = els.chartYear.value; renderChart(); };
-  if (els.topSelect) els.topSelect.querySelectorAll(".top-btn").forEach((b) => {
-    b.onclick = () => {
-      const rank = Number(b.dataset.rank);
-      if (rank >= (chartAgg ? chartAgg.l1.length : 0)) return;
-      selectedRank = rank;
-      buildPie();
-      syncTopButtons();
-      highlightBars();
-    };
-  });
 
   els.addICat.onclick = () => addCategory(1);
   els.addIICat.onclick = () => addCategory(2);

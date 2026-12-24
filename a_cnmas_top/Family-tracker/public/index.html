@@ -88,7 +88,7 @@
   <link rel="stylesheet" href="style.css?v=135" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
   <noscript><link rel="stylesheet" href="style.css?v=135" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
-  <link rel="preload" href="app.js?v=e6715163" as="script" />
+  <link rel="preload" href="app.js?v=d4e07fc6" as="script" />
 </head>
 <body>
   <header class="topbar">
@@ -275,32 +275,24 @@
       <!-- Tab: analytics chart -->
       <div class="tab-panel hidden" id="tabChart">
       <div class="card">
+        <div class="chart-title">
+          <div class="chart-title-year" id="chartYearTitle">年度家庭支出</div>
+          <select id="chartYear" class="inc-chart-year-select" aria-label="选择年度"></select>
+        </div>
         <div class="chart-header">
-          <div class="chart-title">
-            <div class="chart-title-year" id="chartYearTitle">年度家庭支出明细</div>
-          </div>
           <div class="chart-total-box">
             <div class="chart-total" id="chartTotal">0.00</div>
             <div class="chart-total-label">Sum of 金额</div>
           </div>
-          <div class="chart-asof">
-            <div class="chart-asof-label">年度：</div>
-            <select id="chartYear"></select>
-          </div>
         </div>
         <div class="chart-grid">
           <div class="chart-cell">
-            <div class="chart-cell-title">各一级分类支出</div>
+            <div class="chart-cell-title">各一级分类支出（点击柱子切换分类）</div>
             <div id="barChart" class="bar-chart"></div>
           </div>
           <div class="chart-cell">
             <div class="chart-cell-head">
               <div class="chart-cell-title" id="pieTitle">分类明细</div>
-              <div class="top-select" id="topSelect">
-                <button type="button" class="top-btn active" data-rank="0">最高1</button>
-                <button type="button" class="top-btn" data-rank="1">第2</button>
-                <button type="button" class="top-btn" data-rank="2">第3</button>
-              </div>
             </div>
             <div class="pie-wrap">
               <div id="pieChart" class="pie"></div>
@@ -308,6 +300,7 @@
             </div>
           </div>
         </div>
+        <section id="chartDrillDetails" class="inc-group-details hidden" aria-live="polite"></section>
         <p id="chartEmpty" class="muted center hidden">本年度暂无支出数据。</p>
       </div>
       </div>
@@ -2866,6 +2859,6 @@
 <script defer src="solarlunar.min.js"></script>
 <script defer src="reminder-dates.js?v=2"></script>
 <script defer src="page-refresh.js?v=3"></script>
-<script defer src="app.js?v=e6715163" onerror="StartupTiming.scriptsFailed()"></script>
+<script defer src="app.js?v=d4e07fc6" onerror="StartupTiming.scriptsFailed()"></script>
 </body>
 </html>

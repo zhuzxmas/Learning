@@ -1001,21 +1001,6 @@ td:nth-child(6) {
 .chart-cell-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .chart-cell-title { font-size: 14px; font-weight: 600; color: #444; margin-bottom: 8px; }
 
-/* Top-N selector */
-.top-select { display: flex; gap: 4px; margin-bottom: 8px; }
-.top-btn {
-  appearance: none;
-  border: 1px solid var(--border);
-  background: #fff;
-  color: var(--gray);
-  font-size: 12px;
-  padding: 4px 9px;
-  border-radius: 999px;
-  cursor: pointer;
-}
-.top-btn.active { background: var(--blue); color: #fff; border-color: var(--blue); }
-.top-btn:disabled { opacity: 0.4; cursor: not-allowed; }
-
 /* Static bar chart */
 .bar-chart {
   display: flex;
@@ -1629,6 +1614,46 @@ body.info-modal-open { overflow: hidden; }
 .cat-legend .legend-row { flex: 0 0 auto; }
 .cat-legend .legend-name { max-width: 140px; }
 
+/* Spending chart tab: title + year selector pinned below the spending tabs
+   (same sticky pattern as the income chart tab). */
+#tabChart .chart-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  position: sticky;
+  top: calc(var(--topbar-height, 57px) + var(--modebar-height, 52px) + var(--spending-tabs-height, 44px));
+  z-index: 999;
+  background: var(--card);
+  padding: 8px 0;
+  margin: 0;
+}
+#tabChart .chart-header {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  margin-top: 10px;
+}
+#tabChart .chart-cell-title {
+  margin: 0 0 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #444;
+  line-height: 1.4;
+}
+#tabChart .bar-col { cursor: pointer; border-radius: 4px; }
+#tabChart .bar-col:hover { background: rgba(17, 141, 255, 0.05); }
+#tabChart .bar-col:focus-visible { outline: 2px solid #118DFF; outline-offset: 2px; }
+#tabChart .pie-legend .inc-group-row { cursor: pointer; }
+/* Spending drill-down table: level-2 rows expand level-3 totals. */
+.sp-drill-row { cursor: pointer; }
+.sp-drill-row:hover { background: #f6f9fc; }
+.sp-drill-row:focus-visible { outline: 2px solid #118DFF; outline-offset: -2px; }
+.sp-drill-row.active { background: rgba(17, 141, 255, 0.08); }
+.sp-drill-row.active td:first-child { font-weight: 700; color: #118DFF; }
+.sp-drill-caret { display: inline-block; width: 14px; color: #6b7280; }
+.sp-drill-l3-row td { background: #fafbfc; color: #555; font-size: 12px; }
+.sp-drill-l3-name { padding-left: 28px !important; }
 /* Horizontal per-person bars */
 .person-bars { display: flex; flex-direction: column; gap: 10px; margin-top: 6px; }
 .pb-row { display: grid; grid-template-columns: 72px 1fr auto; align-items: center; gap: 10px; }
