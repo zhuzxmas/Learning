@@ -88,7 +88,7 @@
   <link rel="stylesheet" href="style.css?v=135" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
   <noscript><link rel="stylesheet" href="style.css?v=135" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
-  <link rel="preload" href="app.js?v=30fb8059" as="script" />
+  <link rel="preload" href="app.js?v=fef7edbd" as="script" />
 </head>
 <body>
   <header class="topbar">
@@ -798,7 +798,7 @@
           <p class="muted mini">虚拟子账户是真实交易账户里的「名义资金划分」（例如「父母养老」挂在「88主账户」下），不改变真实账户的交易、持仓、已实现收益和家庭收入归属。</p>
           <ul class="muted mini">
             <li><b>账面余额</b> = 累计转入 − 累计转出 ± 累计调整；转入/转出/调整只改子账户的名义台账，不会写入、扣减或修改主账户的任何交易。</li>
-            <li><b>关联持仓成本 / 关联已实现盈亏</b>：给交易选上「虚拟子账户」后，按现有移动平均成本和已实现收益口径自动统计，仅作另一种统计视角。</li>
+            <li><b>关联持仓成本 / 关联已实现盈亏</b>：给交易选上「虚拟子账户」后，按现有移动平均成本和已实现收益口径自动统计，仅作另一种统计视角。同一只股票（同一账户）的买入和卖出要一起标记，否则子账户的成本和盈亏会不完整；持仓页每只股票旁的「标记子账户」可一键标记该股票在本账户的全部交易，保存交易时若同股票混有已标记/未标记记录也会提醒确认。</li>
             <li>与账面余额是两个独立数字，不强制相加。子账户定义和流水保存在 OneDrive 的 <code>stock-subaccounts.json</code>，交易的子账户标签存在 <code>stock-records.json</code> 的 <code>subAccountId</code> 字段。</li>
           </ul>
         </div>
@@ -2881,6 +2881,6 @@
 <script defer src="solarlunar.min.js"></script>
 <script defer src="reminder-dates.js?v=2"></script>
 <script defer src="page-refresh.js?v=3"></script>
-<script defer src="app.js?v=30fb8059" onerror="StartupTiming.scriptsFailed()"></script>
+<script defer src="app.js?v=fef7edbd" onerror="StartupTiming.scriptsFailed()"></script>
 </body>
 </html>

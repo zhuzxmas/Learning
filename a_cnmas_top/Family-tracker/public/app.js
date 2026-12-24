@@ -7471,7 +7471,18 @@ function stkSubTradeStats(subAccountId) {
     try { pnl = round2(stkRealizedRows(rows).reduce((sum, row) => sum + (Number(row.pnl) || 0), 0)); }
     catch (e) { pnl = 0; }
   }
-  return { trades: rows.length, cost: round2(cost), pnl };
+  // Consistency hints: same (code, account) records that carry a different tag
+  // (including no tag) make the tagged-only cost/P&L incomplete; a sell/dividend
+  // with zero realized P&L often means the matching buys were not tagged.
+  const keys = new Set(rows.map((r) => String(r.code || "") + "\u0000" + String(r.account || "")));
+  let untagged = 0;
+  for (const r of stockRecords) {
+    if (!r || r.subAccountId === subAccountId) continue;
+    if (keys.has(String(r.code || "") + "\u0000" + String(r.account || ""))) untagged++;
+  }
+  let sells = 0;
+  for (const r of rows) if ((Number(r.shares) || 0) >= 0) sells++;
+  return { trades: rows.length, cost: round2(cost), pnl, untagged, sells };
 }
 
 function stkSubRenderSelect(keepId, keepAccount) {
@@ -7633,6 +7644,44 @@ async function stkSubDeleteEntry(id) {
   } catch (err) { stkSubData = snap; stkRender(); setStatus("删除失败：" + (err.message || err), "error"); }
 }
 
+// Tag every transaction of one (code, account) group with a sub-account.
+// Only changes the logical stats view; real account records/income are untouched.
+async function stkSubMarkGroup(code, account) {
+  const subs = stkSubData.accounts.filter((a) => a.parentAccount === account);
+  if (!subs.length) {
+    setStatus("该账户下还没有虚拟子账户，请先新增子账户。", "warn");
+    return;
+  }
+  const names = subs.map((a, i) => `${i + 1}. ${a.name}`).join(" / ");
+  const ans = (prompt(`把「${code} / ${account}」的全部交易标记为哪个虚拟子账户？\n${names}`, "1") || "").trim();
+  if (!ans) return;
+  let sub = subs.find((a) => a.name === ans);
+  if (!sub && /^\d+$/.test(ans)) sub = subs[Number(ans) - 1];
+  if (!sub) { setStatus("未找到子账户：" + ans, "warn"); return; }
+  const count = stockRecords.filter((r) => r && r.code === code && r.account === account).length;
+  if (!count) return;
+  if (!confirm(`将「${code} / ${account}」的全部 ${count} 笔交易标记为「${sub.name}」？\n只改变逻辑统计视角，不影响真实账户的交易、持仓和收益归属。`)) return;
+  const snap = stockRecords.slice();
+  const now = new Date().toISOString();
+  const apply = (list) => list.map((r) => (r && r.code === code && r.account === account)
+    ? Object.assign({}, r, { subAccountId: sub.id, modified: now }) : r);
+  stockRecords = apply(stockRecords);
+  stkRender();
+  try {
+    setStatus("正在保存标签…");
+    const token = await getToken();
+    stkEtag = await stkWriteJson(token, STOCK_RECORDS_FILE, () => ({ records: stockRecords }), stkEtag,
+      (fresh) => {
+        const list = (fresh && Array.isArray(fresh.records)) ? fresh.records : [];
+        stockRecords = apply(list);
+      });
+    try { await stkWriteExport(token); }
+    catch (e) { setStatus("标签已保存，但 Excel(CSV) 同步失败：" + (e.message || e), "warn", 6000); }
+    stkRender();
+    setStatus(`已把「${code} / ${account}」的 ${count} 笔交易标记为「${sub.name}」。`, "ok", 4000);
+  } catch (e) { stockRecords = snap; stkRender(); setStatus("标记失败：" + (e.message || e), "error"); }
+}
+
 // Render the virtual sub-account cards + ledger table on the holdings tab.
 function stkRenderSubAccounts() {
   const list = els.stkSubAccountsList;
@@ -7676,6 +7725,18 @@ function stkRenderSubAccounts() {
       `<div class="stk-sub-num"><span class="stk-sub-num-label">累计转入 / 转出</span>` +
         `<strong class="stk-sub-num-val stk-sub-num-small">${fmtAmount(led.in)} / ${fmtAmount(led.out)}</strong></div>`;
     card.appendChild(nums);
+    const hints = [];
+    if (stats.untagged > 0) {
+      hints.push(`同股票同账户还有 ${stats.untagged} 笔未标记交易；同一只股票的买卖应一起标记，否则关联持仓成本和已实现盈亏可能不完整（可在上方账户卡片点「标记子账户」批量标记）。`);
+    } else if (stats.pnl === 0 && stats.sells > 0) {
+      hints.push("该子账户有卖出/股息记录但已实现盈亏为 0，请核对是否缺少对应的买入记录或标签。");
+    }
+    if (hints.length) {
+      const hint = document.createElement("p");
+      hint.className = "stk-sub-hint";
+      hint.textContent = hints.join(" ");
+      card.appendChild(hint);
+    }
     const btns = document.createElement("div");
     btns.className = "stk-sub-btns";
     btns.innerHTML =
@@ -8610,6 +8671,23 @@ async function stkOnSubmit(e) {
     setStatus(`卖出股数超过当前持仓，不能保存：${oversell.code} / ${oversell.account}，可卖 ${fmtInt(oversell.available)}，本次卖出 ${fmtInt(oversell.selling)}。`, "warn", 8000);
     return;
   }
+  // Warn when a stock/account group mixes sub-account tags with untagged trades:
+  // tagged-only stats would then be incomplete (e.g. buys untagged, sell tagged).
+  const checkGroups = [[code, els.stkAccount.value]];
+  if (oldRec && (oldRec.code !== code || oldRec.account !== els.stkAccount.value)) {
+    checkGroups.push([oldRec.code, oldRec.account]);
+  }
+  for (const [gCode, gAccount] of checkGroups) {
+    const group = stockRecords.filter((r) => r && r.code === gCode && r.account === gAccount);
+    const tags = new Set(group.map((r) => r.subAccountId || ""));
+    if (tags.size <= 1) continue;
+    const tagged = group.filter((r) => r.subAccountId).length;
+    const ok = confirm(
+      `同股票同账户「${gCode} / ${gAccount}」的 ${group.length} 笔交易中，` +
+      `${tagged} 笔已标记子账户、${group.length - tagged} 笔未标记。\n` +
+      "同一只股票的买入和卖出一致标记后，子账户的关联持仓成本和已实现盈亏才准确。\n仍要保存吗？");
+    if (!ok) { stockRecords = snap; stkRender(); return; }
+  }
   const isNewRealization = !isEdit && rec.realizationVersion === 2 && shares >= 0;
   els.stkAddBtn.disabled = true;
   stkFillFilters();
@@ -9525,6 +9603,18 @@ function stkRenderHoldings() {
             `</span>` +
             `<span class="stk-holding-legend-sub">${fmtInt(row.shares)} 股 · 总成本 ${fmtAmount(row.costBasis)}</span>` +
           `</span>`;
+        if (stkSubData.accounts.some((a) => a.parentAccount === acct)) {
+          const batch = document.createElement("button");
+          batch.type = "button";
+          batch.className = "stk-sub-batch-btn";
+          batch.textContent = "标记子账户";
+          batch.title = "把这只股票在本账户的全部交易标记为某个虚拟子账户";
+          batch.onclick = (ev) => {
+            if (ev && ev.stopPropagation) ev.stopPropagation();
+            stkSubMarkGroup(row.code, acct);
+          };
+          item.appendChild(batch);
+        }
         legend.appendChild(item);
       }
     }

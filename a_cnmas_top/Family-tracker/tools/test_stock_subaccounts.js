@@ -97,6 +97,27 @@ const stats = context.stkSubTradeStats("a1");
 assert.equal(stats.trades, 2, "only tagged trades counted");
 assert.equal(stats.cost, 600, "remaining 60 shares * 10 average cost");
 assert.equal(stats.pnl, 80, "realized P&L sums stkRealizedRows of tagged records only");
+assert.equal(stats.untagged, 0, "all trades of that stock/account are tagged");
+assert.equal(stats.sells, 1, "one sell/dividend record counted");
+
+// A same-stock untagged trade makes the tagged-only view incomplete (hint).
+context.stockRecords.push(
+  { id: "b3", code: "000001测试", account: "88主账户", date: "2025-03-01", shares: -10, price: 9, amount: -90, total: -90 });
+const partial = context.stkSubTradeStats("a1");
+assert.equal(partial.untagged, 1, "untagged same-stock record reported");
+assert.equal(partial.trades, 2, "tagged trades still counted separately");
+
+// Sell with zero realized P&L (e.g. missing tagged buys) is flagged.
+context.stockRecords = context.stockRecords.filter((r) => r.id !== "b3");
+const zeroCtxStats = (() => {
+  const saved = context.stkRealizedRows;
+  context.stkRealizedRows = () => [];
+  const s = context.stkSubTradeStats("a1");
+  context.stkRealizedRows = saved;
+  return s;
+})();
+assert.equal(zeroCtxStats.pnl, 0);
+assert.equal(zeroCtxStats.sells, 1, "zero P&L with sells triggers the hint");
 
 // Real holdings are unchanged by the tag: untagged records still contribute.
 const allHoldings = StockRealization.deriveHoldings(context.stockRecords);
@@ -136,4 +157,10 @@ assert.ok(app.includes('subAccountId: (els.stkSubAccount && els.stkSubAccount.va
 assert.ok(app.includes('"虚拟子账户"'));
 assert.ok(css.includes(".stk-subaccounts-list"));
 assert.ok(css.includes(".stk-sub-ledger-table"));
+assert.ok(css.includes(".stk-sub-hint"));
+assert.ok(css.includes(".stk-sub-batch-btn"));
+assert.ok(app.includes("async function stkSubMarkGroup("));
+assert.ok(app.includes('batch.textContent = "标记子账户"'));
+assert.ok(app.includes("同一只股票的买入和卖出一致标记后"));
+assert.ok(html.includes("标记子账户"));
 console.log("stock sub-account tests passed");
