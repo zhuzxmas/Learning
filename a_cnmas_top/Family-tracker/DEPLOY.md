@@ -415,6 +415,37 @@ value back only when `GH_BLOG_SECRETS_PAT` is present), `GH_BLOG_SECRETS_PAT`
 `_config.yml` must not contain a plaintext token; CI passes the deploy token
 through `_config.deploy.yml`.
 
+### Re-sync the OneDrive trio (when blog publishing auth fails)
+
+`blog_source_code` holds its own copy of the OneDrive auth secrets
+(`ONEDRIVE_CLIENT_ID`, `ONEDRIVE_REFRESH_TOKEN_ENC`, `TOKEN_ENC_KEY`), encrypted
+with the same Fernet key as the Learning copy. Learning's daily jobs rotate and
+persist Learning's copy; `blog_source_code` only rotates its own copy when its
+workflow runs, so the two copies can drift apart. The workflow runs on a
+keepalive schedule (`0 1 1,16 * *` UTC = 09:00 Beijing on the 1st and 16th)
+that refreshes the token copy and reports failures through the existing WeCom
+failure step; a no-change keepalive sync does not build or deploy.
+
+If `Blog Publish Sync` fails with `invalid_grant`, a decrypt error, or
+`missing environment variable`, re-sync the trio:
+
+1. In the Learning repository open Settings -> Secrets and variables -> Actions
+   and copy the current values of `ONEDRIVE_CLIENT_ID`,
+   `ONEDRIVE_REFRESH_TOKEN_ENC` and `TOKEN_ENC_KEY` (copy all three together;
+   the ciphertext and the key must match).
+2. In `zhuzxmas/blog_source_code` open Settings -> Secrets and variables ->
+   Actions and update the same three secrets with those values. Keep
+   `GH_BLOG_SECRETS_PAT`, `BLOG_DEPLOY_TOKEN` and `QY_WECHAT_API_KEY` as they
+   are (`GH_BLOG_SECRETS_PAT` must keep Secrets: write on `blog_source_code`,
+   otherwise the rotated token cannot be saved and the keepalive run fails).
+3. Verify: `blog_source_code` -> Actions -> Blog Publish Sync -> Run workflow
+   (leave `id` blank, do not tick `rebuild`). The sync step must succeed and log
+   either `Rotated refresh token persisted` or no persist warning; with no post
+   changes it stops before build/deploy and sends no success notification.
+4. Repeat step 1-2 after Learning runs `Rotate token key` or rotates its
+   refresh token again; the `blog_source_code` keepalive keeps its own copy
+   fresh in between.
+
 One-time import of the 13 existing Hexo posts into the private blog:
 
 ```
