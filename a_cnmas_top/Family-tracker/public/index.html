@@ -313,26 +313,31 @@
           <h3>管理隐藏分类</h3>
           <div id="hiddenList"></div>
         </div>
-        <div class="secret-guide spending-guide">
-          <h4>共享密钥手动更新（OneDrive 认证 / 企微）</h4>
-          <p>多个自动化仓库保存同名的共享密钥（OneDrive 认证、企业微信等）。手工维护时不需要逐仓填写：在本地运行共享密钥同步脚本，一次写入所有仓库并触发校验。</p>
+        <details class="secret-guide collapsible-guide spending-guide">
+          <summary><h4>共享密钥手动更新（OneDrive 认证 / 企微）</h4></summary>
+          <div class="collapsible-guide-body">
+          <p>多个自动化仓库保存同名的共享密钥（OneDrive 认证、企业微信等）。手工维护时不需要逐仓填写：在本地运行另一仓库的同步脚本 <code>sync_shared_secrets.py</code>，一次写入所有仓库并触发校验。</p>
           <ol>
-            <li>需要全新的 OneDrive 认证时，先在本地（非公司网络）运行引导脚本 <code>bootstrap.py</code> 生成新的刷新令牌与加密密钥，按提示完成登录后复制它打印的三项值。</li>
+            <li>需要全新的 OneDrive 认证时，先在本地（非公司网络）运行 Learning Repo 下的引导脚本 <code>bootstrap.py</code> 生成新的刷新令牌与加密密钥，按提示完成登录后复制它打印的三项值。</li>
             <li>运行同步脚本 <code>sync_shared_secrets.py</code>，按提示输入一个有仓库密钥写权限的 GitHub PAT（隐藏输入），再逐项粘贴要更新的值；<b>留空的项不更新</b>。</li>
             <li>刷新令牌密文与其加密密钥始终成对写入；写入完成后自动触发一次校验工作流。</li>
           </ol>
           <p>脚本不含任何密钥，输入不回显、不落盘；全部留空则不做任何修改。详细步骤见私有仓库文档与脚本内提示。</p>
-        </div>
-        <div class="secret-guide">
-          <h4>股票邮件：腾讯企业邮箱 SMTP</h4>
+          </div>
+        </details>
+        <details class="secret-guide collapsible-guide">
+          <summary><h4>股票邮件：腾讯企业邮箱 SMTP</h4></summary>
+          <div class="collapsible-guide-body">
           <p>股票详情邮件和定时筹码排行邮件使用 <code>smtp.exmail.qq.com:465</code>（SSL），以发件邮箱完整地址和客户端专用密码登录。</p>
           <ul>
             <li>GitHub Secrets：<code>STOCK_MAIL_FROM</code>（原发件地址 / 登录账号）、<code>STOCK_MAIL_TO</code>（原收件地址）、<code>STOCK_MAIL_SMTP_PASSWORD</code>（客户端专用密码）。</li>
             <li>更换邮箱客户端专用密码后，更新 <code>STOCK_MAIL_SMTP_PASSWORD</code>。</li>
           </ul>
-        </div>
-        <div class="secret-guide annual-guide">
-          <h4>年度总结：内容与运行逻辑</h4>
+          </div>
+        </details>
+        <details class="secret-guide collapsible-guide annual-guide">
+          <summary><h4>年度总结：内容与运行逻辑</h4></summary>
+          <div class="collapsible-guide-body">
           <p>每年 1 月 10 日自动生成上一年度的家庭年度总结，发布为博客文章「<b>&lt;上一年&gt; 年度总结</b>」（文章 ID <code>下一年-01-10-01</code>，日期为下一年 1 月 10 日），并写入图表图片与博客索引。</p>
           <p><b>包含内容：</b></p>
           <ul>
@@ -359,7 +364,8 @@
             <li>填写参数：<code>year</code> 填要总结的年份（如 <code>2026</code>；留空默认北京时间去年）；<code>force</code> 仅在重新生成已存在的年度总结时勾选；<code>dry_run</code> 只校验数据与渲染，不写入 OneDrive。</li>
             <li>点击 <b>Run workflow</b> 并等待完成；成功后企业微信会收到通知，博客中出现该年度总结，可在「博客」中继续编辑。</li>
           </ol>
-        </div>
+          </div>
+        </details>
       </div>
       </div>
 

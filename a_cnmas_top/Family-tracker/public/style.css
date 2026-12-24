@@ -296,6 +296,13 @@ main.sbt-wide { max-width: min(1400px, 96vw); }
 .secret-guide p { margin: 5px 0; }
 .secret-guide ul, .secret-guide ol { margin: 5px 0 5px 22px; padding: 0; }
 .secret-guide code { overflow-wrap: anywhere; }
+details.collapsible-guide { padding-top: 8px; padding-bottom: 8px; }
+.collapsible-guide > summary { display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; }
+.collapsible-guide > summary::-webkit-details-marker { display: none; }
+.collapsible-guide > summary::before { content: "▸"; color: #6b7280; font-size: 12px; flex: 0 0 auto; }
+.collapsible-guide[open] > summary::before { content: "▾"; }
+.collapsible-guide > summary h4 { margin: 0; font-size: 14px; }
+.collapsible-guide-body { padding: 6px 0 2px 14px; }
 .hidden-row {
   display: flex;
   align-items: center;
