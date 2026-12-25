@@ -393,9 +393,13 @@ body.period-chart-fullscreen-open { overflow: hidden; }
 #hpTabChart.period-chart-fullscreen .period-chart-card {
   flex: 1 1 auto; min-height: 0; margin: 0; display: flex; flex-direction: column; overflow: hidden;
 }
-#hpTabChart.period-chart-fullscreen .chart-cell,
+#hpTabChart.period-chart-fullscreen .chart-cell {
+  display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; overflow: hidden;
+}
 #hpTabChart.period-chart-fullscreen .period-chart-shell,
-#hpTabChart.period-chart-fullscreen .period-scatter-wrap { flex: 1 1 auto; min-height: 0; }
+#hpTabChart.period-chart-fullscreen .period-scatter-wrap {
+  flex: 1 1 auto; height: 100%; min-height: 0;
+}
 #hpTabChart.period-chart-fullscreen .period-y-axis,
 #hpTabChart.period-chart-fullscreen .line-chart.period-scatter {
   height: 100%; min-height: 0;
@@ -407,7 +411,7 @@ body.period-chart-fullscreen-open { overflow: hidden; }
 #hpTabChart.period-chart-fullscreen .line-chart.period-scatter {
   width: max(100%, 1200px); min-width: 1200px; max-width: none;
 }
-#hpTabChart.period-chart-fullscreen .period-scroll-hint { display: block; }
+#hpTabChart.period-chart-fullscreen .period-scroll-hint { display: none; }
 #hpTabChart.period-chart-fullscreen .period-chart-card > p { display: none; }
 .period-import-text { width: 100%; min-height: 220px; font-family: ui-monospace, Consolas, monospace; }
 .period-import-summary { margin: 10px 0; }

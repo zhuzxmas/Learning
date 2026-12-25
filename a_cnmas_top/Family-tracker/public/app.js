@@ -14630,7 +14630,10 @@ function hpToggleFullscreen() {
 
 function hpFullscreenChanged() {
   const panel = els.hpTabChart;
-  if (hpFullscreenElement() === panel) return;
+  if (hpFullscreenElement() === panel) {
+    requestAnimationFrame(() => hpRenderStats());
+    return;
+  }
   if (panel.dataset.nativeFullscreen === "1") {
     panel.dataset.nativeFullscreen = "0";
     hpApplyFullscreen(false);
@@ -14666,7 +14669,22 @@ function hpRenderScatter(rows, stats, range) {
   els.hpChartTooltip.classList.add("hidden");
   els.hpChartLegend.innerHTML = "";
   if (!valid.length) { svg.innerHTML = ""; yAxis.innerHTML = ""; return; }
-  const W = 760, H = 400, padL = 8, padR = 18, padT = 22, padB = 42;
+  const fullscreen = els.hpTabChart.classList.contains("period-chart-fullscreen");
+  const scrollWrap = svg.closest(".period-scatter-wrap");
+  const W = fullscreen ? Math.max(1200, scrollWrap.clientWidth || 0) : 760;
+  const H = fullscreen ? Math.max(320, scrollWrap.clientHeight || 0) : 400;
+  const padL = 8, padR = 18, padT = 22, padB = 42;
+  if (fullscreen) {
+    svg.style.width = W + "px";
+    svg.style.height = H + "px";
+    yAxis.style.height = H + "px";
+    svg.setAttribute("preserveAspectRatio", "none");
+  } else {
+    svg.style.width = "";
+    svg.style.height = "";
+    yAxis.style.height = "";
+    svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+  }
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   yAxis.setAttribute("viewBox", `0 0 48 ${H}`);
   const allDates = rows.map((row) => dateMs(row.record.date)).filter(Boolean);
@@ -14939,6 +14957,9 @@ function heaWireEvents() {
     if (event.key === "Escape" && els.hpTabChart.classList.contains("period-chart-fullscreen") && !hpFullscreenElement()) {
       hpApplyFullscreen(false);
     }
+  });
+  window.addEventListener("resize", () => {
+    if (els.hpTabChart.classList.contains("period-chart-fullscreen")) hpRenderStats();
   });
   listFilterInit("hw");
   listFilterInit("hb");
