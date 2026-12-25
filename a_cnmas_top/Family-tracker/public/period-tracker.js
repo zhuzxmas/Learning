@@ -89,7 +89,11 @@
   }
 
   function statistics(records) {
-    const values = intervalRows(records).map((row) => row.days).filter((value) => value != null);
+    return statisticsFromRows(intervalRows(records));
+  }
+
+  function statisticsFromRows(rows) {
+    const values = (Array.isArray(rows) ? rows : []).map((row) => row.days).filter((value) => value != null);
     if (!values.length) return { count: 0, average: null, median: null, min: null, max: null };
     const sorted = values.slice().sort((a, b) => a - b);
     const mid = Math.floor(sorted.length / 2);
@@ -103,5 +107,15 @@
     };
   }
 
-  return { normalizeDate, parseDatePrefix, cleanNote, parseImport, daysBetween, intervalRows, statistics };
+  function rowsInRange(records, start, end) {
+    const lo = String(start || "");
+    const hi = String(end || "");
+    return intervalRows(records).filter((row) =>
+      (!lo || row.record.date >= lo) && (!hi || row.record.date <= hi));
+  }
+
+  return {
+    normalizeDate, parseDatePrefix, cleanNote, parseImport, daysBetween,
+    intervalRows, statistics, statisticsFromRows, rowsInRange,
+  };
 });

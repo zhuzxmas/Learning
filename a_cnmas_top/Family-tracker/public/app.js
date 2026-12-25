@@ -978,6 +978,8 @@ const els = {
   hpFormTitle: $("hpFormTitle"), hpBody: $("hpBody"), hpRecordCount: $("hpRecordCount"),
   hpEmptyHint: $("hpEmptyHint"), hpSearchInput: $("hpSearchInput"), hpClearFilterBtn: $("hpClearFilterBtn"),
   hpStats: $("hpStats"), hpChartSvg: $("hpChartSvg"), hpChartLegend: $("hpChartLegend"), hpChartEmpty: $("hpChartEmpty"),
+  hpRange: $("hpRange"), hpCustomRange: $("hpCustomRange"), hpRangeStart: $("hpRangeStart"),
+  hpRangeEnd: $("hpRangeEnd"), hpRangeLabel: $("hpRangeLabel"), hpChartTooltip: $("hpChartTooltip"),
   hpImportText: $("hpImportText"), hpImportOverwrite: $("hpImportOverwrite"),
   hpImportPreviewBtn: $("hpImportPreviewBtn"), hpImportSaveBtn: $("hpImportSaveBtn"),
   hpImportSummary: $("hpImportSummary"), hpImportPreview: $("hpImportPreview"), hpImportBody: $("hpImportBody"),
@@ -13634,6 +13636,8 @@ let hwShowAll = false, hwFilterOn = false, hwTab = "list", hwSearchText = "", hw
 let hbShowAll = false, hbFilterOn = false, hbTab = "list", hbSearchText = "", hbChartPersonVal = null;
 // 经期 state
 let hpTab = "list", hpSearchText = "", hpImportParsed = null;
+let hpRangeValue = "3y";
+const HP_RANGE_STORAGE_KEY = "health-period-chart-range";
 const HW_PERSON_CUSTOM = "__custom__";
 const HB_PERSON_CUSTOM = "__custom__";
 
@@ -14554,20 +14558,139 @@ function hpStatValue(value) {
   return value == null ? "—" : (Math.round(Number(value) * 10) / 10) + " 天";
 }
 
+function hpDateYearsAgo(years) {
+  const today = new Date();
+  const date = new Date(Date.UTC(today.getFullYear() - years, today.getMonth(), today.getDate()));
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
+}
+
+function hpSelectedRange() {
+  const value = hpRangeValue || "3y";
+  if (value === "all") return { start: "", end: "", label: "全部记录" };
+  if (value === "custom") {
+    const start = els.hpRangeStart.value || "";
+    const end = els.hpRangeEnd.value || "";
+    return { start, end, label: start || end ? `${start || "最早"} 至 ${end || "最新"}` : "自定义范围" };
+  }
+  const years = value === "1y" ? 1 : value === "5y" ? 5 : 3;
+  return { start: hpDateYearsAgo(years), end: "", label: `近 ${years} 年` };
+}
+
+function hpInitRangeControls() {
+  try {
+    const saved = localStorage.getItem(HP_RANGE_STORAGE_KEY);
+    if (["1y", "3y", "5y", "all", "custom"].includes(saved)) hpRangeValue = saved;
+  } catch {}
+  els.hpRange.value = hpRangeValue;
+  els.hpCustomRange.classList.toggle("hidden", hpRangeValue !== "custom");
+}
+
+function hpRangeChanged() {
+  hpRangeValue = els.hpRange.value || "3y";
+  els.hpCustomRange.classList.toggle("hidden", hpRangeValue !== "custom");
+  try { localStorage.setItem(HP_RANGE_STORAGE_KEY, hpRangeValue); } catch {}
+  hpRenderStats();
+}
+
+function hpScatterColor(days, median) {
+  const delta = Math.abs(Number(days) - Number(median));
+  if (delta <= 3) return "#d9468d";
+  if (delta <= 7) return "#8b5cf6";
+  return "#f59e0b";
+}
+
+function hpShowScatterTooltip(circle, row, x, y, W, H) {
+  const tooltip = els.hpChartTooltip;
+  const previous = row.previous ? row.previous.date : "—";
+  tooltip.textContent = `${row.record.date} · ${row.days} 天\n上一次：${previous}` +
+    (row.record.note ? `\n备注：${row.record.note}` : "");
+  tooltip.classList.remove("hidden");
+  const wrap = circle.closest(".period-scatter-wrap");
+  const rect = wrap.getBoundingClientRect();
+  const left = x / W * rect.width;
+  const top = y / H * rect.height;
+  tooltip.style.left = Math.max(8, Math.min(rect.width - 210, left + 10)) + "px";
+  tooltip.style.top = Math.max(8, top - 72) + "px";
+}
+
+function hpRenderScatter(rows, stats) {
+  const svg = els.hpChartSvg;
+  const valid = rows.filter((row) => row.days != null);
+  els.hpChartEmpty.classList.toggle("hidden", valid.length > 0);
+  els.hpChartTooltip.classList.add("hidden");
+  els.hpChartLegend.innerHTML = "";
+  if (!valid.length) { svg.innerHTML = ""; return; }
+  const W = 760, H = 320, padL = 48, padR = 18, padT = 22, padB = 42;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  const allDates = rows.map((row) => dateMs(row.record.date)).filter(Boolean);
+  let xMin = Math.min(...allDates), xMax = Math.max(...allDates);
+  if (xMin === xMax) { xMin -= 30 * 86400000; xMax += 30 * 86400000; }
+  const values = valid.map((row) => row.days);
+  let yMin = Math.min(...values), yMax = Math.max(...values);
+  const yPad = Math.max(2, (yMax - yMin) * 0.15);
+  yMin = Math.max(0, yMin - yPad); yMax += yPad;
+  if (yMin === yMax) { yMin -= 2; yMax += 2; }
+  const xOf = (t) => padL + (t - xMin) / (xMax - xMin) * (W - padL - padR);
+  const yOf = (v) => H - padB - (v - yMin) / (yMax - yMin) * (H - padT - padB);
+  let output = "";
+  for (let i = 0; i <= 4; i++) {
+    const value = yMin + i / 4 * (yMax - yMin);
+    const y = yOf(value);
+    output += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" class="lc-grid"/>`;
+    output += `<text x="${padL - 7}" y="${(y + 3).toFixed(1)}" class="lc-ylabel">${Math.round(value)}</text>`;
+  }
+  for (let i = 0; i <= 4; i++) {
+    const time = xMin + i / 4 * (xMax - xMin);
+    const d = new Date(time);
+    const label = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    output += `<text x="${xOf(time).toFixed(1)}" y="${H - 16}" class="lc-xlabel">${label}</text>`;
+  }
+  if (stats.median != null) {
+    const medianY = yOf(stats.median);
+    output += `<line x1="${padL}" y1="${medianY.toFixed(1)}" x2="${W - padR}" y2="${medianY.toFixed(1)}" class="period-median-line"/>`;
+    output += `<text x="${W - padR - 4}" y="${(medianY - 6).toFixed(1)}" class="period-median-label">中位数 ${hpStatValue(stats.median)}</text>`;
+  }
+  rows.filter((row) => row.record.excludePreviousInterval).forEach((row) => {
+    const x = xOf(dateMs(row.record.date));
+    output += `<line x1="${x.toFixed(1)}" y1="${padT}" x2="${x.toFixed(1)}" y2="${H - padB}" class="period-break-line"/>`;
+    output += `<text x="${(x + 4).toFixed(1)}" y="${padT + 10}" class="period-break-label">孕期后恢复</text>`;
+  });
+  valid.forEach((row, index) => {
+    const x = xOf(dateMs(row.record.date));
+    const y = yOf(row.days);
+    const color = hpScatterColor(row.days, stats.median);
+    output += `<circle class="period-point" tabindex="0" data-index="${index}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5" fill="${color}"/>`;
+  });
+  svg.innerHTML = output;
+  svg.querySelectorAll(".period-point").forEach((circle) => {
+    const row = valid[Number(circle.dataset.index)];
+    const show = () => hpShowScatterTooltip(circle, row, Number(circle.getAttribute("cx")),
+      Number(circle.getAttribute("cy")), W, H);
+    circle.addEventListener("pointerenter", show);
+    circle.addEventListener("focus", show);
+    circle.addEventListener("click", show);
+    circle.addEventListener("pointerleave", () => els.hpChartTooltip.classList.add("hidden"));
+    circle.addEventListener("blur", () => els.hpChartTooltip.classList.add("hidden"));
+  });
+  els.hpChartLegend.innerHTML = '<span class="ll-item"><span class="ll-dot" style="background:#d9468d"></span>接近个人中位数</span>' +
+    '<span class="ll-item"><span class="ll-dot" style="background:#8b5cf6"></span>偏离 4–7 天</span>' +
+    '<span class="ll-item"><span class="ll-dot" style="background:#f59e0b"></span>偏离超过 7 天</span>';
+}
+
 function hpRenderStats() {
   if (!els.hpStats) return;
-  const stats = PeriodTracker.statistics(periodRecords);
+  const range = hpSelectedRange();
+  const rows = PeriodTracker.rowsInRange(periodRecords, range.start, range.end);
+  const stats = PeriodTracker.statisticsFromRows(rows);
+  const latest = rows.length ? rows[rows.length - 1].record.date : "—";
   const cards = [
-    ["有效周期", stats.count + " 个"], ["平均周期", hpStatValue(stats.average)],
+    ["最近一次", latest], ["有效周期", stats.count + " 个"], ["平均周期", hpStatValue(stats.average)],
     ["中位数", hpStatValue(stats.median)], ["最短 / 最长", stats.min == null ? "—" : `${stats.min} / ${stats.max} 天`],
   ];
   els.hpStats.innerHTML = cards.map(([label, value]) =>
     `<div class="card period-stat-card"><span class="muted">${label}</span><strong>${value}</strong></div>`).join("");
-  const points = PeriodTracker.intervalRows(periodRecords)
-    .filter((row) => row.days != null)
-    .map((row) => ({ t: dateMs(row.record.date), v: row.days }));
-  heaRenderLine(els.hpChartSvg, els.hpChartLegend, els.hpChartEmpty,
-    [{ name: "周期（天）", color: "#D64580", points }], (value) => String(Math.round(value)));
+  els.hpRangeLabel.textContent = range.label;
+  hpRenderScatter(rows, stats);
 }
 
 function hpSwitchTab(name) {
@@ -14705,6 +14828,10 @@ function heaWireEvents() {
   els.hpImportPreviewBtn.onclick = hpRenderImportPreview;
   els.hpImportOverwrite.onchange = () => { if (hpImportParsed) hpRenderImportPreview(); };
   els.hpImportSaveBtn.onclick = hpSaveImport;
+  hpInitRangeControls();
+  els.hpRange.onchange = hpRangeChanged;
+  els.hpRangeStart.onchange = hpRenderStats;
+  els.hpRangeEnd.onchange = hpRenderStats;
   listFilterInit("hw");
   listFilterInit("hb");
 }

@@ -85,10 +85,10 @@
       }, 800);
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=136" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
-  <noscript><link rel="stylesheet" href="style.css?v=136" /></noscript>
+  <link rel="stylesheet" href="style.css?v=138" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
+  <noscript><link rel="stylesheet" href="style.css?v=138" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
-  <link rel="preload" href="app.js?v=ccb64b3f" as="script" />
+  <link rel="preload" href="app.js?v=56868add" as="script" />
 </head>
 <body>
   <header class="topbar">
@@ -2524,7 +2524,7 @@
       <div class="tab-panel hidden" id="hpTabAdd">
       <div class="card">
         <h2 id="hpFormTitle">添加经期记录</h2>
-        <form id="hpForm" class="record-form">
+        <form id="hpForm" class="record-form period-form">
           <input type="hidden" id="hpEditId" />
           <div class="field">
             <label for="hpDate">开始日期</label>
@@ -2534,8 +2534,8 @@
             <label for="hpNote">备注</label>
             <textarea id="hpNote" rows="3" placeholder="可选"></textarea>
           </div>
-          <div class="field field-wide checkbox-field">
-            <label><input type="checkbox" id="hpExcludePrevious" /> 不计算与上一条记录的周期（例如孕期后恢复）</label>
+          <div class="field field-wide period-checkbox-field">
+            <label><input type="checkbox" id="hpExcludePrevious" /> <span>不计算周期（如产后恢复）</span></label>
           </div>
           <div class="form-actions">
             <button type="submit" class="btn btn-primary" id="hpAddBtn">添加并保存</button>
@@ -2566,11 +2566,32 @@
       </div>
 
       <div class="tab-panel hidden" id="hpTabChart">
+        <div class="card period-range-card">
+          <div class="period-range-bar">
+            <label for="hpRange">统计范围</label>
+            <select id="hpRange">
+              <option value="1y">近 1 年</option>
+              <option value="3y" selected>近 3 年</option>
+              <option value="5y">近 5 年</option>
+              <option value="all">全部</option>
+              <option value="custom">自定义</option>
+            </select>
+            <div id="hpCustomRange" class="period-custom-range hidden">
+              <input type="date" id="hpRangeStart" aria-label="开始日期" />
+              <span>至</span>
+              <input type="date" id="hpRangeEnd" aria-label="结束日期" />
+            </div>
+            <span id="hpRangeLabel" class="muted mini"></span>
+          </div>
+        </div>
         <div class="period-stat-grid" id="hpStats"></div>
         <div class="card">
-          <div class="chart-header"><div class="chart-title"><div class="chart-title-year">周期间隔趋势</div></div></div>
+          <div class="chart-header"><div class="chart-title"><div class="chart-title-year">周期间隔散点图</div></div></div>
           <div class="chart-cell">
-            <div class="line-chart-wrap"><svg id="hpChartSvg" class="line-chart" preserveAspectRatio="none"></svg></div>
+            <div class="line-chart-wrap period-scatter-wrap">
+              <svg id="hpChartSvg" class="line-chart period-scatter" preserveAspectRatio="xMidYMid meet"></svg>
+              <div id="hpChartTooltip" class="period-chart-tooltip hidden" role="status"></div>
+            </div>
             <div class="line-legend" id="hpChartLegend"></div>
           </div>
           <p id="hpChartEmpty" class="muted center hidden">至少需要两条连续记录。</p>
@@ -3044,6 +3065,6 @@
 <script defer src="reminder-dates.js?v=2"></script>
 <script defer src="period-tracker.js?v=1"></script>
 <script defer src="page-refresh.js?v=3"></script>
-<script defer src="app.js?v=ccb64b3f" onerror="StartupTiming.scriptsFailed()"></script>
+<script defer src="app.js?v=56868add" onerror="StartupTiming.scriptsFailed()"></script>
 </body>
 </html>

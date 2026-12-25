@@ -5,6 +5,7 @@ const path = require("node:path");
 const PeriodTracker = require(path.join(__dirname, "..", "public", "period-tracker.js"));
 const html = fs.readFileSync(path.join(__dirname, "..", "public", "index.html"), "utf8");
 const app = fs.readFileSync(path.join(__dirname, "..", "public", "app.js"), "utf8");
+const css = fs.readFileSync(path.join(__dirname, "..", "public", "style.css"), "utf8");
 
 const parsed = PeriodTracker.parseImport([
   "2024-01-10: Period record",
@@ -45,13 +46,31 @@ assert.equal(stats.average, 30);
 assert.equal(stats.median, 30);
 assert.equal(stats.min, 30);
 assert.equal(stats.max, 30);
+const ranged = PeriodTracker.rowsInRange(parsed.records, "2025-01-01", "2025-02-28");
+assert.equal(ranged.length, 2);
+assert.equal(ranged[0].record.date, "2025-01-05");
+assert.equal(ranged[0].days, null, "excluded interval remains excluded in range");
+assert.equal(ranged[1].days, 30);
+const rangedStats = PeriodTracker.statisticsFromRows(ranged);
+assert.equal(rangedStats.count, 1);
+assert.equal(rangedStats.median, 30);
 
 assert.ok(html.includes('id="heaSubPeriodBtn"'));
 assert.ok(html.includes('id="hpImportText"'));
 assert.ok(html.includes('id="hpExcludePrevious"'));
+assert.ok(html.includes('class="record-form period-form"'));
+assert.ok(html.includes("不计算周期（如产后恢复）"));
+assert.ok(html.includes('id="hpRange"'));
+assert.ok(html.includes('<option value="3y" selected>近 3 年</option>'));
+assert.ok(html.includes('id="hpChartTooltip"'));
 assert.ok(html.includes('src="period-tracker.js?v=1"'));
 assert.ok(app.includes('const HEALTH_PERIOD_FILE = "health-period.json"'));
 assert.ok(app.includes('PeriodTracker.parseImport'));
 assert.ok(app.includes('PeriodTracker.statistics'));
+assert.ok(app.includes('PeriodTracker.rowsInRange'));
+assert.ok(app.includes('function hpRenderScatter('));
+assert.ok(app.includes('const HP_RANGE_STORAGE_KEY = "health-period-chart-range"'));
+assert.ok(css.includes(".period-form { grid-template-columns: minmax(0, 1fr); }"));
+assert.ok(css.includes('.period-checkbox-field input[type="checkbox"]'));
 
 console.log("period tracker tests passed");
