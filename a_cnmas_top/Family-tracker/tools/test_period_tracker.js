@@ -107,6 +107,10 @@ assert.ok(css.includes(".period-point-date"));
 assert.ok(css.includes("#hpTabChart.period-chart-fullscreen"));
 assert.ok(css.includes("height: 100dvh"));
 assert.ok(css.includes("body.period-chart-fullscreen-open"));
+assert.ok(css.includes("#hpTabChart.period-chart-fullscreen .period-range-card { display: none; }"));
+assert.ok(css.includes("width: max(100%, 1200px)"));
+assert.ok(css.includes("min-width: 1200px"));
+assert.ok(css.includes("#hpTabChart.period-chart-fullscreen .period-scroll-hint { display: block; }"));
 assert.ok(css.includes("height: 400px"));
 assert.ok(css.includes("height: 360px"));
 
