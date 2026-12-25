@@ -365,7 +365,10 @@ details.collapsible-guide { padding-top: 8px; padding-bottom: 8px; }
 .period-point { cursor: pointer; stroke: #fff; stroke-width: 2; transition: r .15s ease, opacity .15s ease; }
 .period-point:hover, .period-point:focus { r: 7; opacity: .9; outline: none; }
 .period-median-line { stroke: #b4538a; stroke-width: 1.5; stroke-dasharray: 6 5; opacity: .8; }
-.period-median-label { fill: #9d3e76; font-size: 11px; text-anchor: end; }
+.period-median-key {
+  display: inline-block; width: 18px; height: 0; margin-right: 5px;
+  border-top: 2px dashed #b4538a; vertical-align: middle;
+}
 .period-month-shade { fill: #fff7fb; }
 .period-month-line { stroke: #eadde5; stroke-width: .8; }
 .period-point-date {
@@ -386,7 +389,9 @@ body.period-chart-fullscreen-open { overflow: hidden; }
 #hpTabChart.period-chart-fullscreen {
   position: fixed; inset: 0; z-index: 3000; display: flex !important;
   flex-direction: column; width: 100vw; height: 100vh; height: 100dvh;
-  margin: 0; padding: 12px; overflow: hidden; background: var(--bg);
+  margin: 0; padding: 12px;
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+  overflow: hidden; background: var(--bg);
 }
 #hpTabChart.period-chart-fullscreen .period-range-card { display: none; }
 #hpTabChart.period-chart-fullscreen .period-stat-grid { display: none; }
@@ -412,6 +417,10 @@ body.period-chart-fullscreen-open { overflow: hidden; }
   width: max(100%, 1200px); min-width: 1200px; max-width: none;
 }
 #hpTabChart.period-chart-fullscreen .period-scroll-hint { display: none; }
+#hpTabChart.period-chart-fullscreen .line-legend {
+  padding: 5px 8px; border: 1px solid rgba(226, 232, 240, .9); border-radius: 8px;
+  background: rgba(255, 255, 255, .68); backdrop-filter: blur(4px);
+}
 #hpTabChart.period-chart-fullscreen .period-chart-card > p { display: none; }
 @media (orientation: landscape) {
   #hpTabChart.period-chart-fullscreen .period-chart-card { position: relative; }
@@ -428,7 +437,7 @@ body.period-chart-fullscreen-open { overflow: hidden; }
     position: absolute; top: 8px; left: 56px; right: 84px; z-index: 10;
     width: fit-content; max-width: calc(100% - 148px); margin: 0; padding: 5px 8px;
     border: 1px solid rgba(226, 232, 240, .9); border-radius: 8px;
-    background: rgba(255, 255, 255, .86); box-shadow: 0 2px 8px rgba(15, 23, 42, .08);
+    background: rgba(255, 255, 255, .68); box-shadow: 0 2px 8px rgba(15, 23, 42, .08);
     backdrop-filter: blur(4px);
   }
 }

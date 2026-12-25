@@ -14681,7 +14681,9 @@ function hpRenderScatter(rows, stats, range) {
   const fullscreen = els.hpTabChart.classList.contains("period-chart-fullscreen");
   const scrollWrap = svg.closest(".period-scatter-wrap");
   const W = fullscreen ? Math.max(1200, scrollWrap.clientWidth || 0) : 760;
-  const H = fullscreen ? Math.max(320, scrollWrap.clientHeight || 0) : 400;
+  // Fullscreen landscape can be shorter than 320px on iPhone after browser
+  // chrome/safe areas. Fit the actual viewport so bottom x labels stay visible.
+  const H = fullscreen ? Math.max(180, scrollWrap.clientHeight || 0) : 400;
   // The plot grid starts exactly at the fixed y-axis boundary in every mode.
   const padL = 0, padR = 18, padT = 22, padB = 42;
   if (fullscreen) {
@@ -14761,7 +14763,6 @@ function hpRenderScatter(rows, stats, range) {
   if (stats.median != null) {
     const medianY = yOf(stats.median);
     output += `<line x1="${padL}" y1="${medianY.toFixed(1)}" x2="${W - padR}" y2="${medianY.toFixed(1)}" class="period-median-line"/>`;
-    output += `<text x="${W - padR - 4}" y="${(medianY - 6).toFixed(1)}" class="period-median-label">中位数 ${hpStatValue(stats.median)}</text>`;
   }
   rows.filter((row) => row.record.excludePreviousInterval).forEach((row) => {
     const x = xOf(dateMs(row.record.date));
@@ -14798,7 +14799,10 @@ function hpRenderScatter(rows, stats, range) {
     circle.addEventListener("pointerleave", () => els.hpChartTooltip.classList.add("hidden"));
     circle.addEventListener("blur", () => els.hpChartTooltip.classList.add("hidden"));
   });
-  els.hpChartLegend.innerHTML = '<span class="ll-item"><span class="ll-dot" style="background:#d9468d"></span>接近个人中位数</span>' +
+  const medianLegend = stats.median == null ? "" :
+    `<span class="ll-item"><span class="period-median-key"></span>中位数 ${escapeHtml(hpStatValue(stats.median))}</span>`;
+  els.hpChartLegend.innerHTML = medianLegend +
+    '<span class="ll-item"><span class="ll-dot" style="background:#d9468d"></span>接近个人中位数</span>' +
     '<span class="ll-item"><span class="ll-dot" style="background:#8b5cf6"></span>偏离 4–7 天</span>' +
     '<span class="ll-item"><span class="ll-dot" style="background:#f59e0b"></span>偏离超过 7 天</span>';
 }
