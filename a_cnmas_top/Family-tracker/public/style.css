@@ -1680,12 +1680,13 @@ details.stk-subaccounts { padding-top: 0; border-top: 0; margin-top: 14px; }
 .stk-subaccounts-summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; padding: 6px 0; }
 .stk-subaccounts-summary::-webkit-details-marker { display: none; }
 .stk-subaccounts-summary::before { content: "▸"; color: #6b7280; font-size: 12px; flex: 0 0 auto; }
-details.stk-subaccounts[open] > .stk-subaccounts-summary::before { content: "▾"; }
+details[open] > .stk-subaccounts-summary::before { content: "▾"; }
 .stk-subaccounts-summary h3 { margin: 0; font-size: 14px; font-weight: 600; color: #444; line-height: 1.4; }
 .stk-subaccounts-body { padding-top: 8px; }
-details.stk-subaccount-guide { padding-top: 0; padding-bottom: 8px; }
-details.stk-subaccount-guide > summary { padding: 0; }
-details.stk-subaccount-guide .stk-subaccounts-body { padding-top: 4px; }
+details.stk-subaccount-guide, details.stk-fee-guide { padding-top: 0; padding-bottom: 8px; }
+details.stk-subaccount-guide > summary, details.stk-fee-guide > summary { padding: 0; }
+details.stk-subaccount-guide .stk-subaccounts-body,
+details.stk-fee-guide .stk-subaccounts-body { padding-top: 4px; }
 .stk-subaccounts-head { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-bottom: 8px; }
 .stk-subaccounts-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
 .stk-subaccounts-head h3 { margin: 0; font-size: 14px; font-weight: 600; color: #444; line-height: 1.4; }

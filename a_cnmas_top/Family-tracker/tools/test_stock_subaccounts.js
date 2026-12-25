@@ -243,5 +243,10 @@ assert.ok(html.includes('<details id="stkSubAccountsSection"'));
 assert.ok(!/<details id="stkSubAccountsSection"[^>]*\bopen\b/.test(html), "default collapsed");
 assert.ok(html.includes('class="stk-subaccounts-summary"'));
 assert.ok(html.includes('class="stk-subaccounts-body"'));
-assert.ok(css.includes("details.stk-subaccounts[open]"));
+assert.ok(css.includes("details[open] > .stk-subaccounts-summary::before"));
+// Commission/rate settings use the same collapsed details pattern.
+assert.ok(html.includes('<details class="cat-manager stk-fee-guide">'));
+assert.ok(!/<details class="cat-manager stk-fee-guide"[^>]*\bopen\b/.test(html), "fees default collapsed");
+assert.ok(html.includes('<summary class="stk-subaccounts-summary"><h3>佣金 / 费率设置</h3></summary>'));
+assert.ok(css.includes("details.stk-fee-guide"));
 console.log("stock sub-account tests passed");
