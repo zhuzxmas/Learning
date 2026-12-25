@@ -979,7 +979,7 @@ const els = {
   hpEmptyHint: $("hpEmptyHint"), hpSearchInput: $("hpSearchInput"), hpClearFilterBtn: $("hpClearFilterBtn"),
   hpStats: $("hpStats"), hpChartSvg: $("hpChartSvg"), hpChartLegend: $("hpChartLegend"), hpChartEmpty: $("hpChartEmpty"),
   hpRange: $("hpRange"), hpCustomRange: $("hpCustomRange"), hpRangeStart: $("hpRangeStart"),
-  hpRangeEnd: $("hpRangeEnd"), hpRangeLabel: $("hpRangeLabel"), hpChartTooltip: $("hpChartTooltip"),
+  hpRangeEnd: $("hpRangeEnd"), hpChartTooltip: $("hpChartTooltip"),
   hpImportText: $("hpImportText"), hpImportOverwrite: $("hpImportOverwrite"),
   hpImportPreviewBtn: $("hpImportPreviewBtn"), hpImportSaveBtn: $("hpImportSaveBtn"),
   hpImportSummary: $("hpImportSummary"), hpImportPreview: $("hpImportPreview"), hpImportBody: $("hpImportBody"),
@@ -14613,7 +14613,7 @@ function hpShowScatterTooltip(circle, row, x, y, W, H) {
   tooltip.style.top = Math.max(8, top - 72) + "px";
 }
 
-function hpRenderScatter(rows, stats) {
+function hpRenderScatter(rows, stats, range) {
   const svg = els.hpChartSvg;
   const valid = rows.filter((row) => row.days != null);
   els.hpChartEmpty.classList.toggle("hidden", valid.length > 0);
@@ -14623,7 +14623,11 @@ function hpRenderScatter(rows, stats) {
   const W = 760, H = 320, padL = 48, padR = 18, padT = 22, padB = 42;
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   const allDates = rows.map((row) => dateMs(row.record.date)).filter(Boolean);
-  let xMin = Math.min(...allDates), xMax = Math.max(...allDates);
+  const rangeStart = dateMs(range && range.start);
+  const rangeEnd = dateMs(range && range.end);
+  let xMin = rangeStart || Math.min(...allDates);
+  let xMax = rangeEnd || (rangeStart ? dateMs(todayStr()) : Math.max(...allDates));
+  if (!Number.isFinite(xMin) || !Number.isFinite(xMax)) { svg.innerHTML = ""; return; }
   if (xMin === xMax) { xMin -= 30 * 86400000; xMax += 30 * 86400000; }
   const values = valid.map((row) => row.days);
   let yMin = Math.min(...values), yMax = Math.max(...values);
@@ -14633,18 +14637,40 @@ function hpRenderScatter(rows, stats) {
   const xOf = (t) => padL + (t - xMin) / (xMax - xMin) * (W - padL - padR);
   const yOf = (v) => H - padB - (v - yMin) / (yMax - yMin) * (H - padT - padB);
   let output = "";
+  // Calendar grid: one vertical cell per month, fitted inside the chart width.
+  const cursor = new Date(xMin);
+  cursor.setDate(1); cursor.setHours(0, 0, 0, 0);
+  const months = [];
+  let guard = 0;
+  while (cursor.getTime() <= xMax && guard++ < 240) {
+    const start = cursor.getTime();
+    const next = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1).getTime();
+    months.push({ start, end: next, year: cursor.getFullYear(), month: cursor.getMonth() + 1 });
+    cursor.setMonth(cursor.getMonth() + 1);
+  }
+  months.forEach((month, index) => {
+    const leftTime = Math.max(xMin, month.start);
+    const rightTime = Math.min(xMax, month.end);
+    if (rightTime <= leftTime) return;
+    const left = xOf(leftTime), right = xOf(rightTime);
+    if (index % 2 === 0) {
+      output += `<rect x="${left.toFixed(1)}" y="${padT}" width="${Math.max(0, right - left).toFixed(1)}" height="${H - padT - padB}" class="period-month-shade"/>`;
+    }
+    output += `<line x1="${left.toFixed(1)}" y1="${padT}" x2="${left.toFixed(1)}" y2="${H - padB}" class="period-month-line"/>`;
+  });
   for (let i = 0; i <= 4; i++) {
     const value = yMin + i / 4 * (yMax - yMin);
     const y = yOf(value);
     output += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" class="lc-grid"/>`;
     output += `<text x="${padL - 7}" y="${(y + 3).toFixed(1)}" class="lc-ylabel">${Math.round(value)}</text>`;
   }
-  for (let i = 0; i <= 4; i++) {
-    const time = xMin + i / 4 * (xMax - xMin);
-    const d = new Date(time);
-    const label = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+  const labelEvery = months.length <= 18 ? 2 : months.length <= 42 ? 3 : 6;
+  months.forEach((month, index) => {
+    if (index % labelEvery !== 0 && month.month !== 1) return;
+    const time = Math.max(xMin, month.start);
+    const label = month.month === 1 ? String(month.year) : `${month.year}-${String(month.month).padStart(2, "0")}`;
     output += `<text x="${xOf(time).toFixed(1)}" y="${H - 16}" class="lc-xlabel">${label}</text>`;
-  }
+  });
   if (stats.median != null) {
     const medianY = yOf(stats.median);
     output += `<line x1="${padL}" y1="${medianY.toFixed(1)}" x2="${W - padR}" y2="${medianY.toFixed(1)}" class="period-median-line"/>`;
@@ -14689,8 +14715,7 @@ function hpRenderStats() {
   ];
   els.hpStats.innerHTML = cards.map(([label, value]) =>
     `<div class="card period-stat-card"><span class="muted">${label}</span><strong>${value}</strong></div>`).join("");
-  els.hpRangeLabel.textContent = range.label;
-  hpRenderScatter(rows, stats);
+  hpRenderScatter(rows, stats, range);
 }
 
 function hpSwitchTab(name) {

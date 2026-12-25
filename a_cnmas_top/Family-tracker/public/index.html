@@ -85,10 +85,10 @@
       }, 800);
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=138" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
-  <noscript><link rel="stylesheet" href="style.css?v=138" /></noscript>
+  <link rel="stylesheet" href="style.css?v=139" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
+  <noscript><link rel="stylesheet" href="style.css?v=139" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
-  <link rel="preload" href="app.js?v=56868add" as="script" />
+  <link rel="preload" href="app.js?v=0f1e2888" as="script" />
 </head>
 <body>
   <header class="topbar">
@@ -2567,21 +2567,22 @@
 
       <div class="tab-panel hidden" id="hpTabChart">
         <div class="card period-range-card">
-          <div class="period-range-bar">
-            <label for="hpRange">统计范围</label>
-            <select id="hpRange">
-              <option value="1y">近 1 年</option>
-              <option value="3y" selected>近 3 年</option>
-              <option value="5y">近 5 年</option>
-              <option value="all">全部</option>
-              <option value="custom">自定义</option>
-            </select>
+          <div class="period-range-controls">
+            <div class="period-range-top">
+              <label for="hpRange">统计范围</label>
+              <select id="hpRange">
+                <option value="1y">近 1 年</option>
+                <option value="3y" selected>近 3 年</option>
+                <option value="5y">近 5 年</option>
+                <option value="all">全部</option>
+                <option value="custom">自定义</option>
+              </select>
+            </div>
             <div id="hpCustomRange" class="period-custom-range hidden">
               <input type="date" id="hpRangeStart" aria-label="开始日期" />
               <span>至</span>
               <input type="date" id="hpRangeEnd" aria-label="结束日期" />
             </div>
-            <span id="hpRangeLabel" class="muted mini"></span>
           </div>
         </div>
         <div class="period-stat-grid" id="hpStats"></div>
@@ -3065,6 +3066,6 @@
 <script defer src="reminder-dates.js?v=2"></script>
 <script defer src="period-tracker.js?v=1"></script>
 <script defer src="page-refresh.js?v=3"></script>
-<script defer src="app.js?v=56868add" onerror="StartupTiming.scriptsFailed()"></script>
+<script defer src="app.js?v=0f1e2888" onerror="StartupTiming.scriptsFailed()"></script>
 </body>
 </html>
