@@ -31,7 +31,7 @@ const logs = [];
 let feishuMessageFixture = {
   subject: "测试邮件主题",
   head_from: { mail_address: "sender@example.com", name: "发件人甲" },
-  to: [{ mail_address: "me@feishu.example", name: "我" }],
+  to: [{ mail_address: "me@example.test", name: "我" }],
   internal_date: Date.UTC(2026, 11, 25, 1, 30), // 09:30 Beijing
   body_plain_text: "这是邮件正文摘要内容，用于企业微信通知。",
   attachments: [{ id: "a1" }, { id: "a2" }],
@@ -40,7 +40,7 @@ let feishuDetailShouldFail = false;
 let feishuDetailStatus = 0;
 let feishuTokenResponse = { code: 0, access_token: "u-token-1", expires_in: 7200, refresh_token: "r-token-1", refresh_token_expires_in: 604800, scope: "offline_access" };
 let feishuTokenResponseOverride = null;
-let feishuUserInfo = { name: "测试用户", open_id: "ou_test", user_id: "u_test", email: "me@feishu.example" };
+let feishuUserInfo = { name: "测试用户", open_id: "ou_test", user_id: "u_test", email: "me@example.test" };
 const tokenRequests = [];
 const subscriptionRequests = [];
 
@@ -159,7 +159,7 @@ function signedRequest(payloadObj, opts = {}) {
 
 function mailEvent(overrides = {}) {
   const event = Object.assign({
-    mail_address: "me@feishu.example",
+    mail_address: "me@example.test",
     message_id: "msg-1",
     mailbox_type: 1,
   }, overrides);
@@ -207,7 +207,7 @@ function seedUserToken(overrides = {}) {
     refresh_token: "r-token-1",
     refreshExpiresAt: Date.now() + 30 * 86400 * 1000,
     scope: "offline_access",
-    mailAddress: "me@feishu.example",
+    mailAddress: "me@example.test",
     openId: "ou_test",
     userId: "u_test",
     updatedAt: new Date().toISOString(),
@@ -274,7 +274,7 @@ function seedUserToken(overrides = {}) {
     feishuMessageFixture = {
       subject: "测试邮件主题",
       head_from: { mail_address: "sender@example.com", name: "发件人甲" },
-      to: [{ mail_address: "me@feishu.example", name: "我" }],
+      to: [{ mail_address: "me@example.test", name: "我" }],
       internal_date: Date.UTC(2026, 11, 25, 1, 30), // 09:30 Beijing
       body_plain_text: bodyBase64Url("这是邮件正文摘要内容，用于企业微信通知。"),
       attachments: [{ id: "a1" }, { id: "a2" }],
@@ -288,7 +288,7 @@ function seedUserToken(overrides = {}) {
 
     const detail = feishuDetailRequests();
     assert.equal(detail.length, 1);
-    assert.match(detail[0].url, /user_mailboxes\/me%40feishu\.example\/messages\/msg-normal/);
+    assert.match(detail[0].url, /user_mailboxes\/me%40example\.test\/messages\/msg-normal/);
     assert.match(detail[0].url, /[?&]format=plain_text_full/);
     assert.equal(detail[0].options.headers.Authorization, "Bearer u-token-1");
 
@@ -310,7 +310,7 @@ function seedUserToken(overrides = {}) {
     feishuMessageFixture = {
       subject: "HTML 邮件",
       head_from: { mail_address: "html@example.com", name: "HTML 发件人" },
-      to: [{ mail_address: "me@feishu.example", name: "我" }],
+      to: [{ mail_address: "me@example.test", name: "我" }],
       internal_date: Date.UTC(2026, 11, 25, 1, 35),
       body_plain_text: "",
       body_html: bodyBase64Url("<html><style>.x{display:none}</style><body><p>第一段</p><p>第二段 &amp; 内容</p></body></html>"),
@@ -342,7 +342,7 @@ function seedUserToken(overrides = {}) {
     feishuMessageFixture = {
       subject: "无邮箱字段事件",
       head_from: { mail_address: "outside@example.com", name: "外部发件人" },
-      to: [{ mail_address: "alias@feishu.example", name: "我的别名" }],
+      to: [{ mail_address: "alias@example.test", name: "我的别名" }],
       internal_date: Date.UTC(2026, 11, 25, 1, 45),
       body_plain_text: "通过 me 查询邮件详情。",
       attachments: [],
@@ -356,7 +356,7 @@ function seedUserToken(overrides = {}) {
     assert.equal(detail.length, 1);
     assert.match(detail[0].url, /user_mailboxes\/me\/messages\/msg-without-address/);
     const content = lastWecomContent();
-    assert.match(content, /> 收件人：alias@feishu\.example/);
+    assert.match(content, /> 收件人：alias@example\.test/);
     assert.match(content, /> 主题：无邮箱字段事件/);
   }
 
@@ -370,7 +370,7 @@ function seedUserToken(overrides = {}) {
         Origin: "https://a.cnmas.top",
         Authorization: "Bearer test-token",
       },
-      body: JSON.stringify({ ignore_senders: ["spam@example.com", "@promo.example.net"] }),
+      body: JSON.stringify({ ignore_senders: ["spam@example.com", "@example.net"] }),
     }), env(), waitUntil());
     assert.equal(save.status, 200);
     feishuMessageFixture = Object.assign({}, feishuMessageFixture, {
@@ -394,7 +394,7 @@ function seedUserToken(overrides = {}) {
     const content = lastWecomContent();
     assert.match(content, /📧 新邮件/);
     assert.match(content, /邮件详情获取失败/);
-    assert.match(content, /me@feishu\.example/);
+    assert.match(content, /me@example\.test/);
     feishuDetailShouldFail = false;
   }
 
@@ -424,7 +424,7 @@ function seedUserToken(overrides = {}) {
     };
     feishuMessageFixture = {
       subject: "刷新测试", head_from: { mail_address: "sender@example.com", name: "发件人" },
-      to: [{ mail_address: "me@feishu.example", name: "我" }],
+      to: [{ mail_address: "me@example.test", name: "我" }],
       internal_date: Date.UTC(2026, 11, 25, 3, 0),
       body_plain_text: "正文", attachments: [],
     };
@@ -482,7 +482,7 @@ function seedUserToken(overrides = {}) {
     // Correct state -> token exchanged + stored
     const cb = await context.worker.fetch(new Request(
       "https://api.cnmas.top/feishu/oauth/callback?code=code-1&state=" + state),
-      env({ FEISHU_MAIL_USER: "me@feishu.example" }), waitUntil());
+      env({ FEISHU_MAIL_USER: "me@example.test" }), waitUntil());
     assert.equal(cb.status, 200);
     assert.match(await cb.text(), /授权.*成功/);
     assert.equal(tokenRequests.length, 1);
@@ -493,7 +493,7 @@ function seedUserToken(overrides = {}) {
     const token = JSON.parse(kvStore.get("feishu-user-token"));
     assert.equal(token.access_token, "u-auth-1");
     assert.equal(token.refresh_token, "r-auth-1");
-    assert.equal(token.mailAddress, "me@feishu.example");
+    assert.equal(token.mailAddress, "me@example.test");
     assert.equal(token.openId, "ou_test");
     assert.ok(token.accessExpiresAt > Date.now());
     assert.equal(kvStore.has("feishu-oauth-state"), false, "state consumed");
@@ -556,8 +556,8 @@ function seedUserToken(overrides = {}) {
     clearRequests();
     feishuMessageFixture = {
       subject: "促销",
-      head_from: { mail_address: "news@promo.example.net", name: "推广" },
-      to: [{ mail_address: "me@feishu.example", name: "我" }],
+      head_from: { mail_address: "news@example.net", name: "推广" },
+      to: [{ mail_address: "me@example.test", name: "我" }],
       internal_date: Date.UTC(2026, 11, 25, 2, 0),
       body_plain_text: "广告正文",
       attachments: [],
@@ -586,15 +586,15 @@ function seedUserToken(overrides = {}) {
 
     // Valid rules normalized + saved to KV
     const ok = await postSettings({
-      ignore_senders: ["Spam@Example.com", "spam@example.com", "@Promo.Example.NET"],
+      ignore_senders: ["Spam@Example.com", "spam@example.com", "@Example.NET"],
     });
     assert.equal(ok.status, 200);
     const okBody = await ok.json();
     assert.deepEqual(okBody, {
-      ok: true, ignore_senders: ["spam@example.com", "@promo.example.net"],
+      ok: true, ignore_senders: ["spam@example.com", "@example.net"],
     });
     const stored = JSON.parse(kvStore.get("feishu-mail-settings"));
-    assert.deepEqual(stored.ignore_senders, ["spam@example.com", "@promo.example.net"]);
+    assert.deepEqual(stored.ignore_senders, ["spam@example.com", "@example.net"]);
 
     // GET returns mirror
     const got = await context.worker.fetch(new Request("https://api.cnmas.top/feishu-mail-settings", {
@@ -603,7 +603,7 @@ function seedUserToken(overrides = {}) {
     }), env(), waitUntil());
     assert.equal(got.status, 200);
     assert.deepEqual(await got.json(), {
-      ok: true, ignore_senders: ["spam@example.com", "@promo.example.net"],
+      ok: true, ignore_senders: ["spam@example.com", "@example.net"],
     });
 
     // Domain rule now active (cache refreshed by store) -> no wecom push
@@ -622,8 +622,8 @@ function seedUserToken(overrides = {}) {
     seedUserToken();
     feishuMessageFixture = {
       subject: "给自己",
-      head_from: { mail_address: "me@feishu.example", name: "我" },
-      to: [{ mail_address: "me@feishu.example", name: "我" }],
+      head_from: { mail_address: "me@example.test", name: "我" },
+      to: [{ mail_address: "me@example.test", name: "我" }],
       internal_date: Date.UTC(2026, 11, 25, 4, 0),
       body_plain_text: "自测正文", attachments: [],
     };

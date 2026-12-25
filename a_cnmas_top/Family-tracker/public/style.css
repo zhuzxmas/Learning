@@ -327,6 +327,18 @@ details.collapsible-guide { padding-top: 8px; padding-bottom: 8px; }
 .feishu-ignore-status { margin-top: 6px; font-size: 12px; min-height: 1em; }
 .feishu-ignore-status.ok { color: #166534; }
 .feishu-ignore-status.error { color: #b91c1c; }
+.period-stat-grid {
+  display: grid; grid-template-columns: repeat(4, minmax(130px, 1fr)); gap: 10px;
+  margin-bottom: 12px;
+}
+.period-stat-card { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.period-stat-card strong { font-size: 18px; color: #374151; }
+.period-import-text { width: 100%; min-height: 220px; font-family: ui-monospace, Consolas, monospace; }
+.period-import-summary { margin: 10px 0; }
+.hp-filter-bar { margin: 10px 0; }
+@media (max-width: 700px) {
+  .period-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .form-actions {
   grid-column: 1 / -1;
   display: flex;

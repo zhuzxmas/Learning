@@ -16,6 +16,7 @@ spending-tracker/
 │  ├─ app.js              # MSAL sign-in + Graph I/O + logic (SET CLIENT_ID + FOLDER_SHARE_URL)
 │  ├─ stock-realization.js # stock moving-average realized-profit engine
 │  ├─ reminder-dates.js    # solar/lunar recurrence + countdown helpers
+│  ├─ period-tracker.js    # period-date import parsing + cycle statistics
 │  ├─ solarlunar.min.js    # vendored lunar conversion library (ISC)
 │  ├─ valuation.js         # browser AV/EPV calculations and sensitivity analysis
 │  ├─ categories.js       # AUTO-GENERATED category tree (do not hand-edit)
@@ -149,6 +150,17 @@ See `DEPLOY.md` for the required secrets and test steps.
   two people editing the *exact same existing row* at the same instant.
 - **Append-oriented:** normal adds rewrite only the small current-month file.
   Editing/deleting an old record rewrites the larger archive (rare).
+
+## Health period tracker
+
+**More → 健康 → 经期** stores start dates and optional notes in
+`health-period.json` in the shared extra/OtherTracker folder. It supports
+add/edit/delete, cycle interval statistics and a trend chart. The OneNote batch
+import accepts one date-first line at a time, removes the generic text
+`Period record`, keeps parenthesized text as the note, de-duplicates dates and
+recognizes a `Pregnant` / `怀孕` / `孕期` separator so the cross-pregnancy gap is
+excluded from cycle statistics. Real health records are pasted in the browser
+and are never included in this public repository.
 
 ## Feishu mailbox → Enterprise WeChat notifications
 

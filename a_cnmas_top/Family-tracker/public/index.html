@@ -85,10 +85,10 @@
       }, 800);
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=135" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
-  <noscript><link rel="stylesheet" href="style.css?v=135" /></noscript>
+  <link rel="stylesheet" href="style.css?v=136" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
+  <noscript><link rel="stylesheet" href="style.css?v=136" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
-  <link rel="preload" href="app.js?v=0630429e" as="script" />
+  <link rel="preload" href="app.js?v=ccb64b3f" as="script" />
 </head>
 <body>
   <header class="topbar">
@@ -2259,10 +2259,11 @@
       </div><!-- /#vehicleApp -->
 
       <div id="healthApp" class="hidden">
-      <!-- 体重 / 血压 sub-switch -->
+      <!-- 体重 / 血压 / 经期 sub-switch -->
       <div class="sub-switch">
         <button type="button" class="sub-btn active" id="heaSubWeightBtn">体重</button>
         <button type="button" class="sub-btn" id="heaSubBpBtn">血压</button>
+        <button type="button" class="sub-btn" id="heaSubPeriodBtn">经期</button>
       </div>
 
       <!-- ==================== 体重 (hw) ==================== -->
@@ -2510,6 +2511,90 @@
       </div>
       </div>
       </div><!-- /#hbSub -->
+
+      <!-- ==================== 经期 (hp) ==================== -->
+      <div id="hpSub" class="hidden">
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab-btn active" id="hpTabListBtn">明细</button>
+        <button type="button" class="tab-btn" id="hpTabAddBtn">新建</button>
+        <button type="button" class="tab-btn" id="hpTabChartBtn">统计</button>
+        <button type="button" class="tab-btn" id="hpTabImportBtn">导入</button>
+      </div>
+
+      <div class="tab-panel hidden" id="hpTabAdd">
+      <div class="card">
+        <h2 id="hpFormTitle">添加经期记录</h2>
+        <form id="hpForm" class="record-form">
+          <input type="hidden" id="hpEditId" />
+          <div class="field">
+            <label for="hpDate">开始日期</label>
+            <input type="date" id="hpDate" required />
+          </div>
+          <div class="field field-wide">
+            <label for="hpNote">备注</label>
+            <textarea id="hpNote" rows="3" placeholder="可选"></textarea>
+          </div>
+          <div class="field field-wide checkbox-field">
+            <label><input type="checkbox" id="hpExcludePrevious" /> 不计算与上一条记录的周期（例如孕期后恢复）</label>
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn btn-primary" id="hpAddBtn">添加并保存</button>
+            <button type="button" class="btn btn-ghost hidden" id="hpCancelBtn">取消编辑</button>
+          </div>
+        </form>
+      </div>
+      </div>
+
+      <div class="tab-panel" id="hpTabList">
+      <div class="card">
+        <div class="table-head-row list-filter-head">
+          <h2>经期明细</h2>
+          <span id="hpRecordCount" class="muted"></span>
+        </div>
+        <div class="filter-bar hp-filter-bar">
+          <input type="text" id="hpSearchInput" placeholder="搜索日期/备注" />
+          <button type="button" id="hpClearFilterBtn" class="btn btn-ghost hidden">清除</button>
+        </div>
+        <div class="table-wrap">
+          <table id="hpTable">
+            <thead><tr><th>开始日期</th><th class="num">周期</th><th>备注</th><th>操作</th></tr></thead>
+            <tbody id="hpBody"></tbody>
+          </table>
+        </div>
+        <p id="hpEmptyHint" class="muted center hidden">暂无经期记录。</p>
+      </div>
+      </div>
+
+      <div class="tab-panel hidden" id="hpTabChart">
+        <div class="period-stat-grid" id="hpStats"></div>
+        <div class="card">
+          <div class="chart-header"><div class="chart-title"><div class="chart-title-year">周期间隔趋势</div></div></div>
+          <div class="chart-cell">
+            <div class="line-chart-wrap"><svg id="hpChartSvg" class="line-chart" preserveAspectRatio="none"></svg></div>
+            <div class="line-legend" id="hpChartLegend"></div>
+          </div>
+          <p id="hpChartEmpty" class="muted center hidden">至少需要两条连续记录。</p>
+          <p class="muted mini">仅用于个人历史记录整理，不构成医学诊断或预测。</p>
+        </div>
+      </div>
+
+      <div class="tab-panel hidden" id="hpTabImport">
+      <div class="card">
+        <h2>从 OneNote 批量导入</h2>
+        <p class="muted mini">每行以日期开头。固定文字 “Period record” 会自动移除，括号内容会保留为备注；包含 Pregnant/怀孕/孕期 的分隔行会让下一条记录不计算与上一条的周期。</p>
+        <textarea id="hpImportText" class="period-import-text" rows="12" placeholder="2024-01-10: Period record&#10;…………Pregnant…………………&#10;2025-01-05: Period record (示例备注)"></textarea>
+        <label class="checkbox-field"><input type="checkbox" id="hpImportOverwrite" /> 同日期已存在时，用导入的非空备注覆盖</label>
+        <div class="form-actions">
+          <button type="button" class="btn btn-ghost" id="hpImportPreviewBtn">预览</button>
+          <button type="button" class="btn btn-primary" id="hpImportSaveBtn" disabled>确认导入</button>
+        </div>
+        <div id="hpImportSummary" class="period-import-summary muted"></div>
+        <div id="hpImportPreview" class="table-wrap hidden">
+          <table><thead><tr><th>行</th><th>日期</th><th>备注</th><th>处理</th></tr></thead><tbody id="hpImportBody"></tbody></table>
+        </div>
+      </div>
+      </div>
+      </div><!-- /#hpSub -->
       </div><!-- /#healthApp -->
 
       <!-- ==================== 生活博客 (blog) ==================== -->
@@ -2957,7 +3042,8 @@
 <script defer src="valuation.js?v=3"></script>
 <script defer src="solarlunar.min.js"></script>
 <script defer src="reminder-dates.js?v=2"></script>
+<script defer src="period-tracker.js?v=1"></script>
 <script defer src="page-refresh.js?v=3"></script>
-<script defer src="app.js?v=0630429e" onerror="StartupTiming.scriptsFailed()"></script>
+<script defer src="app.js?v=ccb64b3f" onerror="StartupTiming.scriptsFailed()"></script>
 </body>
 </html>

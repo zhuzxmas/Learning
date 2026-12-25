@@ -131,6 +131,7 @@ const STORED_CARD_FILE = "stored-value-cards.json";
 const VEHICLE_FILE = "vehicle-maintenance.json";
 const HEALTH_WEIGHT_FILE = "health-weight.json";
 const HEALTH_BP_FILE = "health-bp.json";
+const HEALTH_PERIOD_FILE = "health-period.json";
 const REMINDERS_FILE = "reminders.json";
 const REMINDER_SETTINGS_FILE = "reminder-settings.json";
 const FEISHU_MAIL_SETTINGS_FILE = "feishu-mail-settings.json";
@@ -152,7 +153,7 @@ const MORE_GROUPS = [
     title: "生活",
     items: [
       { mode: "reminders", label: "生活提醒", description: "生日、证件与生活倒计时" },
-      { mode: "health", label: "健康", description: "体重与血压记录" },
+      { mode: "health", label: "健康", description: "体重、血压与经期记录" },
       { mode: "medical", label: "看病", description: "就诊、费用与报销" },
       { mode: "vehicle", label: "车辆保养", description: "保养、维修与里程" },
       { mode: "travel", label: "旅行地图", description: "旅行足迹、记录与心愿单" },
@@ -889,12 +890,14 @@ const els = {
   vehMonthBars: $("vehMonthBars"),
   vehChartEmpty: $("vehChartEmpty"),
 
-  // 健康 (hea / hw 体重 / hb 血压)
+  // 健康 (hea / hw 体重 / hb 血压 / hp 经期)
   healthApp: $("healthApp"),
   heaSubWeightBtn: $("heaSubWeightBtn"),
   heaSubBpBtn: $("heaSubBpBtn"),
+  heaSubPeriodBtn: $("heaSubPeriodBtn"),
   hwSub: $("hwSub"),
   hbSub: $("hbSub"),
+  hpSub: $("hpSub"),
   // 体重 hw*
   hwTabAddBtn: $("hwTabAddBtn"),
   hwTabListBtn: $("hwTabListBtn"),
@@ -966,6 +969,18 @@ const els = {
   hbChartSvg: $("hbChartSvg"),
   hbChartLegend: $("hbChartLegend"),
   hbChartEmpty: $("hbChartEmpty"),
+  // 经期 hp*
+  hpTabAddBtn: $("hpTabAddBtn"), hpTabListBtn: $("hpTabListBtn"),
+  hpTabChartBtn: $("hpTabChartBtn"), hpTabImportBtn: $("hpTabImportBtn"),
+  hpTabAdd: $("hpTabAdd"), hpTabList: $("hpTabList"), hpTabChart: $("hpTabChart"), hpTabImport: $("hpTabImport"),
+  hpForm: $("hpForm"), hpEditId: $("hpEditId"), hpDate: $("hpDate"), hpNote: $("hpNote"),
+  hpExcludePrevious: $("hpExcludePrevious"), hpAddBtn: $("hpAddBtn"), hpCancelBtn: $("hpCancelBtn"),
+  hpFormTitle: $("hpFormTitle"), hpBody: $("hpBody"), hpRecordCount: $("hpRecordCount"),
+  hpEmptyHint: $("hpEmptyHint"), hpSearchInput: $("hpSearchInput"), hpClearFilterBtn: $("hpClearFilterBtn"),
+  hpStats: $("hpStats"), hpChartSvg: $("hpChartSvg"), hpChartLegend: $("hpChartLegend"), hpChartEmpty: $("hpChartEmpty"),
+  hpImportText: $("hpImportText"), hpImportOverwrite: $("hpImportOverwrite"),
+  hpImportPreviewBtn: $("hpImportPreviewBtn"), hpImportSaveBtn: $("hpImportSaveBtn"),
+  hpImportSummary: $("hpImportSummary"), hpImportPreview: $("hpImportPreview"), hpImportBody: $("hpImportBody"),
   // 生活博客 (blog*)
   blogApp: $("blogApp"),
   blogTabListBtn: $("blogTabListBtn"),
@@ -1263,7 +1278,7 @@ let activeTrackerFormId = "";
 const TRACKER_FORM_MODES = Object.freeze({
   recordForm: "spending", incForm: "income", stkForm: "stock", medForm: "medical",
   celForm: "celine", brwForm: "borrow", invForm: "invest", remForm: "reminders",
-  svcForm: "cards", vehForm: "vehicle", hwForm: "health", hbForm: "health", infoForm: "info",
+  svcForm: "cards", vehForm: "vehicle", hwForm: "health", hbForm: "health", hpForm: "health", infoForm: "info",
 });
 function readDeepLink() {
   const params = new URLSearchParams(window.location.search);
@@ -1304,6 +1319,7 @@ function trackerFormConfig(formId) {
     vehForm: { editId: "vehEditId", startEdit: vehStartEdit, switchToForm: () => vehSwitchTab("add"), afterRestore: () => { vehVehicleOnChange(); vehCategoryOnChange(); } },
     hwForm: { editId: "hwEditId", startEdit: hwStartEdit, switchToForm: () => { heaSwitchSub("weight"); hwSwitchTab("add"); }, afterRestore: hwPersonOnChange },
     hbForm: { editId: "hbEditId", startEdit: hbStartEdit, switchToForm: () => { heaSwitchSub("bp"); hbSwitchTab("add"); }, afterRestore: hbPersonOnChange },
+    hpForm: { editId: "hpEditId", startEdit: hpStartEdit, switchToForm: () => { heaSwitchSub("period"); hpSwitchTab("add"); } },
     infoForm: {
       editId: "infoEditId",
       startEdit: (id) => infoOpenForm(informationLinks.find((item) => item.id === id)),
@@ -3454,7 +3470,7 @@ function wireEvents() {
   els.appView.addEventListener("click", (event) => {
     if (["cancelEditBtn", "incCancelBtn", "stkCancelBtn", "medCancelBtn", "celCancelBtn",
       "brwCancelBtn", "invCancelBtn", "remCancelBtn", "svcCancelBtn", "vehCancelBtn",
-      "hwCancelBtn", "hbCancelBtn"].includes(event.target && event.target.id)) clearAuthRedirectState();
+      "hwCancelBtn", "hbCancelBtn", "hpCancelBtn"].includes(event.target && event.target.id)) clearAuthRedirectState();
   });
   els.note.addEventListener("input", autoGrowNote);
   els.cancelEditBtn.onclick = () => { clearAuthRedirectState(); resetForm(); };
@@ -10597,7 +10613,7 @@ function ensureModuleUI(next) {
     case "invest": invWireEvents(); invResetForm(); els.invFilterDate.value = todayStr(); break;
     case "cards": svcWireEvents(); svcResetForm(); els.svcFilterDate.value = todayStr(); break;
     case "vehicle": vehWireEvents(); vehResetForm(); els.vehFilterDate.value = todayStr(); break;
-    case "health": heaWireEvents(); hwResetForm(); hbResetForm(); els.hwFilterDate.value = todayStr(); els.hbFilterDate.value = todayStr(); break;
+    case "health": heaWireEvents(); hwResetForm(); hbResetForm(); hpResetForm(); els.hwFilterDate.value = todayStr(); els.hbFilterDate.value = todayStr(); break;
     case "blog": blogWireEvents(); blogResetForm(); forumWireEvents(); break;
     case "info": infoWireEvents(); break;
     case "podcast": podcastWireEvents(); podcastResetForm(); podcastSetTab("list"); break;
@@ -13594,24 +13610,30 @@ function vehWireEvents() {
 }
 
 /* ========================================================================= *
- *                          健康 MODULE (hw 体重 / hb 血压)                    *
- *   Two datasets under one mode with a 体重/血压 sub-switch.                 *
+ *                    健康 MODULE (hw 体重 / hb 血压 / hp 经期)               *
+ *   Three datasets under one mode with a 体重/血压/经期 sub-switch.           *
  *   Weight record: {id,person,date,weight,height(int|null),bmi(num|null),   *
  *                   note,createdBy,modified}  -> health-weight.json          *
  *   BP record: {id,person,date,systolic,diastolic,pulse(int|null),note,     *
  *               createdBy,modified}           -> health-bp.json              *
+ *   Period record: {id,date,note,excludePreviousInterval,createdBy,modified} *
+ *                                              -> health-period.json          *
  *   Charts: per-person time-series line charts (shared SVG helper).         *
  * ========================================================================= */
 let weightRecords = [];
 let bpRecords = [];
+let periodRecords = [];
 let hwEtag = null;
 let hbEtag = null;
+let hpEtag = null;
 let healthLoaded = false;
 let heaSub = "weight";
 // 体重 state
 let hwShowAll = false, hwFilterOn = false, hwTab = "list", hwSearchText = "", hwChartPersonVal = null;
 // 血压 state
 let hbShowAll = false, hbFilterOn = false, hbTab = "list", hbSearchText = "", hbChartPersonVal = null;
+// 经期 state
+let hpTab = "list", hpSearchText = "", hpImportParsed = null;
 const HW_PERSON_CUSTOM = "__custom__";
 const HB_PERSON_CUSTOM = "__custom__";
 
@@ -13626,20 +13648,29 @@ async function heaLoad() {
   const rb = await xtReadJson(token, HEALTH_BP_FILE);
   bpRecords = (rb.data && Array.isArray(rb.data.records)) ? rb.data.records : [];
   hbEtag = rb.etag;
+  const rp = await xtReadJson(token, HEALTH_PERIOD_FILE);
+  periodRecords = (rp.data && Array.isArray(rp.data.records)) ? rp.data.records : [];
+  hpEtag = rp.etag;
   healthLoaded = true;
   hwRebuildPersonOptions(); hwRender();
   hbRebuildPersonOptions(); hbRender();
-  setStatus("已载入 体重 " + weightRecords.length + " 条、血压 " + bpRecords.length + " 条。", "ok", 2500);
+  hpRender();
+  setStatus("已载入 体重 " + weightRecords.length + " 条、血压 " + bpRecords.length +
+    " 条、经期 " + periodRecords.length + " 条。", "ok", 2500);
 }
 
 /* --------------------------- 健康 sub-switch ----------------------------- */
 function heaSwitchSub(name) {
   heaSub = name;
   const isW = name === "weight";
+  const isB = name === "bp";
+  const isP = name === "period";
   els.heaSubWeightBtn.classList.toggle("active", isW);
-  els.heaSubBpBtn.classList.toggle("active", !isW);
+  els.heaSubBpBtn.classList.toggle("active", isB);
+  els.heaSubPeriodBtn.classList.toggle("active", isP);
   els.hwSub.classList.toggle("hidden", !isW);
-  els.hbSub.classList.toggle("hidden", isW);
+  els.hbSub.classList.toggle("hidden", !isB);
+  els.hpSub.classList.toggle("hidden", !isP);
   syncStickyNavOffsets();
 }
 
@@ -13647,6 +13678,20 @@ function heaSwitchSub(name) {
 function healthApplyOp(list, op) {
   const out = list.slice();
   const idx = (id) => out.findIndex((r) => r.id === id);
+  if (op.type === "batch") {
+    for (const rec of op.records || []) {
+      const i = out.findIndex((r) => r.date === rec.date);
+      if (i < 0) out.push(rec);
+      else if (op.overwrite && (rec.note || rec.excludePreviousInterval)) {
+        out[i] = Object.assign({}, out[i], {
+          note: rec.note || out[i].note || "",
+          excludePreviousInterval: !!(rec.excludePreviousInterval || out[i].excludePreviousInterval),
+          modified: rec.modified,
+        });
+      }
+    }
+    return out;
+  }
   if (op.type === "delete") {
     const i = idx(op.id); if (i >= 0) out.splice(i, 1);
     return out;
@@ -14384,10 +14429,231 @@ function hbSwitchTab(name) {
   if (name === "chart") hbRenderChart();
 }
 
+/* ======================= 经期 (hp*) ====================================== */
+async function hpPersist(op) {
+  setStatus("正在保存经期记录…");
+  const token = await getToken();
+  hpEtag = await xtWriteJson(
+    token, HEALTH_PERIOD_FILE, () => ({ records: periodRecords }), hpEtag,
+    (fresh) => {
+      const list = (fresh && Array.isArray(fresh.records)) ? fresh.records : [];
+      periodRecords = healthApplyOp(list, op);
+    },
+    () => hpRender()
+  );
+  setStatus("已保存。", "ok", 3000);
+}
+
+function hpResetForm() {
+  if (!els.hpForm) return;
+  els.hpForm.reset();
+  els.hpEditId.value = "";
+  els.hpDate.value = todayStr();
+  els.hpFormTitle.textContent = "添加经期记录";
+  els.hpAddBtn.textContent = "添加并保存";
+  hide(els.hpCancelBtn);
+}
+
+async function hpOnSubmit(e) {
+  e.preventDefault();
+  if (!healthLoaded) { setStatus("数据尚未载入完成，请稍候再保存。", "warn"); return; }
+  const isEdit = !!els.hpEditId.value;
+  const date = els.hpDate.value;
+  if (!date) { setStatus("请选择开始日期。", "warn"); return; }
+  const duplicate = periodRecords.find((r) => r.date === date && r.id !== els.hpEditId.value);
+  if (duplicate) { setStatus("该日期已经有经期记录。", "warn"); return; }
+  const existing = periodRecords.find((r) => r.id === els.hpEditId.value);
+  const rec = {
+    id: els.hpEditId.value || uuid(),
+    date,
+    note: els.hpNote.value.trim(),
+    excludePreviousInterval: !!els.hpExcludePrevious.checked,
+    createdBy: (existing && existing.createdBy) || (account && (account.name || account.username)) || "",
+    modified: new Date().toISOString(),
+  };
+  const op = { type: isEdit ? "edit" : "add", rec };
+  const snap = periodRecords.slice();
+  periodRecords = healthApplyOp(periodRecords, op);
+  hpRender();
+  els.hpAddBtn.disabled = true;
+  try {
+    await hpPersist(op);
+    clearAuthRedirectState();
+    hpResetForm();
+    hpSwitchTab("list");
+  } catch (err) {
+    periodRecords = snap; hpRender();
+    setStatus("保存出错：" + (err.message || err), "error");
+  } finally {
+    els.hpAddBtn.disabled = false;
+  }
+}
+
+function hpStartEdit(id) {
+  const record = periodRecords.find((r) => r.id === id);
+  if (!record) return;
+  els.hpEditId.value = record.id;
+  els.hpDate.value = record.date || todayStr();
+  els.hpNote.value = record.note || "";
+  els.hpExcludePrevious.checked = !!record.excludePreviousInterval;
+  els.hpFormTitle.textContent = "编辑经期记录";
+  els.hpAddBtn.textContent = "保存修改";
+  show(els.hpCancelBtn);
+  hpSwitchTab("add");
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+
+async function hpDelete(id) {
+  const record = periodRecords.find((r) => r.id === id);
+  if (!record || !confirm(`确定删除这条经期记录吗？\n${record.date}`)) return;
+  const snap = periodRecords.slice();
+  periodRecords = periodRecords.filter((r) => r.id !== id);
+  hpRender();
+  try { await hpPersist({ type: "delete", id }); }
+  catch (err) { periodRecords = snap; hpRender(); setStatus("删除失败：" + (err.message || err), "error"); }
+}
+
+function hpIntervalMap() {
+  const map = new Map();
+  PeriodTracker.intervalRows(periodRecords).forEach((row) => map.set(row.record.id, row));
+  return map;
+}
+
+function hpRender() {
+  if (!els.hpBody) return;
+  const query = hpSearchText.trim().toLowerCase();
+  const intervals = hpIntervalMap();
+  let rows = periodRecords.slice().sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  if (query) rows = rows.filter((r) =>
+    String(r.date || "").toLowerCase().includes(query) || String(r.note || "").toLowerCase().includes(query));
+  els.hpBody.innerHTML = "";
+  for (const record of rows) {
+    const interval = intervals.get(record.id);
+    const cycle = record.excludePreviousInterval ? "中断" :
+      (interval && interval.days != null ? interval.days + " 天" : "—");
+    const tr = document.createElement("tr");
+    tr.dataset.date = record.date || "";
+    tr.innerHTML = `<td>${escapeHtml(record.date || "")}</td>` +
+      `<td class="num">${escapeHtml(cycle)}</td>` +
+      `<td>${escapeHtml(record.note || "")}</td><td class="actions"></td>`;
+    const actions = tr.querySelector(".actions");
+    const edit = document.createElement("button");
+    edit.className = "btn btn-mini"; edit.textContent = "编辑"; edit.onclick = () => hpStartEdit(record.id);
+    const del = document.createElement("button");
+    del.className = "btn btn-mini btn-danger"; del.textContent = "删除"; del.onclick = () => hpDelete(record.id);
+    actions.append(edit, del);
+    els.hpBody.appendChild(tr);
+  }
+  els.hpRecordCount.textContent = query ? `${rows.length} 条` : `共 ${periodRecords.length} 条`;
+  els.hpClearFilterBtn.classList.toggle("hidden", !query);
+  els.hpEmptyHint.classList.toggle("hidden", rows.length !== 0);
+  hpRenderStats();
+}
+
+function hpStatValue(value) {
+  return value == null ? "—" : (Math.round(Number(value) * 10) / 10) + " 天";
+}
+
+function hpRenderStats() {
+  if (!els.hpStats) return;
+  const stats = PeriodTracker.statistics(periodRecords);
+  const cards = [
+    ["有效周期", stats.count + " 个"], ["平均周期", hpStatValue(stats.average)],
+    ["中位数", hpStatValue(stats.median)], ["最短 / 最长", stats.min == null ? "—" : `${stats.min} / ${stats.max} 天`],
+  ];
+  els.hpStats.innerHTML = cards.map(([label, value]) =>
+    `<div class="card period-stat-card"><span class="muted">${label}</span><strong>${value}</strong></div>`).join("");
+  const points = PeriodTracker.intervalRows(periodRecords)
+    .filter((row) => row.days != null)
+    .map((row) => ({ t: dateMs(row.record.date), v: row.days }));
+  heaRenderLine(els.hpChartSvg, els.hpChartLegend, els.hpChartEmpty,
+    [{ name: "周期（天）", color: "#D64580", points }], (value) => String(Math.round(value)));
+}
+
+function hpSwitchTab(name) {
+  hpTab = name;
+  const tabs = {
+    list: { panel: els.hpTabList, btn: els.hpTabListBtn },
+    add: { panel: els.hpTabAdd, btn: els.hpTabAddBtn },
+    chart: { panel: els.hpTabChart, btn: els.hpTabChartBtn },
+    import: { panel: els.hpTabImport, btn: els.hpTabImportBtn },
+  };
+  for (const key in tabs) {
+    const active = key === name;
+    tabs[key].panel.classList.toggle("hidden", !active);
+    tabs[key].btn.classList.toggle("active", active);
+  }
+  if (name === "chart") hpRenderStats();
+}
+
+function hpRenderImportPreview() {
+  hpImportParsed = PeriodTracker.parseImport(els.hpImportText.value);
+  const existing = new Map(periodRecords.map((r) => [r.date, r]));
+  const overwrite = !!els.hpImportOverwrite.checked;
+  els.hpImportBody.innerHTML = "";
+  let actionable = 0;
+  for (const item of hpImportParsed.records) {
+    const current = existing.get(item.date);
+    const canUpdate = overwrite && (item.note || item.excludePreviousInterval);
+    const action = !current ? "新增" : (canUpdate ? "更新记录" : "跳过已有");
+    if (!current || canUpdate) actionable++;
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${item.line}</td><td>${escapeHtml(item.date)}</td>` +
+      `<td>${escapeHtml(item.note)}</td><td>${item.excludePreviousInterval ? "孕期后恢复 · " : ""}${action}</td>`;
+    els.hpImportBody.appendChild(tr);
+  }
+  for (const item of hpImportParsed.invalid) {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${item.line}</td><td>—</td><td>${escapeHtml(item.text)}</td><td>无法识别</td>`;
+    els.hpImportBody.appendChild(tr);
+  }
+  for (const item of hpImportParsed.duplicates) {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${item.line}</td><td>${escapeHtml(item.date)}</td><td></td><td>输入内重复</td>`;
+    els.hpImportBody.appendChild(tr);
+  }
+  els.hpImportSummary.textContent = `识别 ${hpImportParsed.records.length} 条；可写入 ${actionable} 条；` +
+    `无法识别 ${hpImportParsed.invalid.length} 行；输入内重复 ${hpImportParsed.duplicates.length} 行。`;
+  els.hpImportPreview.classList.toggle("hidden", !els.hpImportBody.children.length);
+  els.hpImportSaveBtn.disabled = actionable === 0;
+}
+
+async function hpSaveImport() {
+  if (!hpImportParsed) hpRenderImportPreview();
+  const overwrite = !!els.hpImportOverwrite.checked;
+  const existing = new Map(periodRecords.map((r) => [r.date, r]));
+  const now = new Date().toISOString();
+  const records = hpImportParsed.records.map((item) => {
+    const current = existing.get(item.date);
+    return {
+      id: current ? current.id : uuid(), date: item.date, note: item.note,
+      excludePreviousInterval: !!item.excludePreviousInterval,
+      createdBy: (current && current.createdBy) || (account && (account.name || account.username)) || "",
+      modified: now,
+    };
+  });
+  const op = { type: "batch", records, overwrite };
+  const snap = periodRecords.slice();
+  periodRecords = healthApplyOp(periodRecords, op);
+  hpRender();
+  els.hpImportSaveBtn.disabled = true;
+  try {
+    await hpPersist(op);
+    els.hpImportText.value = ""; hpImportParsed = null;
+    els.hpImportSummary.textContent = "导入完成。";
+    els.hpImportPreview.classList.add("hidden");
+    hpSwitchTab("list");
+  } catch (err) {
+    periodRecords = snap; hpRender();
+    setStatus("导入失败：" + (err.message || err), "error");
+  }
+}
+
 /* --------------------------- 健康 wiring --------------------------------- */
 function heaWireEvents() {
   els.heaSubWeightBtn.onclick = () => heaSwitchSub("weight");
   els.heaSubBpBtn.onclick = () => heaSwitchSub("bp");
+  els.heaSubPeriodBtn.onclick = () => heaSwitchSub("period");
 
   // 体重
   els.hwTabAddBtn.onclick = () => hwSwitchTab("add");
@@ -14427,6 +14693,18 @@ function heaWireEvents() {
   };
   els.hbShowAllBtn.onclick = () => { hbShowAll = !hbShowAll; hbRender(); };
   els.hbChartPerson.onchange = () => { hbChartPersonVal = els.hbChartPerson.value; hbRenderChart(); };
+  // 经期
+  els.hpTabAddBtn.onclick = () => hpSwitchTab("add");
+  els.hpTabListBtn.onclick = () => hpSwitchTab("list");
+  els.hpTabChartBtn.onclick = () => hpSwitchTab("chart");
+  els.hpTabImportBtn.onclick = () => hpSwitchTab("import");
+  els.hpForm.addEventListener("submit", hpOnSubmit);
+  els.hpCancelBtn.onclick = hpResetForm;
+  els.hpSearchInput.addEventListener("input", () => { hpSearchText = els.hpSearchInput.value; hpRender(); });
+  els.hpClearFilterBtn.onclick = () => { hpSearchText = ""; els.hpSearchInput.value = ""; hpRender(); };
+  els.hpImportPreviewBtn.onclick = hpRenderImportPreview;
+  els.hpImportOverwrite.onchange = () => { if (hpImportParsed) hpRenderImportPreview(); };
+  els.hpImportSaveBtn.onclick = hpSaveImport;
   listFilterInit("hw");
   listFilterInit("hb");
 }
