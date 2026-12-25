@@ -337,10 +337,16 @@ details.collapsible-guide { padding-top: 8px; padding-bottom: 8px; }
   border-color: #f3d5e3;
 }
 .period-stat-card strong { font-size: 18px; color: #374151; }
-.period-range-card { padding-top: 12px; padding-bottom: 12px; }
+.period-range-card {
+  position: sticky;
+  top: calc(var(--topbar-height, 57px) + var(--modebar-height, 52px) + var(--hea-sub-height, 48px) + var(--hp-tabs-height, 44px));
+  z-index: 999; padding-top: 10px; padding-bottom: 10px; background: var(--card);
+  box-shadow: 0 3px 8px rgba(15, 23, 42, .06);
+}
 .period-range-controls { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
-.period-range-top { display: flex; align-items: center; gap: 10px; max-width: 100%; }
+.period-range-top { display: flex; align-items: center; gap: 10px; width: 100%; max-width: 100%; }
 .period-range-top label { font-weight: 600; line-height: 38px; white-space: nowrap; }
+.period-range-top select { width: clamp(190px, 32vw, 280px); }
 .period-range-controls select, .period-range-controls input { height: 38px; min-height: 38px; margin: 0; }
 .period-custom-range { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
 .period-scatter-wrap { position: relative; width: 100%; max-width: 100%; min-height: 330px; overflow: hidden; }
@@ -380,6 +386,10 @@ details.collapsible-guide { padding-top: 8px; padding-bottom: 8px; }
   .period-scatter-wrap { width: 100%; min-height: 250px; overflow: hidden; }
   .period-scatter { width: 100%; min-width: 0; height: auto; min-height: 250px; }
   .period-chart-tooltip { width: min(190px, calc(100% - 16px)); }
+}
+@media (max-width: 600px) and (orientation: portrait) {
+  .period-scatter-wrap { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
+  .period-scatter { width: 720px; max-width: none; min-width: 720px; height: 300px; min-height: 300px; }
 }
 .form-actions {
   grid-column: 1 / -1;
@@ -609,7 +619,8 @@ details.collapsible-guide { padding-top: 8px; padding-bottom: 8px; }
   z-index: 1000;
 }
 #hwSub > .tabs,
-#hbSub > .tabs {
+#hbSub > .tabs,
+#hpSub > .tabs {
   top: calc(var(--topbar-height, 57px) + var(--modebar-height, 52px) + var(--hea-sub-height, 48px));
   z-index: 1000;
 }

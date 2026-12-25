@@ -1267,6 +1267,7 @@ function syncStickyNavOffsets() {
     ["#vehicleApp > .tabs", "--veh-tabs-height"],
     ["#hwSub > .tabs", "--hw-tabs-height"],
     ["#hbSub > .tabs", "--hb-tabs-height"],
+    ["#hpSub > .tabs", "--hp-tabs-height"],
   ].forEach(([sel, prop]) => {
     const el = document.querySelector(sel);
     if (el && el.offsetHeight) document.documentElement.style.setProperty(prop, el.offsetHeight + "px");
@@ -14648,25 +14649,32 @@ function hpRenderScatter(rows, stats, range) {
     months.push({ start, end: next, year: cursor.getFullYear(), month: cursor.getMonth() + 1 });
     cursor.setMonth(cursor.getMonth() + 1);
   }
-  months.forEach((month, index) => {
+  // Keep short ranges monthly. Longer ranges automatically coarsen to
+  // quarters/years so neither grid nor labels become unreadably dense.
+  const gridStep = months.length <= 60 ? 1 : months.length <= 120 ? 3 : 12;
+  for (let index = 0, cell = 0; index < months.length; index += gridStep, cell++) {
+    const month = months[index];
+    const endMonth = months[Math.min(months.length - 1, index + gridStep - 1)];
     const leftTime = Math.max(xMin, month.start);
-    const rightTime = Math.min(xMax, month.end);
-    if (rightTime <= leftTime) return;
+    const rightTime = Math.min(xMax, endMonth.end);
+    if (rightTime <= leftTime) continue;
     const left = xOf(leftTime), right = xOf(rightTime);
-    if (index % 2 === 0) {
+    if (cell % 2 === 0) {
       output += `<rect x="${left.toFixed(1)}" y="${padT}" width="${Math.max(0, right - left).toFixed(1)}" height="${H - padT - padB}" class="period-month-shade"/>`;
     }
     output += `<line x1="${left.toFixed(1)}" y1="${padT}" x2="${left.toFixed(1)}" y2="${H - padB}" class="period-month-line"/>`;
-  });
+  }
   for (let i = 0; i <= 4; i++) {
     const value = yMin + i / 4 * (yMax - yMin);
     const y = yOf(value);
     output += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" class="lc-grid"/>`;
     output += `<text x="${padL - 7}" y="${(y + 3).toFixed(1)}" class="lc-ylabel">${Math.round(value)}</text>`;
   }
-  const labelEvery = months.length <= 18 ? 2 : months.length <= 42 ? 3 : 6;
+  const labelEvery = gridStep === 1
+    ? (months.length <= 18 ? 2 : months.length <= 42 ? 3 : 6)
+    : gridStep === 3 ? 12 : (months.length <= 180 ? 24 : 60);
   months.forEach((month, index) => {
-    if (index % labelEvery !== 0 && month.month !== 1) return;
+    if (index % labelEvery !== 0 || (gridStep > 1 && month.month !== 1)) return;
     const time = Math.max(xMin, month.start);
     const label = month.month === 1 ? String(month.year) : `${month.year}-${String(month.month).padStart(2, "0")}`;
     output += `<text x="${xOf(time).toFixed(1)}" y="${H - 16}" class="lc-xlabel">${label}</text>`;

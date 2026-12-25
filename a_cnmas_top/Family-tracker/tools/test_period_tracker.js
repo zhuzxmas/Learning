@@ -73,10 +73,16 @@ assert.ok(app.includes('PeriodTracker.rowsInRange'));
 assert.ok(app.includes('function hpRenderScatter('));
 assert.ok(app.includes('class="period-month-line"'));
 assert.ok(app.includes('class="period-month-shade"'));
+assert.ok(app.includes('const gridStep = months.length <= 60 ? 1 : months.length <= 120 ? 3 : 12'));
 assert.ok(app.includes('const HP_RANGE_STORAGE_KEY = "health-period-chart-range"'));
 assert.ok(css.includes(".period-form { grid-template-columns: minmax(0, 1fr); }"));
 assert.ok(css.includes('.period-checkbox-field input[type="checkbox"]'));
 assert.ok(css.includes(".period-range-top { display: flex; align-items: center;"));
 assert.ok(css.includes(".period-scatter { width: 100%; max-width: 100%; min-width: 0;"));
+assert.ok(css.includes("position: sticky;"));
+assert.ok(css.includes("var(--hp-tabs-height, 44px)"));
+assert.ok(css.includes("#hpSub > .tabs"));
+assert.ok(css.includes("@media (max-width: 600px) and (orientation: portrait)"));
+assert.ok(css.includes("min-width: 720px"));
 
 console.log("period tracker tests passed");

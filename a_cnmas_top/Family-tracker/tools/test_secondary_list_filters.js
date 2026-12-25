@@ -128,7 +128,8 @@ for (const sel of ["#investApp > .tabs", "#borrowApp > .tabs", "#cardsApp > .tab
   assert.ok(css.includes(sel + ","), `${sel} present`);
 }
 assert.match(css, /#healthApp > \.sub-switch \{[^}]*position: sticky;[^}]*top: calc\(var\(--topbar-height/);
-assert.match(css, /#hwSub > \.tabs,\s*#hbSub > \.tabs \{[^}]*--hea-sub-height/);
+assert.match(css, /#hwSub > \.tabs,\s*#hbSub > \.tabs,\s*#hpSub > \.tabs \{[^}]*--hea-sub-height/);
+assert.ok(app.includes('["#hpSub > .tabs", "--hp-tabs-height"]'));
 assert.match(css, /#healthApp #hwTabList \.list-controls \{[^}]*--hea-sub-height[^}]*--hw-tabs-height/);
 assert.match(css, /#healthApp #hbTabList \.list-controls \{[^}]*--hea-sub-height[^}]*--hb-tabs-height/);
 const tabsBlock = css.slice(css.indexOf("#investApp > .tabs,"), css.indexOf("}", css.indexOf("#investApp > .tabs,")));
