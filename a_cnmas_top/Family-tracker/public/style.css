@@ -1663,7 +1663,7 @@ body.info-modal-open { overflow: hidden; }
 .sp-drill-l3-name { padding-left: 28px !important; }
 /* Stock virtual sub-accounts on the holdings tab */
 .stk-subaccounts { margin: 0 0 18px; padding-top: 16px; border-top: 1px solid var(--border); }
-details.stk-subaccounts { padding-top: 0; border-top: 0; }
+details.stk-subaccounts { padding-top: 0; border-top: 0; margin-top: 14px; }
 .stk-subaccounts-summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; padding: 6px 0; }
 .stk-subaccounts-summary::-webkit-details-marker { display: none; }
 .stk-subaccounts-summary::before { content: "▸"; color: #6b7280; font-size: 12px; flex: 0 0 auto; }
