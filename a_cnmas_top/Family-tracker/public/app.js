@@ -14622,7 +14622,7 @@ function hpRenderScatter(rows, stats, range) {
   els.hpChartTooltip.classList.add("hidden");
   els.hpChartLegend.innerHTML = "";
   if (!valid.length) { svg.innerHTML = ""; yAxis.innerHTML = ""; return; }
-  const W = 760, H = 320, padL = 8, padR = 18, padT = 22, padB = 42;
+  const W = 760, H = 400, padL = 8, padR = 18, padT = 22, padB = 42;
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
   yAxis.setAttribute("viewBox", `0 0 48 ${H}`);
   const allDates = rows.map((row) => dateMs(row.record.date)).filter(Boolean);
@@ -14637,6 +14637,10 @@ function hpRenderScatter(rows, stats, range) {
   const yPad = Math.max(2, (yMax - yMin) * 0.15);
   yMin = Math.max(0, yMin - yPad); yMax += yPad;
   if (yMin === yMax) { yMin -= 2; yMax += 2; }
+  const yGridStep = yMax - yMin > 60 ? 5 : 2;
+  yMin = Math.max(0, Math.floor(yMin / yGridStep) * yGridStep);
+  yMax = Math.ceil(yMax / yGridStep) * yGridStep;
+  if (yMax <= yMin) yMax = yMin + yGridStep;
   const xOf = (t) => padL + (t - xMin) / (xMax - xMin) * (W - padL - padR);
   const yOf = (v) => H - padB - (v - yMin) / (yMax - yMin) * (H - padT - padB);
   let output = "";
@@ -14667,8 +14671,7 @@ function hpRenderScatter(rows, stats, range) {
     }
     output += `<line x1="${left.toFixed(1)}" y1="${padT}" x2="${left.toFixed(1)}" y2="${H - padB}" class="period-month-line"/>`;
   }
-  for (let i = 0; i <= 4; i++) {
-    const value = yMin + i / 4 * (yMax - yMin);
+  for (let value = yMin; value <= yMax + 0.001; value += yGridStep) {
     const y = yOf(value);
     output += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" class="lc-grid"/>`;
     yOutput += `<line x1="43" y1="${y.toFixed(1)}" x2="48" y2="${y.toFixed(1)}" class="period-y-tick"/>`;

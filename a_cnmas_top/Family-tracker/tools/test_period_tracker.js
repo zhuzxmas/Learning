@@ -81,6 +81,8 @@ assert.ok(app.includes('class="period-point-date"'));
 assert.ok(app.includes('class="period-month-line"'));
 assert.ok(app.includes('class="period-month-shade"'));
 assert.ok(app.includes('const gridStep = months.length <= 60 ? 1 : months.length <= 120 ? 3 : 12'));
+assert.ok(app.includes('const yGridStep = yMax - yMin > 60 ? 5 : 2'));
+assert.ok(app.includes('const W = 760, H = 400'));
 assert.ok(app.includes('const HP_RANGE_STORAGE_KEY = "health-period-chart-range"'));
 assert.ok(css.includes(".period-form { grid-template-columns: minmax(0, 1fr); }"));
 assert.ok(css.includes('.period-checkbox-field input[type="checkbox"]'));
@@ -98,5 +100,7 @@ assert.ok(css.includes(".period-chart-shell"));
 assert.ok(css.includes(".period-y-axis"));
 assert.ok(css.includes("flex: 0 0 48px"));
 assert.ok(css.includes(".period-point-date"));
+assert.ok(css.includes("height: 400px"));
+assert.ok(css.includes("height: 360px"));
 
 console.log("period tracker tests passed");
