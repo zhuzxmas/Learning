@@ -129,6 +129,8 @@ assert.ok(css.includes("@media (orientation: landscape)"));
 assert.ok(css.includes(".period-chart-header .chart-title { display: none; }"));
 assert.ok(css.includes("#hpTabChart.period-chart-fullscreen .line-legend"));
 assert.ok(css.includes("position: absolute; top: 8px; left: 56px"));
+assert.match(css, /period-chart-header \{\s*position: absolute; top: 8px;/);
+assert.doesNotMatch(css, /period-chart-fullscreen \.chart-cell \{ position: relative; \}/);
 assert.ok(css.includes("height: 400px"));
 assert.ok(css.includes("height: 360px"));
 
