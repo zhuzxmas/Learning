@@ -35,6 +35,31 @@
  *          Shared secret used by the iPhone Shortcut when it posts an Apple
  *          Podcasts episode URL to /podcast. Browser submissions from
  *          a.cnmas.top use the Microsoft Graph bearer token instead.
+ *        Feishu mailbox -> Enterprise WeChat notifications (POST /feishu/mail-webhook):
+ *        Name:  FEISHU_APP_ID          Value: <self-built app App ID>      (Variable)
+ *        Name:  FEISHU_APP_SECRET      Value: <self-built app App Secret>  (Encrypt)
+ *        Name:  FEISHU_VERIFY_TOKEN    Value: <event Verification Token>   (Encrypt)
+ *        Name:  FEISHU_ENCRYPT_KEY     Value: <event Encrypt Key>          (Encrypt)
+ *        Name:  FEISHU_OAUTH_SECRET    Value: <random string>              (Encrypt, optional)
+ *          Protects GET /feishu/oauth/start (pass ?key=...). Without it the
+ *          start route is open (still protected by the Feishu consent screen
+ *          and FEISHU_MAIL_USER).
+ *        Name:  FEISHU_MAIL_USER       Value: <feishu mailbox / open_id>   (Encrypt, recommended)
+ *          Only this authorized user may be stored by the OAuth callback.
+ *        Optional vars: FEISHU_MAIL_ADDRESS (fallback mailbox id),
+ *          FEISHU_MAIL_ADDRESSES (comma-separated explicit mailbox ids;
+ *          default "me" subscribes the authorized user's mailbox),
+ *          FEISHU_MAIL_SKIP_SELF=1 (skip mail sent to yourself).
+ *          Bind a KV namespace as FEISHU_MAIL_KV (Settings -> Bindings). It
+ *          stores the private ignore-sender mirror ("feishu-mail-settings"),
+ *          the OAuth state ("feishu-oauth-state") and the user token
+ *          ("feishu-user-token"). Nothing is written to the git repo.
+ *          One-time setup: open https://api.cnmas.top/feishu/oauth/start
+ *          (add ?key=<FEISHU_OAUTH_SECRET>) and approve user-identity scopes
+ *          incl. offline_access and mail:event (without mail:event Feishu does
+ *          not push the mailbox event to a user-identity subscriber). The
+ *          callback then calls the Mail business-domain subscribe API for
+ *          mailbox "me", event_type 1.
  *   4. Settings -> Triggers -> Custom Domains -> Add  ->  api.cnmas.top
  *        (Cloudflare must be managing the cnmas.top DNS zone.)
  *   5. Done. The SPA talks to https://api.cnmas.top .
@@ -67,7 +92,7 @@ function corsHeaders(origin) {
   const allow = ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0];
   return {
     "Access-Control-Allow-Origin": allow,
-    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Authorization, Content-Type, X-Podcast-Ingest-Key",
     "Access-Control-Max-Age": "86400",
     "Vary": "Origin",
@@ -129,6 +154,43 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-
 
 const WECOM_BOT_PATH = "/wecom-bot";
 const WECOM_WEBHOOK_URL = "https://qyapi.weixin.qq.com/cgi-bin/webhook/send";
+const FEISHU_MAIL_PATH = "/feishu/mail-webhook";
+const FEISHU_SETTINGS_PATH = "/feishu-mail-settings";
+const FEISHU_API_BASE = "https://open.feishu.cn/open-apis";
+const FEISHU_MAIL_EVENT = "mail.user_mailbox.event.message_received_v1";
+const FEISHU_SETTINGS_KV_KEY = "feishu-mail-settings";
+const FEISHU_USER_TOKEN_KV_KEY = "feishu-user-token";
+const FEISHU_OAUTH_STATE_KV_KEY = "feishu-oauth-state";
+const FEISHU_SUBSCRIPTION_KV_KEY = "feishu-mail-subscription";
+const FEISHU_OAUTH_START_PATH = "/feishu/oauth/start";
+const FEISHU_OAUTH_CALLBACK_PATH = "/feishu/oauth/callback";
+const FEISHU_SUBSCRIBE_PATH = "/feishu/mail/subscribe";
+const FEISHU_SUBSCRIPTION_STATUS_PATH = "/feishu/mail/subscription-status";
+const FEISHU_AUTH_URL = "https://accounts.feishu.cn/open-apis/authen/v1/authorize";
+const FEISHU_OAUTH_TOKEN_URL = FEISHU_API_BASE + "/authen/v2/oauth/token";
+const FEISHU_USER_INFO_URL = FEISHU_API_BASE + "/authen/v1/user_info";
+const FEISHU_OAUTH_REDIRECT_URI = "https://api.cnmas.top" + FEISHU_OAUTH_CALLBACK_PATH;
+const FEISHU_OAUTH_SCOPES = [
+  "offline_access",
+  "mail:event",
+  "mail:user_mailbox.message:readonly",
+  "mail:user_mailbox.message.address:read",
+  "mail:user_mailbox.message.body:read",
+  "mail:user_mailbox.message.subject:read",
+].join(" ");
+const FEISHU_OAUTH_STATE_TTL = 600;
+const FEISHU_USER_TOKEN_SKEW_MS = 60000;
+const FEISHU_MAIL_EVENT_TYPE = 1; // Official SDK: EventTypeMessage = 1.
+const FEISHU_MAX_BODY_BYTES = 262144;
+const FEISHU_MAX_IGNORE_SENDERS = 100;
+const FEISHU_DEDUPE_SECONDS = 3600;
+const FEISHU_SETTINGS_CACHE_MS = 60000;
+const FEISHU_SUMMARY_CHARS = 200;
+const WECOM_MARKDOWN_MAX_BYTES = 4000;
+
+let feishuUserTokenCache = { token: "", expiresAt: 0 };
+let feishuUserTokenRefresh = null;
+let feishuSettingsCache = { value: null, expiresAt: 0 };
 const WECOM_COMMANDS = {
   "wallpaper": {
     eventType: GH_WALLPAPER_DISPATCH_EVENT,
@@ -705,6 +767,844 @@ function buildStockTradeMessage(body) {
   return lines.join("\n");
 }
 
+// ---------------------------------------------------------------------------
+// Feishu mailbox -> Enterprise WeChat notifications
+// ---------------------------------------------------------------------------
+function feishuHex(buffer) {
+  return Array.from(new Uint8Array(buffer), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function feishuSha256Hex(text) {
+  return feishuHex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+}
+
+// AES-256-CBC: key = SHA-256(encryptKey), iv = first 16 bytes of ciphertext,
+// PKCS#7 padding (WebCrypto strips it on decrypt).
+async function feishuDecrypt(encryptKey, encryptedBase64) {
+  const keyBytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(encryptKey));
+  const key = await crypto.subtle.importKey("raw", keyBytes, { name: "AES-CBC" }, false, ["decrypt"]);
+  const raw = base64ToBytes(encryptedBase64);
+  if (raw.length < 32 || raw.length % 16 !== 0) throw new Error("invalid ciphertext");
+  const iv = raw.slice(0, 16);
+  const data = raw.slice(16);
+  const plain = await crypto.subtle.decrypt({ name: "AES-CBC", iv }, key, data);
+  return new TextDecoder().decode(plain);
+}
+
+function feishuNormalizeSenderRule(value) {
+  const rule = String(value || "").trim().toLowerCase();
+  if (!rule || rule.length > 254) return "";
+  if (rule.startsWith("@")) {
+    return /^@[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}$/.test(rule) ? rule : "";
+  }
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rule) ? rule : "";
+}
+
+function feishuNormalizeIgnoreList(list) {
+  const out = [];
+  for (const item of Array.isArray(list) ? list : []) {
+    const rule = feishuNormalizeSenderRule(item);
+    if (rule && !out.includes(rule)) out.push(rule);
+    if (out.length >= FEISHU_MAX_IGNORE_SENDERS) break;
+  }
+  return out;
+}
+
+function feishuDedupeRequest(id) {
+  return new Request("https://feishu-mail-dedupe.internal/" + encodeURIComponent(id));
+}
+
+const feishuSeenIds = new Set();
+
+async function reserveFeishuMessage(id) {
+  if (!id) return false;
+  if (typeof caches !== "undefined" && caches.default) {
+    try {
+      const key = feishuDedupeRequest(id);
+      if (await caches.default.match(key)) return true;
+      await caches.default.put(key, new Response("1", {
+        headers: { "Cache-Control": "max-age=" + FEISHU_DEDUPE_SECONDS },
+      }));
+      return false;
+    } catch {
+      // Fall through to the in-isolate guard.
+    }
+  }
+  if (feishuSeenIds.has(id)) return true;
+  if (feishuSeenIds.size > 2000) feishuSeenIds.clear();
+  feishuSeenIds.add(id);
+  return false;
+}
+
+async function feishuLoadSettings(env) {
+  const now = Date.now();
+  if (feishuSettingsCache.value && now < feishuSettingsCache.expiresAt) {
+    return feishuSettingsCache.value;
+  }
+  let ignoreSenders = [];
+  const kv = env && env.FEISHU_MAIL_KV;
+  if (kv) {
+    try {
+      const stored = await kv.get(FEISHU_SETTINGS_KV_KEY, "json");
+      if (stored && typeof stored === "object") {
+        ignoreSenders = feishuNormalizeIgnoreList(stored.ignore_senders);
+      }
+    } catch (e) {
+      workerLog("warn", "feishu_mail", {
+        status: "settings_read_error", message: String((e && e.message) || e),
+      });
+    }
+  }
+  const value = { ignoreSenders };
+  feishuSettingsCache = { value, expiresAt: now + FEISHU_SETTINGS_CACHE_MS };
+  return value;
+}
+
+async function feishuStoreSettings(env, ignoreSenders) {
+  const normalized = feishuNormalizeIgnoreList(ignoreSenders);
+  const value = { ignoreSenders: normalized };
+  feishuSettingsCache = { value, expiresAt: Date.now() + FEISHU_SETTINGS_CACHE_MS };
+  const kv = env && env.FEISHU_MAIL_KV;
+  if (!kv) return { ok: false, message: "Worker 未绑定 KV（FEISHU_MAIL_KV）。", ignoreSenders: normalized };
+  if (typeof kv.put !== "function") {
+    return { ok: false, message: "Worker 未绑定 KV（FEISHU_MAIL_KV）。", ignoreSenders: normalized };
+  }
+  await kv.put(FEISHU_SETTINGS_KV_KEY, JSON.stringify({
+    version: 1, ignore_senders: normalized, updatedAt: new Date().toISOString(),
+  }));
+  return { ok: true, ignoreSenders: normalized };
+}
+
+// GET /feishu-mail-settings (Bearer Graph auth) -> current KV mirror
+// POST /feishu-mail-settings {ignore_senders:[...]} -> validate + write KV mirror
+async function handleFeishuSettings(request, env, origin) {
+  const auth = request.headers.get("Authorization") || "";
+  const token = auth.toLowerCase().startsWith("bearer ") ? auth.slice(7).trim() : "";
+  const email = await authorize(token, env);
+  if (!email) {
+    return jsonError(403, "未授权：此账号无权使用该功能。", origin);
+  }
+  if (request.method === "GET") {
+    const settings = await feishuLoadSettings(env);
+    return new Response(JSON.stringify({ ok: true, ignore_senders: settings.ignoreSenders }), {
+      status: 200,
+      headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...corsHeaders(origin) },
+    });
+  }
+  if (request.method !== "POST") {
+    return jsonError(405, "Method not allowed", origin);
+  }
+  let body;
+  try { body = await request.json(); } catch { body = null; }
+  if (!body || !Array.isArray(body.ignore_senders)) {
+    return jsonError(400, "缺少 ignore_senders 数组。", origin);
+  }
+  const invalid = body.ignore_senders.filter((item) => !feishuNormalizeSenderRule(item));
+  if (invalid.length) {
+    return jsonError(400, "忽略规则格式不合法（应为完整邮箱或 @域名）。", origin);
+  }
+  try {
+    const result = await feishuStoreSettings(env, body.ignore_senders);
+    if (!result.ok) return jsonError(500, result.message, origin);
+    workerLog("info", "feishu_mail_settings", { status: "saved", count: result.ignoreSenders.length });
+    return new Response(JSON.stringify({ ok: true, ignore_senders: result.ignoreSenders }), {
+      status: 200,
+      headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...corsHeaders(origin) },
+    });
+  } catch (e) {
+    workerLog("error", "feishu_mail_settings", { status: "save_error", message: String((e && e.message) || e) });
+    return jsonError(502, "写入 KV 失败：" + ((e && e.message) || e), origin);
+  }
+}
+
+function feishuJsonResponse(body, status) {
+  return new Response(JSON.stringify(body), {
+    status: status || 200,
+    headers: { "Content-Type": "application/json; charset=utf-8" },
+  });
+}
+
+// POST /feishu/mail-webhook — Feishu event callback (no Microsoft token).
+// Feishu requires every response (success and failure) to be JSON.
+async function handleFeishuMail(request, env, ctx) {
+  if (request.method !== "POST") {
+    return feishuJsonResponse({ error: "Method not allowed" }, 405);
+  }
+  const encryptKey = String((env && env.FEISHU_ENCRYPT_KEY) || "").trim();
+  const declared = Number(request.headers.get("Content-Length") || 0);
+  if (declared > FEISHU_MAX_BODY_BYTES) {
+    return feishuJsonResponse({ error: "Payload too large" }, 413);
+  }
+  let rawBody;
+  try { rawBody = await request.text(); } catch { return feishuJsonResponse({ error: "Bad body" }, 400); }
+  if (new TextEncoder().encode(rawBody).length > FEISHU_MAX_BODY_BYTES) {
+    return feishuJsonResponse({ error: "Payload too large" }, 413);
+  }
+
+  let envelope;
+  try { envelope = JSON.parse(rawBody); } catch { envelope = null; }
+  const isEncrypted = !!(envelope && typeof envelope.encrypt === "string");
+
+  // Resolve payload first: encrypted envelope -> decrypt; plaintext -> as-is.
+  let payload = null;
+  if (isEncrypted) {
+    if (!encryptKey) {
+      workerLog("error", "feishu_mail", { status: "configuration_error", missing: "FEISHU_ENCRYPT_KEY" });
+      return feishuJsonResponse({ error: "FEISHU_ENCRYPT_KEY is not configured" }, 500);
+    }
+    try {
+      payload = JSON.parse(await feishuDecrypt(encryptKey, envelope.encrypt));
+    } catch (e) {
+      workerLog("warn", "feishu_mail", { status: "decrypt_error", message: String((e && e.message) || e) });
+      // Fall through: maybe the body is actually a plaintext url_verification.
+    }
+  } else if (envelope && typeof envelope === "object") {
+    payload = envelope;
+  }
+
+  if (!payload || typeof payload !== "object") {
+    return feishuJsonResponse({ error: "Invalid payload" }, 400);
+  }
+
+  const verifyToken = String((env && env.FEISHU_VERIFY_TOKEN) || "").trim();
+
+  // URL verification handshake (plaintext or decrypted). Feishu only checks the
+  // echoed challenge, so don't gate this on signature headers.
+  if (payload.type === "url_verification") {
+    const token = String(payload.token || "");
+    if (verifyToken && !safeEqual(token, verifyToken)) {
+      workerLog("warn", "feishu_mail", { status: "bad_token" });
+      return feishuJsonResponse({ error: "Invalid token" }, 401);
+    }
+    workerLog("info", "feishu_mail", { status: "url_verification_ok" });
+    return feishuJsonResponse({ challenge: payload.challenge }, 200);
+  }
+
+  // Regular events must be encrypted + signed when an Encrypt Key is configured.
+  if (encryptKey) {
+    if (!isEncrypted) {
+      workerLog("warn", "feishu_mail", { status: "plaintext_rejected" });
+      return feishuJsonResponse({ error: "Encrypted payload required" }, 400);
+    }
+    // Signature: sha256(timestamp + nonce + encryptKey + rawBody)
+    const timestamp = request.headers.get("X-Lark-Request-Timestamp") || "";
+    const nonce = request.headers.get("X-Lark-Request-Nonce") || "";
+    const signature = (request.headers.get("X-Lark-Signature") || "").toLowerCase();
+    if (!timestamp || !nonce || !signature) {
+      workerLog("warn", "feishu_mail", { status: "missing_signature_headers" });
+      return feishuJsonResponse({ error: "Missing signature headers" }, 401);
+    }
+    const expected = await feishuSha256Hex(timestamp + nonce + encryptKey + rawBody);
+    if (!safeEqual(expected, signature)) {
+      workerLog("warn", "feishu_mail", { status: "bad_signature" });
+      return feishuJsonResponse({ error: "Invalid signature" }, 401);
+    }
+  }
+
+  const header = payload.header || {};
+  if (verifyToken && !safeEqual(String(header.token || ""), verifyToken)) {
+    workerLog("warn", "feishu_mail", { status: "bad_token" });
+    return feishuJsonResponse({ error: "Invalid token" }, 401);
+  }
+
+  // Acknowledge immediately (Feishu retries when no response within 3 seconds).
+  if (header.event_type === FEISHU_MAIL_EVENT) {
+    const event = payload.event || {};
+    const work = processFeishuMailEvent(env, event, header).catch((e) => {
+      workerLog("error", "feishu_mail", { status: "process_error", message: String((e && e.message) || e) });
+    });
+    if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(work);
+    else await work;
+  }
+  return feishuJsonResponse({ code: 0 }, 200);
+}
+
+function feishuAppCredentials(env) {
+  const appId = String((env && env.FEISHU_APP_ID) || "").trim();
+  const appSecret = String((env && env.FEISHU_APP_SECRET) || "").trim();
+  if (!appId || !appSecret) throw new Error("FEISHU_APP_ID / FEISHU_APP_SECRET is not configured");
+  return { appId, appSecret };
+}
+
+function feishuUserTokenKv(env) {
+  const kv = env && env.FEISHU_MAIL_KV;
+  return kv && typeof kv.get === "function" && typeof kv.put === "function" ? kv : null;
+}
+
+async function feishuReadUserToken(env) {
+  const kv = feishuUserTokenKv(env);
+  if (!kv) return null;
+  try {
+    const stored = await kv.get(FEISHU_USER_TOKEN_KV_KEY, "json");
+    return stored && typeof stored === "object" ? stored : null;
+  } catch (e) {
+    workerLog("warn", "feishu_mail", { status: "user_token_read_error", message: String((e && e.message) || e) });
+    return null;
+  }
+}
+
+async function feishuWriteUserToken(env, token) {
+  const kv = feishuUserTokenKv(env);
+  if (!kv) throw new Error("FEISHU_MAIL_KV is not bound");
+  await kv.put(FEISHU_USER_TOKEN_KV_KEY, JSON.stringify(token));
+  if (token.access_token) {
+    feishuUserTokenCache = { token: token.access_token, expiresAt: Number(token.accessExpiresAt) || 0 };
+  }
+}
+
+// Exchange a refresh_token for a new user_access_token + rotated refresh_token.
+// The previous refresh_token is single-use and becomes invalid immediately.
+async function feishuRefreshUserToken(env, stored) {
+  const { appId, appSecret } = feishuAppCredentials(env);
+  if (!stored || !stored.refresh_token) throw new Error("no refresh_token stored; authorize again");
+  const res = await fetch(FEISHU_OAUTH_TOKEN_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json; charset=utf-8" },
+    body: JSON.stringify({
+      grant_type: "refresh_token",
+      client_id: appId,
+      client_secret: appSecret,
+      refresh_token: stored.refresh_token,
+    }),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data || data.code !== 0 || !data.access_token) {
+    throw new Error("refresh_token failed: " + ((data && (data.error_description || data.error || data.code)) || res.status));
+  }
+  const now = Date.now();
+  const expiresIn = Math.max(60, Number(data.expires_in || 7200));
+  const next = {
+    access_token: data.access_token,
+    accessExpiresAt: now + expiresIn * 1000,
+    refresh_token: data.refresh_token || stored.refresh_token,
+    refreshExpiresAt: data.refresh_token_expires_in
+      ? now + Math.max(60, Number(data.refresh_token_expires_in)) * 1000
+      : (Number(stored.refreshExpiresAt) || 0),
+    scope: data.scope || stored.scope || "",
+    mailAddress: stored.mailAddress || "",
+    openId: stored.openId || "",
+    userId: stored.userId || "",
+    updatedAt: new Date().toISOString(),
+  };
+  await feishuWriteUserToken(env, next);
+  workerLog("info", "feishu_mail", { status: "user_token_refreshed" });
+  return next;
+}
+
+// Returns a valid user_access_token, refreshing it when needed.
+// Concurrent callers share one refresh so the single-use refresh_token is not replayed.
+async function feishuUserAccessToken(env) {
+  const now = Date.now();
+  const stored = await feishuReadUserToken(env);
+  if (!stored) throw new Error("no user token stored; open /feishu/oauth/start to authorize");
+  if (stored.access_token && Number(stored.accessExpiresAt) - FEISHU_USER_TOKEN_SKEW_MS > now) {
+    return { token: stored.access_token, record: stored };
+  }
+  if (!feishuUserTokenRefresh) {
+    feishuUserTokenRefresh = feishuRefreshUserToken(env, stored)
+      .finally(() => { feishuUserTokenRefresh = null; });
+  }
+  const refreshed = await feishuUserTokenRefresh;
+  return { token: refreshed.access_token, record: refreshed };
+}
+
+// Daily cron keepalive: even when no mail arrives, redeem the rotating
+// refresh_token before it expires. A valid access token is left untouched;
+// after roughly two hours it naturally expires, so the next daily run refreshes.
+async function feishuKeepaliveUserToken(env) {
+  if (!feishuUserTokenKv(env)) {
+    workerLog("info", "feishu_token_keepalive", { status: "skipped_no_kv" });
+    return;
+  }
+  const stored = await feishuReadUserToken(env);
+  if (!stored || !stored.refresh_token) {
+    workerLog("info", "feishu_token_keepalive", { status: "skipped_not_authorized" });
+    return;
+  }
+  try {
+    const before = String(stored.access_token || "");
+    const current = await feishuUserAccessToken(env);
+    workerLog("info", "feishu_token_keepalive", {
+      status: before && before === current.token ? "access_token_still_valid" : "refreshed",
+      refresh_expires_at: Number(current.record && current.record.refreshExpiresAt) || 0,
+    });
+  } catch (e) {
+    workerLog("error", "feishu_token_keepalive", {
+      status: "failed", message: String((e && e.message) || e),
+    });
+  }
+}
+
+async function feishuGetMessage(env, mailAddress, messageId) {
+  const { token } = await feishuUserAccessToken(env);
+  const url = FEISHU_API_BASE + "/mail/v1/user_mailboxes/" + encodeURIComponent(mailAddress) +
+    "/messages/" + encodeURIComponent(messageId) + "?format=plain_text_full";
+  const res = await fetch(url, { headers: { Authorization: "Bearer " + token } });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data || data.code !== 0) {
+    throw new Error("get message failed: " + ((data && (data.msg || data.code)) || res.status));
+  }
+  return (data.data && data.data.message) || {};
+}
+
+function feishuSubscriptionMailboxIds(env) {
+  const explicit = String((env && env.FEISHU_MAIL_ADDRESSES) || "").trim();
+  const legacy = String((env && env.FEISHU_MAIL_ADDRESS) || "").trim();
+  const values = (explicit || legacy || "me").split(",")
+    .map((value) => value.trim()).filter(Boolean);
+  return [...new Set(values)];
+}
+
+async function feishuMailboxSubscriptionRequest(env, mailboxId, method) {
+  const { token } = await feishuUserAccessToken(env);
+  const base = FEISHU_API_BASE + "/mail/v1/user_mailboxes/" +
+    encodeURIComponent(mailboxId) + "/event/";
+  const isSubscribe = method === "subscribe";
+  const res = await fetch(base + (isSubscribe ? "subscribe" : "subscription"), {
+    method: isSubscribe ? "POST" : "GET",
+    headers: {
+      Authorization: "Bearer " + token,
+      ...(isSubscribe ? { "Content-Type": "application/json; charset=utf-8" } : {}),
+    },
+    ...(isSubscribe ? { body: JSON.stringify({ event_type: FEISHU_MAIL_EVENT_TYPE }) } : {}),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data || data.code !== 0) {
+    throw new Error((isSubscribe ? "subscribe" : "subscription") +
+      " failed for " + mailboxId + ": " +
+      ((data && (data.msg || data.code)) || res.status));
+  }
+  return {
+    mailboxId,
+    eventTypes: Array.isArray(data.data && data.data.event_types)
+      ? data.data.event_types : (isSubscribe ? [FEISHU_MAIL_EVENT_TYPE] : []),
+  };
+}
+
+async function feishuSubscribeMailboxes(env) {
+  const results = [];
+  for (const mailboxId of feishuSubscriptionMailboxIds(env)) {
+    try {
+      await feishuMailboxSubscriptionRequest(env, mailboxId, "subscribe");
+      const status = await feishuMailboxSubscriptionRequest(env, mailboxId, "subscription");
+      const subscribed = status.eventTypes.includes(FEISHU_MAIL_EVENT_TYPE);
+      results.push({ mailboxId, ok: subscribed, eventTypes: status.eventTypes });
+    } catch (e) {
+      results.push({ mailboxId, ok: false, error: String((e && e.message) || e) });
+    }
+  }
+  const record = { eventType: FEISHU_MAIL_EVENT_TYPE, results, updatedAt: new Date().toISOString() };
+  const kv = feishuUserTokenKv(env);
+  if (kv) {
+    try { await kv.put(FEISHU_SUBSCRIPTION_KV_KEY, JSON.stringify(record)); } catch {}
+  }
+  workerLog(results.every((item) => item.ok) ? "info" : "warn", "feishu_mail_subscription", {
+    status: results.every((item) => item.ok) ? "subscribed" : "partial_failure",
+    mailboxes: results.map((item) => ({ id: item.mailboxId, ok: item.ok, error: item.error || "" })),
+  });
+  return record;
+}
+
+async function feishuSubscriptionStatus(env) {
+  const results = [];
+  for (const mailboxId of feishuSubscriptionMailboxIds(env)) {
+    try {
+      const status = await feishuMailboxSubscriptionRequest(env, mailboxId, "subscription");
+      results.push({
+        mailboxId,
+        ok: true,
+        subscribed: status.eventTypes.includes(FEISHU_MAIL_EVENT_TYPE),
+        eventTypes: status.eventTypes,
+      });
+    } catch (e) {
+      results.push({ mailboxId, ok: false, subscribed: false, error: String((e && e.message) || e) });
+    }
+  }
+  return { eventType: FEISHU_MAIL_EVENT_TYPE, results, checkedAt: new Date().toISOString() };
+}
+
+function feishuOAuthSecretAllowed(request, env) {
+  const required = String((env && env.FEISHU_OAUTH_SECRET) || "").trim();
+  if (!required) return true;
+  return safeEqual(new URL(request.url).searchParams.get("key") || "", required);
+}
+
+async function handleFeishuSubscribe(request, env) {
+  if (!feishuOAuthSecretAllowed(request, env)) {
+    return feishuJsonResponse({ error: "Forbidden" }, 403);
+  }
+  const result = await feishuSubscribeMailboxes(env);
+  const ok = result.results.length > 0 && result.results.every((item) => item.ok);
+  return feishuJsonResponse({ ok, ...result }, ok ? 200 : 502);
+}
+
+async function handleFeishuSubscriptionStatus(request, env) {
+  if (!feishuOAuthSecretAllowed(request, env)) {
+    return feishuJsonResponse({ error: "Forbidden" }, 403);
+  }
+  try {
+    const result = await feishuSubscriptionStatus(env);
+    return feishuJsonResponse({ ok: result.results.every((item) => item.ok), ...result }, 200);
+  } catch (e) {
+    return feishuJsonResponse({ error: String((e && e.message) || e) }, 502);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Feishu user-identity OAuth (one-time setup for user_access_token/refresh_token)
+// ---------------------------------------------------------------------------
+function feishuEscapeHtml(text) {
+  return String(text || "")
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+function feishuOAuthPage(title, message) {
+  return new Response(
+    "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">" +
+    "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">" +
+    "<title>" + feishuEscapeHtml(title) + "</title>" +
+    "<style>body{font-family:system-ui,-apple-system,'Segoe UI',sans-serif;padding:40px;color:#1f2937}" +
+    "h1{font-size:20px}p{line-height:1.6;max-width:640px}</style></head><body>" +
+    "<h1>" + feishuEscapeHtml(title) + "</h1><p>" + feishuEscapeHtml(message) + "</p></body></html>",
+    { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } });
+}
+
+function feishuRandomHex(bytes) {
+  const arr = new Uint8Array(bytes);
+  crypto.getRandomValues(arr);
+  return feishuHex(arr);
+}
+
+// GET /feishu/oauth/start[?key=FEISHU_OAUTH_SECRET] -> 302 to Feishu consent page
+async function handleFeishuOAuthStart(request, env) {
+  const started = Date.now();
+  workerLog("info", "feishu_oauth", { status: "start" });
+  let appId;
+  try { appId = feishuAppCredentials(env).appId; }
+  catch (e) { return feishuOAuthPage("配置错误", String((e && e.message) || e)); }
+  if (!feishuOAuthSecretAllowed(request, env)) {
+    return new Response("Forbidden", { status: 403, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+  }
+  const kv = feishuUserTokenKv(env);
+  if (!kv) return feishuOAuthPage("配置错误", "Worker 未绑定 KV（FEISHU_MAIL_KV）。");
+  const state = feishuRandomHex(16);
+  try {
+    await kv.put(FEISHU_OAUTH_STATE_KV_KEY, JSON.stringify({ state, createdAt: new Date(started).toISOString() }), {
+      expirationTtl: FEISHU_OAUTH_STATE_TTL,
+    });
+  } catch (e) {
+    return feishuOAuthPage("配置错误", "保存授权状态失败：" + String((e && e.message) || e));
+  }
+  const url = new URL(FEISHU_AUTH_URL);
+  url.searchParams.set("client_id", appId);
+  url.searchParams.set("response_type", "code");
+  url.searchParams.set("redirect_uri", FEISHU_OAUTH_REDIRECT_URI);
+  url.searchParams.set("scope", FEISHU_OAUTH_SCOPES);
+  url.searchParams.set("state", state);
+  url.searchParams.set("prompt", "consent");
+  workerLog("info", "feishu_oauth", { status: "redirect", scopes: FEISHU_OAUTH_SCOPES });
+  return new Response(null, { status: 302, headers: { Location: url.toString(), "Cache-Control": "no-store" } });
+}
+
+// GET /feishu/oauth/callback?code=...&state=...
+async function handleFeishuOAuthCallback(request, env) {
+  const params = new URL(request.url).searchParams;
+  if (params.get("error")) {
+    workerLog("warn", "feishu_oauth", { status: "denied", error: params.get("error") });
+    return feishuOAuthPage("未授权", "飞书授权被取消或拒绝（" + params.get("error") + "）。");
+  }
+  const code = String(params.get("code") || "").trim();
+  const state = String(params.get("state") || "").trim();
+  if (!code || !state) return feishuOAuthPage("参数错误", "缺少 code 或 state。");
+  const kv = feishuUserTokenKv(env);
+  if (!kv) return feishuOAuthPage("配置错误", "Worker 未绑定 KV（FEISHU_MAIL_KV）。");
+  let storedState = null;
+  try {
+    storedState = await kv.get(FEISHU_OAUTH_STATE_KV_KEY, "json");
+  } catch {}
+  if (!storedState || !safeEqual(String(storedState.state || ""), state)) {
+    workerLog("warn", "feishu_oauth", { status: "bad_state" });
+    return feishuOAuthPage("授权失败", "state 校验失败或已过期，请重新打开授权链接。");
+  }
+  // Consume the state so it cannot be replayed.
+  try { await kv.delete(FEISHU_OAUTH_STATE_KV_KEY); } catch {}
+
+  let appId, appSecret;
+  try { ({ appId, appSecret } = feishuAppCredentials(env)); }
+  catch (e) { return feishuOAuthPage("配置错误", String((e && e.message) || e)); }
+
+  const now = Date.now();
+  const tokenRes = await fetch(FEISHU_OAUTH_TOKEN_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json; charset=utf-8" },
+    body: JSON.stringify({
+      grant_type: "authorization_code",
+      client_id: appId,
+      client_secret: appSecret,
+      code,
+      redirect_uri: FEISHU_OAUTH_REDIRECT_URI,
+    }),
+  });
+  const tokenData = await tokenRes.json().catch(() => null);
+  if (!tokenRes.ok || !tokenData || tokenData.code !== 0 || !tokenData.access_token) {
+    const detail = (tokenData && (tokenData.error_description || tokenData.error || tokenData.code)) || tokenRes.status;
+    workerLog("error", "feishu_oauth", { status: "exchange_failed", detail: String(detail) });
+    return feishuOAuthPage("授权失败", "用 code 换 token 失败：" + detail);
+  }
+
+  const token = {
+    access_token: tokenData.access_token,
+    accessExpiresAt: now + Math.max(60, Number(tokenData.expires_in || 7200)) * 1000,
+    refresh_token: tokenData.refresh_token || "",
+    refreshExpiresAt: tokenData.refresh_token_expires_in
+      ? now + Math.max(60, Number(tokenData.refresh_token_expires_in)) * 1000 : 0,
+    scope: tokenData.scope || "",
+    mailAddress: "",
+    openId: "",
+    userId: "",
+    updatedAt: new Date().toISOString(),
+  };
+
+  // Identify the authorized user (email / open_id) for the allow-list and mailbox id.
+  let userInfo = null;
+  try {
+    const infoRes = await fetch(FEISHU_USER_INFO_URL, {
+      headers: { Authorization: "Bearer " + token.access_token },
+    });
+    const infoData = await infoRes.json().catch(() => null);
+    if (infoRes.ok && infoData && infoData.code === 0) userInfo = infoData.data || {};
+  } catch {}
+
+  const candidates = [];
+  if (userInfo) {
+    if (userInfo.email) candidates.push(userInfo.email);
+    if (userInfo.enterprise_email) candidates.push(userInfo.enterprise_email);
+    if (userInfo.open_id) candidates.push(userInfo.open_id);
+    if (userInfo.user_id) candidates.push(userInfo.user_id);
+  }
+  const userEmail = String((userInfo && (userInfo.email || userInfo.enterprise_email)) || "").trim().toLowerCase();
+  const allowedUser = String((env && env.FEISHU_MAIL_USER) || "").trim().toLowerCase();
+  const allowedList = allowedUser ? allowedUser.split(",").map((s) => s.trim()).filter(Boolean) : [];
+  if (allowedList.length) {
+    const matched = candidates.some((c) => allowedList.includes(String(c).trim().toLowerCase()));
+    if (!matched) {
+      workerLog("warn", "feishu_oauth", { status: "user_not_allowed" });
+      return feishuOAuthPage("授权失败", "当前飞书用户不在允许列表中（FEISHU_MAIL_USER）。");
+    }
+  }
+  token.mailAddress = userEmail;
+  token.openId = String((userInfo && userInfo.open_id) || "");
+  token.userId = String((userInfo && userInfo.user_id) || "");
+
+  try {
+    await feishuWriteUserToken(env, token);
+  } catch (e) {
+    return feishuOAuthPage("授权失败", "保存 token 失败：" + String((e && e.message) || e));
+  }
+  workerLog("info", "feishu_oauth", {
+    status: "success",
+    has_refresh: !!token.refresh_token,
+    scope: token.scope,
+    has_mail_event: /\bmail:event\b/.test(token.scope || ""),
+    has_mail_address: !!token.mailAddress,
+  });
+  if (!token.refresh_token) {
+    return feishuOAuthPage("授权成功（缺少 refresh_token）",
+      "已保存 user_access_token，但飞书没有返回 refresh_token。请确认应用已开通 offline_access 并重新授权。");
+  }
+  const subscription = await feishuSubscribeMailboxes(env);
+  const subscribed = subscription.results.length > 0 &&
+    subscription.results.every((item) => item.ok);
+  if (!subscribed) {
+    const detail = subscription.results.map((item) =>
+      item.mailboxId + "：" + (item.ok ? "成功" : (item.error || "订阅失败"))).join("；");
+    return feishuOAuthPage("授权成功，但邮箱事件订阅失败",
+      "用户 token 已保存。专项订阅结果：" + detail +
+      "。请检查邮箱 ID，或稍后调用 /feishu/mail/subscribe?key=... 重试。");
+  }
+  return feishuOAuthPage("授权和邮箱事件订阅成功",
+    "飞书邮箱通知已完成授权及专项订阅，可以关闭此页面。");
+}
+
+function feishuStripHtml(html) {
+  return String(html || "")
+    .replace(/<(style|script)[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/&amp;/gi, "&");
+}
+
+// Feishu returns body_plain_text/body_html as base64url, not display text.
+// Keep a safe fallback because old/test payloads may already contain plain text.
+function feishuDecodeBody(value) {
+  const original = String(value || "");
+  if (!original) return "";
+  const compact = original.replace(/\s+/g, "");
+  if (!compact || !/^[A-Za-z0-9_-]+={0,2}$/.test(compact) || compact.length % 4 === 1) {
+    return original;
+  }
+  try {
+    const standard = compact.replace(/-/g, "+").replace(/_/g, "/");
+    const padded = standard + "=".repeat((4 - standard.length % 4) % 4);
+    const bytes = base64ToBytes(padded);
+    const decoded = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    // Reject binary-looking output and fall back to the original value.
+    const controls = (decoded.match(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g) || []).length;
+    if (decoded && controls <= Math.max(1, Math.floor(decoded.length * 0.02))) return decoded;
+  } catch {}
+  return original;
+}
+
+function feishuCollapseText(text) {
+  return String(text || "").replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function feishuTruncateBytes(text, maxBytes) {
+  const enc = new TextEncoder();
+  if (enc.encode(text).length <= maxBytes) return text;
+  let out = "";
+  let bytes = 0;
+  for (const ch of text) {
+    const size = enc.encode(ch).length;
+    if (bytes + size > maxBytes) break;
+    out += ch;
+    bytes += size;
+  }
+  return out + "…";
+}
+
+function feishuBeijingTime(ms) {
+  const n = Number(ms);
+  if (!Number.isFinite(n) || n <= 0) return "";
+  const shifted = new Date(n + 8 * 3600 * 1000);
+  return shifted.toISOString().slice(0, 16).replace("T", " ");
+}
+
+function feishuIsIgnoredSender(address, mailAddress, rules, skipSelf) {
+  const addr = String(address || "").trim().toLowerCase();
+  const own = String(mailAddress || "").trim().toLowerCase();
+  if (!addr) return false;
+  if (skipSelf && own && addr === own) return true;
+  return rules.some((rule) => rule.startsWith("@") ? addr.endsWith(rule) : addr === rule);
+}
+
+function buildFeishuMailSummary({ mailAddress, subject, fromName, fromAddr, dateMs, attachments, summary }) {
+  const lines = [];
+  lines.push("**📧 新邮件**");
+  if (mailAddress) lines.push("> 收件人：" + feishuCollapseText(mailAddress));
+  const fromText = fromName && fromAddr ? fromName + " <" + fromAddr + ">" : (fromAddr || fromName || "未知发件人");
+  lines.push("> 发件人：" + feishuCollapseText(fromText));
+  lines.push("> 主题：" + (feishuCollapseText(subject) || "（无主题）"));
+  const when = feishuBeijingTime(dateMs);
+  if (when) lines.push("> 时间：" + when);
+  lines.push("> 附件：" + (Number(attachments) || 0) + " 个");
+  if (summary) lines.push("> 摘要：" + feishuCollapseText(summary));
+  return feishuTruncateBytes(lines.join("\n"), WECOM_MARKDOWN_MAX_BYTES);
+}
+
+async function sendWecomMarkdown(env, content) {
+  const key = String((env && env.QY_WECHAT_API_KEY) || "").trim();
+  if (!key) throw new Error("QY_WECHAT_API_KEY is not configured");
+  const res = await fetch(WECOM_WEBHOOK_URL + "?key=" + encodeURIComponent(key), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ msgtype: "markdown", markdown: { content } }),
+  });
+  const sent = await res.json().catch(() => null);
+  if (!res.ok || !sent || sent.errcode !== 0) {
+    throw new Error("wecom error: " + ((sent && sent.errmsg) || res.status));
+  }
+}
+
+async function processFeishuMailEvent(env, event, header) {
+  const eventMailAddress = String(event.mail_address || "").trim();
+  const messageId = String(event.message_id || "").trim();
+  const dedupeId = messageId || String((header && header.event_id) || "").trim();
+  if (!messageId) {
+    workerLog("warn", "feishu_mail", { status: "missing_fields" });
+    return;
+  }
+  if (await reserveFeishuMessage(dedupeId)) {
+    workerLog("info", "feishu_mail", { status: "duplicate_skipped" });
+    return;
+  }
+
+  const settings = await feishuLoadSettings(env);
+  const stored = await feishuReadUserToken(env);
+  const configuredMailAddress = String((env && env.FEISHU_MAIL_ADDRESS) || "").trim();
+  const storedMailAddress = String((stored && stored.mailAddress) || "").trim();
+  // User-identity mailbox events may omit mail_address. The Mail API officially
+  // accepts "me" as user_mailbox_id, so use it rather than dropping the event.
+  const mailboxId = eventMailAddress || configuredMailAddress || storedMailAddress || "me";
+  workerLog("info", "feishu_mail", {
+    status: "event_received",
+    has_mail_address: !!eventMailAddress,
+    using_me: mailboxId === "me",
+    has_subscriber: Array.isArray(event.subscriber && event.subscriber.user_ids) ||
+      Array.isArray(event.subscriber),
+    mailbox_type: event.mailbox_type != null ? event.mailbox_type : null,
+  });
+
+  let message = null;
+  let detailError = "";
+  try {
+    message = await feishuGetMessage(env, mailboxId, messageId);
+  } catch (e) {
+    detailError = String((e && e.message) || e);
+    workerLog("warn", "feishu_mail", { status: "detail_error", message: detailError });
+  }
+
+  let content;
+  if (message) {
+    const from = message.head_from || message.from || {};
+    const fromAddr = String(from.mail_address || "").trim();
+    const fromName = String(from.name || "").trim();
+    const firstTo = Array.isArray(message.to)
+      ? message.to.find((item) => item && item.mail_address) : null;
+    const displayMailAddress = eventMailAddress || configuredMailAddress || storedMailAddress ||
+      String((firstTo && firstTo.mail_address) || "").trim() || "当前授权邮箱";
+    const skipSelf = String((env && env.FEISHU_MAIL_SKIP_SELF) || "").trim() === "1";
+    if (feishuIsIgnoredSender(fromAddr, displayMailAddress, settings.ignoreSenders, skipSelf)) {
+      workerLog("info", "feishu_mail", { status: "ignored_sender" });
+      return;
+    }
+    const plainText = feishuDecodeBody(message.body_plain_text);
+    const htmlText = feishuStripHtml(feishuDecodeBody(message.body_html));
+    const plain = plainText || htmlText || message.body_preview || "";
+    content = buildFeishuMailSummary({
+      mailAddress: displayMailAddress,
+      subject: message.subject || "",
+      fromName,
+      fromAddr,
+      dateMs: message.internal_date,
+      attachments: Array.isArray(message.attachments) ? message.attachments.length : 0,
+      summary: feishuCollapseText(plain).slice(0, FEISHU_SUMMARY_CHARS),
+    });
+  } else {
+    // Detail lookup failed: still notify, without sender/subject.
+    const hint = /no user token stored|refresh_token/i.test(detailError)
+      ? "\n> 飞书用户授权缺失或已过期，请重新打开 /feishu/oauth/start 授权。"
+      : "";
+    content = feishuTruncateBytes(
+      "**📧 新邮件**\n> 收件人：" +
+      feishuCollapseText(eventMailAddress || configuredMailAddress || storedMailAddress || "当前授权邮箱") +
+      "\n> 邮件详情获取失败，请到飞书邮箱查看。" + hint, WECOM_MARKDOWN_MAX_BYTES);
+  }
+
+  try {
+    await sendWecomMarkdown(env, content);
+  } catch (e) {
+    workerLog("error", "feishu_mail", { status: "wecom_error", message: String((e && e.message) || e) });
+    return;
+  }
+  workerLog("info", "feishu_mail", { status: "sent", detail: message ? "full" : "fallback" });
+}
+
 function jsonError(status, message, origin) {
   return new Response(JSON.stringify({ error: message }), {
     status,
@@ -959,9 +1859,15 @@ export default {
     const beijing_date = beijingDate(controller.scheduledTime);
     if (hour === REMINDER_BEIJING_HOUR) {
       workerLog("info", "scheduled_reminder", { status: "started", beijing_date });
-      ctx.waitUntil(dispatchGitHub(env, GH_REMINDER_DISPATCH_EVENT, {
-        scheduled: true, beijing_date,
-      }));
+      // Keep Feishu's single-use refresh token rotating even during long
+      // periods with no incoming mail. Keepalive failure must not block the
+      // existing life-reminder dispatch.
+      ctx.waitUntil(Promise.allSettled([
+        dispatchGitHub(env, GH_REMINDER_DISPATCH_EVENT, {
+          scheduled: true, beijing_date,
+        }),
+        feishuKeepaliveUserToken(env),
+      ]));
       return;
     }
     if (hour === ANNUAL_BEIJING_HOUR) {
@@ -1033,11 +1939,36 @@ export default {
       return handleWeComBot(request, env, ctx);
     }
 
+    // Feishu mailbox event callback: authenticated by Feishu's signature.
+    if (pathname === FEISHU_MAIL_PATH) {
+      return handleFeishuMail(request, env, ctx);
+    }
+
+    // Feishu user-identity OAuth setup (one-time browser flow).
+    if (pathname === FEISHU_OAUTH_START_PATH) {
+      if (request.method !== "GET") return feishuJsonResponse({ error: "Method not allowed" }, 405);
+      return handleFeishuOAuthStart(request, env);
+    }
+    if (pathname === FEISHU_OAUTH_CALLBACK_PATH) {
+      if (request.method !== "GET") return feishuJsonResponse({ error: "Method not allowed" }, 405);
+      return handleFeishuOAuthCallback(request, env);
+    }
+    if (pathname === FEISHU_SUBSCRIBE_PATH) {
+      if (request.method !== "POST") return feishuJsonResponse({ error: "Method not allowed" }, 405);
+      return handleFeishuSubscribe(request, env);
+    }
+    if (pathname === FEISHU_SUBSCRIPTION_STATUS_PATH) {
+      if (request.method !== "GET") return feishuJsonResponse({ error: "Method not allowed" }, 405);
+      return handleFeishuSubscriptionStatus(request, env);
+    }
+
     // CORS preflight.
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: corsHeaders(origin) });
     }
-    if (request.method !== "POST") {
+    const allowReadOnlySettingsGet =
+      pathname === FEISHU_SETTINGS_PATH && request.method === "GET";
+    if (request.method !== "POST" && !allowReadOnlySettingsGet) {
       return jsonError(405, "Method not allowed", origin);
     }
 
@@ -1096,6 +2027,10 @@ export default {
 
     if (pathname === DEEPSEEK_ANTHROPIC_PATH) {
       return handleDeepSeekAnthropic(request, env, ctx, origin);
+    }
+
+    if (pathname === FEISHU_SETTINGS_PATH) {
+      return handleFeishuSettings(request, env, origin);
     }
 
     if (pathname !== DEEPSEEK_CHAT_PATH && pathname !== "/" &&

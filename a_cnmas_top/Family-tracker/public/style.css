@@ -314,6 +314,19 @@ details.collapsible-guide { padding-top: 8px; padding-bottom: 8px; }
 .hidden-row:last-child { border-bottom: none; }
 .hidden-row-actions { display: flex; gap: 6px; flex: 0 0 auto; }
 .hidden-row-actions .btn-mini { margin-right: 0; }
+.feishu-ignore-manager {
+  margin: 8px 0; padding: 10px; border: 1px solid #dbe4f0; border-radius: 8px;
+  background: #fff;
+}
+.feishu-ignore-add { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.feishu-ignore-add input {
+  flex: 1 1 220px; min-width: 0; padding: 6px 8px;
+  border: 1px solid var(--border); border-radius: 6px; font-size: 13px;
+}
+.feishu-ignore-add .btn-mini { margin-right: 0; flex: 0 0 auto; }
+.feishu-ignore-status { margin-top: 6px; font-size: 12px; min-height: 1em; }
+.feishu-ignore-status.ok { color: #166534; }
+.feishu-ignore-status.error { color: #b91c1c; }
 .form-actions {
   grid-column: 1 / -1;
   display: flex;
@@ -1670,6 +1683,9 @@ details.stk-subaccounts { padding-top: 0; border-top: 0; margin-top: 14px; }
 details.stk-subaccounts[open] > .stk-subaccounts-summary::before { content: "▾"; }
 .stk-subaccounts-summary h3 { margin: 0; font-size: 14px; font-weight: 600; color: #444; line-height: 1.4; }
 .stk-subaccounts-body { padding-top: 8px; }
+details.stk-subaccount-guide { padding-top: 0; padding-bottom: 8px; }
+details.stk-subaccount-guide > summary { padding: 0; }
+details.stk-subaccount-guide .stk-subaccounts-body { padding-top: 4px; }
 .stk-subaccounts-head { display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin-bottom: 8px; }
 .stk-subaccounts-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
 .stk-subaccounts-head h3 { margin: 0; font-size: 14px; font-weight: 600; color: #444; line-height: 1.4; }

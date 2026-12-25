@@ -150,6 +150,25 @@ See `DEPLOY.md` for the required secrets and test steps.
 - **Append-oriented:** normal adds rewrite only the small current-month file.
   Editing/deleting an old record rewrites the larger archive (rare).
 
+## Feishu mailbox → Enterprise WeChat notifications
+
+Handled by `api.cnmas.top` (`tools/deepseek-worker.js`): the Feishu “收信通知”
+event (`mail.user_mailbox.event.message_received_v1`) is sent by a self-built
+app to `POST /feishu/mail-webhook`; the Worker fetches a message summary and
+pushes it to Enterprise WeChat. Only a summary is sent (mailbox, sender,
+subject, Beijing time, attachment count, ~200-char preview); self-sent mail is
+notified by default (set `FEISHU_MAIL_SKIP_SELF=1` to skip). The event is a
+user-identity subscription, so the Worker keeps an OAuth `user_access_token` /
+`refresh_token` in KV (one-time authorization at `/feishu/oauth/start`) and
+refreshes it automatically, including a daily 04:00 Beijing keepalive when no
+mail arrives. The OAuth callback also performs the required Mail
+business-domain subscription (`user_mailboxes/me/event/subscribe`, event type
+1); adding the event in the developer console alone is not sufficient. The
+ignore-sender list is edited in **家庭支出 → 设置 → 飞书邮箱 →
+企业微信通知**, saved to `feishu-mail-settings.json` in the shared extra folder,
+and mirrored to the Worker's private Cloudflare KV (`FEISHU_MAIL_KV`). See
+`DEPLOY.md` for the Feishu app and Worker setup.
+
 ## Video compression (MOV and MP4)
 
 Blog and forum videos (up to 350 MB) are uploaded to the BlogTracker OneDrive

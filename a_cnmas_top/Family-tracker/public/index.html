@@ -88,7 +88,7 @@
   <link rel="stylesheet" href="style.css?v=135" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
   <noscript><link rel="stylesheet" href="style.css?v=135" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
-  <link rel="preload" href="app.js?v=ddcc6571" as="script" />
+  <link rel="preload" href="app.js?v=0630429e" as="script" />
 </head>
 <body>
   <header class="topbar">
@@ -364,6 +364,39 @@
             <li>填写参数：<code>year</code> 填要总结的年份（如 <code>2026</code>；留空默认北京时间去年）；<code>force</code> 仅在重新生成已存在的年度总结时勾选；<code>dry_run</code> 只校验数据与渲染，不写入 OneDrive。</li>
             <li>点击 <b>Run workflow</b> 并等待完成；成功后企业微信会收到通知，博客中出现该年度总结，可在「博客」中继续编辑。</li>
           </ol>
+          </div>
+        </details>
+        <details class="secret-guide collapsible-guide feishu-mail-guide" id="feishuMailGuide">
+          <summary><h4>飞书邮箱 → 企业微信通知</h4></summary>
+          <div class="collapsible-guide-body">
+          <p>飞书邮箱收到新邮件时，通过飞书自建应用把「收信通知」事件推送到 <code>api.cnmas.top</code> 的 Worker，Worker 读取邮件摘要后推送到企业微信群机器人。</p>
+          <p><b>只推送摘要</b>：收件邮箱、发件人、主题、北京时间、附件数量、正文前约 200 字。默认自己发给自己的邮件也会推送；如需跳过，在 Worker 变量中设置 <code>FEISHU_MAIL_SKIP_SELF=1</code>。</p>
+          <p><b>飞书开放平台配置：</b></p>
+          <ol>
+            <li>在 <code>open.feishu.cn/app</code> 创建企业自建应用，记录 App ID 和 App Secret。</li>
+            <li>权限管理（用户身份）添加：<code>offline_access</code>、<code>mail:event</code>（订阅邮箱相关事件）、<code>mail:user_mailbox.message:readonly</code>、<code>mail:user_mailbox.message.address:read</code>、<code>mail:user_mailbox.message.body:read</code>、<code>mail:user_mailbox.message.subject:read</code>。</li>
+            <li>安全设置 → 重定向 URL 添加 <code>https://api.cnmas.top/feishu/oauth/callback</code>。</li>
+            <li>事件与回调 → 事件配置：订阅方式选「将事件发送至开发者服务器」，请求地址填 <code>https://api.cnmas.top/feishu/mail-webhook</code>，开启加密并记录 Verification Token 与 Encrypt Key。</li>
+            <li>添加事件「收信通知」：<code>mail.user_mailbox.event.message_received_v1</code>（只能选用户身份订阅）。</li>
+            <li>版本管理与发布中创建版本并提交审核发布。</li>
+          </ol>
+          <p><b>Worker 配置（Cloudflare 控制台）：</b></p>
+          <ul>
+            <li>Secrets / Variables：<code>FEISHU_APP_ID</code>、<code>FEISHU_APP_SECRET</code>、<code>FEISHU_VERIFY_TOKEN</code>、<code>FEISHU_ENCRYPT_KEY</code>；可选 <code>FEISHU_OAUTH_SECRET</code>（保护授权入口）、<code>FEISHU_MAIL_USER</code>（只允许该飞书邮箱/open_id 授权）；企业微信复用已有 <code>QY_WECHAT_API_KEY</code>。</li>
+            <li>KV 绑定：变量名 <code>FEISHU_MAIL_KV</code>，绑定一个新建的 KV Namespace（保存忽略发件人镜像、授权 state、用户 token）。</li>
+            <li>一次性授权及专项订阅：部署后在浏览器打开 <code>https://api.cnmas.top/feishu/oauth/start?key=&lt;FEISHU_OAUTH_SECRET&gt;</code>，用飞书账号同意授权。Worker 会继续调用邮箱业务域的专项接口，以 <code>me</code> 和 <code>event_type=1</code> 订阅邮件事件；页面显示「授权和邮箱事件订阅成功」才算完成。之后 Worker 会自动刷新 user_access_token；若 refresh_token 过期或被撤销，重新打开该链接。</li>
+            <li>用户身份事件可能不带 <code>mail_address</code>；Worker 会自动用邮箱 ID <code>me</code> 读取详情，并从邮件收件人字段显示实际主地址或别名，通常无需配置 <code>FEISHU_MAIL_ADDRESS</code>。</li>
+          </ul>
+          <p><b>忽略的发件人</b>（支持完整邮箱如 <code>a@b.com</code>，或整个域名如 <code>@example.com</code>；命中后不推送企业微信）：</p>
+          <div class="feishu-ignore-manager">
+            <div class="feishu-ignore-add">
+              <input type="text" id="feishuIgnoreInput" placeholder="输入要忽略的发件人邮箱或 @域名" autocomplete="off" />
+              <button type="button" class="btn btn-mini" id="feishuIgnoreAddBtn">添加</button>
+            </div>
+            <div id="feishuIgnoreList"></div>
+            <div id="feishuIgnoreStatus" class="muted feishu-ignore-status"></div>
+          </div>
+          <p class="muted">列表保存在 OneDrive 共享文件夹的 <code>feishu-mail-settings.json</code>，保存后同步到 Worker 的 KV 私有镜像（不写入 GitHub 仓库）。</p>
           </div>
         </details>
       </div>
@@ -832,8 +865,9 @@
           </div>
         </details>
 
-        <div class="cat-manager">
-          <h3>虚拟子账户说明</h3>
+        <details class="cat-manager stk-subaccount-guide">
+          <summary class="stk-subaccounts-summary"><h3>虚拟子账户说明</h3></summary>
+          <div class="stk-subaccounts-body">
           <p class="muted mini">虚拟子账户是真实交易账户里的「名义资金划分」（例如「父母养老」挂在「88主账户」下），不改变真实账户的交易、持仓、已实现收益和家庭收入归属。子账户的新增/编辑/删除、转入/转出/调整流水和余额查看都在本设置页完成；持仓页只保留账户卡片上的子账户汇总和持仓列表的「子账户」列；要划分某笔交易，在新建或编辑交易时选择虚拟子账户即可。</p>
           <ul class="muted mini">
             <li><b>账面余额</b> = 累计转入 − 累计转出 ± 累计调整；转入/转出/调整只改子账户的名义台账，不会写入、扣减或修改主账户的任何交易。</li>
@@ -841,7 +875,8 @@
             <li>与账面余额是两个独立数字，不强制相加。子账户定义和流水保存在 OneDrive 的 <code>stock-subaccounts.json</code>，交易的子账户标签存在 <code>stock-records.json</code> 的 <code>subAccountId</code> 字段。</li>
             <li><b>可用金额</b> = 账面余额 − 关联持仓成本。买入时如果选择了虚拟子账户，本次买入总成本不能超过该子账户的可用金额，否则会阻止保存并提示还差多少；卖出/股息不校验。卖出后持仓成本减少，可用金额会自动回升。</li>
           </ul>
-        </div>
+          </div>
+        </details>
         <div class="cat-manager">
           <h3>佣金 / 费率设置</h3>
            <p class="muted mini">费率为小数（0.0001 = 万一）；最低佣金为元。修改后只影响之后新增的交易，历史记录不变。基金（51/15 开头）仅收佣金，无印花税和过户费。</p>
@@ -2921,6 +2956,6 @@
 <script defer src="solarlunar.min.js"></script>
 <script defer src="reminder-dates.js?v=2"></script>
 <script defer src="page-refresh.js?v=3"></script>
-<script defer src="app.js?v=ddcc6571" onerror="StartupTiming.scriptsFailed()"></script>
+<script defer src="app.js?v=0630429e" onerror="StartupTiming.scriptsFailed()"></script>
 </body>
 </html>

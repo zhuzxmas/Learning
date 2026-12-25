@@ -200,6 +200,101 @@ proceeds/cost basis; buys show “—”, and deletes show the reversed realized
 amount. HK stocks also show the HK$ price, the exchange rate, and the CNY
 amount. Redeploy `tools/deepseek-worker.js` after changing this route.
 
+## Feishu mailbox → Enterprise WeChat notifications
+
+Feishu Mail's “收信通知” event (`mail.user_mailbox.event.message_received_v1`) is
+sent by a Feishu self-built app to `POST https://api.cnmas.top/feishu/mail-webhook`.
+The Worker verifies the signature, decrypts the event, acknowledges immediately,
+fetches the message (with the stored `user_access_token`), and posts a markdown
+digest to the same Enterprise WeChat group robot (`QY_WECHAT_API_KEY`). Only a summary is sent:
+mailbox, sender, subject, Beijing time, attachment count, and the first ~200
+characters of the plain-text body. Mail sent to yourself is skipped.
+
+### Feishu open platform
+
+1. Create a self-built app at `open.feishu.cn/app`; note its App ID / App Secret.
+2. Permissions: `mail:user_mailbox.message:readonly`,
+   `mail:user_mailbox.message.address:read`, `mail:user_mailbox.message.body:read`,
+   `mail:user_mailbox.message.subject:read`.
+3. Events & callbacks → event configuration: subscription mode “send events to
+   developer server”, request URL `https://api.cnmas.top/feishu/mail-webhook`,
+   enable encryption and note the Verification Token and Encrypt Key.
+4. Add the event `mail.user_mailbox.event.message_received_v1`.
+5. Create and publish an app version; authorize the target mailbox in the mail
+   data-permission settings.
+
+### Worker secrets / bindings
+
+| Name | Type | Value |
+| --- | --- | --- |
+| `FEISHU_APP_ID` | Variable | Self-built app App ID |
+| `FEISHU_APP_SECRET` | Secret | Self-built app App Secret |
+| `FEISHU_VERIFY_TOKEN` | Secret | Event Verification Token |
+| `FEISHU_ENCRYPT_KEY` | Secret | Event Encrypt Key |
+| `FEISHU_OAUTH_SECRET` | Secret (optional) | Protects `/feishu/oauth/start` (`?key=...`) |
+| `FEISHU_MAIL_USER` | Secret (recommended) | Feishu mailbox / open_id allowed to authorize (comma-separated) |
+| `FEISHU_MAIL_KV` | KV binding | KV namespace: ignore-sender mirror, OAuth state, user token |
+
+Optional Variables: `FEISHU_MAIL_ADDRESS` (fallback mailbox id when the event
+carries none) and `FEISHU_MAIL_SKIP_SELF=1` (skip mail you sent to yourself;
+by default such mail is notified).
+
+### One-time user authorization (user-identity subscription)
+
+This event is subscribed as a **user** event (`user_access_token`). In the
+Feishu console add `offline_access` (it returns `refresh_token`) and
+`mail:event` (订阅邮箱相关事件 — without it Feishu does not push the mailbox
+event to a user-identity subscriber), and add
+`https://api.cnmas.top/feishu/oauth/callback` to 安全设置 → 重定向 URL. Publish a new
+app version after adding permissions/events, then, after deploying the Worker,
+open in a browser:
+
+```
+https://api.cnmas.top/feishu/oauth/start?key=<FEISHU_OAUTH_SECRET>
+```
+
+Approve the consent screen. The Worker exchanges the code for
+`user_access_token` + `refresh_token`, stores them in `FEISHU_MAIL_KV`
+(`feishu-user-token`, with the mailbox address from `user_info`), then calls
+`POST /open-apis/mail/v1/user_mailboxes/me/event/subscribe` with
+`{"event_type":1}` and verifies it through the matching `event/subscription`
+API. The page must show “授权和邮箱事件订阅成功”. This business-domain
+subscription is required in addition to the standard event configuration;
+without it Feishu produces no event log or webhook POST. On later events the
+Worker refreshes the access token when needed and
+writes the rotated (single-use) `refresh_token` back to KV. If the refresh
+token expires or is revoked, open the start URL again. A missing token still
+sends a short “邮件详情获取失败” notice with a re-authorization hint.
+
+The existing daily 04:00 Beijing Worker cron also runs a token keepalive. When
+the short-lived access token has expired, it redeems the current single-use
+refresh token and atomically stores the new access/refresh pair in KV. This
+keeps authorization alive during long periods with no incoming mail. Feishu
+may still require full user re-authorization after its maximum authorization
+period (currently documented as up to 365 days).
+
+The default mailbox id `me` covers the authorized user's mailbox (including
+normal aliases). For unusual setups, set `FEISHU_MAIL_ADDRESSES` to explicit
+comma-separated mailbox ids. Protected diagnostics are available at
+`GET /feishu/mail/subscription-status?key=<FEISHU_OAUTH_SECRET>`; to retry the
+special subscription without re-authorizing, send `POST` to
+`/feishu/mail/subscribe?key=<FEISHU_OAUTH_SECRET>`.
+
+User-identity event payloads may omit `mail_address`. The Worker then retrieves
+the message through mailbox id `me` and uses the first address in the message's
+`to` field for the notification display. `FEISHU_MAIL_ADDRESS` is therefore not
+normally required.
+
+### Ignore senders
+
+The editable list lives in the shared OneDrive folder as
+`feishu-mail-settings.json` (`{"version":1,"ignore_senders":[...]}`), managed
+from **家庭支出 → 设置 → 飞书邮箱 → 企业微信通知**. Rules are full addresses
+(`a@b.com`) or domain suffixes (`@example.com`). After saving to OneDrive the
+SPA mirrors the list to the Worker via `POST /feishu-mail-settings`, which
+stores it in the `FEISHU_MAIL_KV` namespace (`feishu-mail-settings` key). Nothing
+is written to the public GitHub repository.
+
 ## Life reminder daily job — email + Enterprise WeChat
 
 `automation/reminders_daily.py` reads `reminders.json` from the shared extra

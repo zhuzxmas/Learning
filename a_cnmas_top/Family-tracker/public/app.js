@@ -133,6 +133,7 @@ const HEALTH_WEIGHT_FILE = "health-weight.json";
 const HEALTH_BP_FILE = "health-bp.json";
 const REMINDERS_FILE = "reminders.json";
 const REMINDER_SETTINGS_FILE = "reminder-settings.json";
+const FEISHU_MAIL_SETTINGS_FILE = "feishu-mail-settings.json";
 const REMINDER_CATEGORIES_FILE = "reminder-categories.json";
 const INFORMATION_LINKS_FILE = "information-links.json";
 
@@ -305,6 +306,10 @@ const els = {
   tabSettingsBtn: $("tabSettingsBtn"),
   tabSettings: $("tabSettings"),
   hiddenList: $("hiddenList"),
+  feishuIgnoreInput: $("feishuIgnoreInput"),
+  feishuIgnoreAddBtn: $("feishuIgnoreAddBtn"),
+  feishuIgnoreList: $("feishuIgnoreList"),
+  feishuIgnoreStatus: $("feishuIgnoreStatus"),
   amount: $("amount"),
   date: $("date"),
   note: $("note"),
@@ -1541,6 +1546,7 @@ async function onSignedIn() {
   // Reminders are independent from the visible mode. Load them silently in the
   // background so opening 支出 never waits for or shows blog loading status.
   if (!deepLink) blogLoadCommentRemindersSilently();
+  feishuMailLoadSilently();
   if (deepLink) await openDeepLink(deepLink);
 }
 
@@ -3417,7 +3423,11 @@ function switchTab(name) {
       }
     });
   }
-  if (name === "settings") { renderHiddenList(); }
+  if (name === "settings") {
+    renderHiddenList();
+    renderFeishuIgnoreList();
+    getToken().then(loadFeishuMailSettings).catch((e) => console.warn("feishu mail settings:", e));
+  }
   if (mode === "spending") {
     if (name === "list" && spendingTodayJumpPending && spendingLoaded &&
         scrollSpendingToTodayOnce()) {
@@ -3464,6 +3474,7 @@ function wireEvents() {
   }
   if (els.tabChartBtn) els.tabChartBtn.onclick = () => switchTab("chart");
   if (els.tabSettingsBtn) els.tabSettingsBtn.onclick = () => switchTab("settings");
+  wireFeishuMailSettings();
   if (els.chartYear) els.chartYear.onchange = () => { chartYearVal = els.chartYear.value; renderChart(); };
 
   els.addICat.onclick = () => addCategory(1);
@@ -11306,6 +11317,176 @@ function medWireEvents() {
   };
   els.medShowAllBtn.onclick = () => { medShowAll = !medShowAll; medRender(); };
   els.medChartYear.onchange = () => { medChartYearVal = els.medChartYear.value; medRenderChart(); };
+}
+
+/* ========================================================================= *
+ *        FEISHU MAIL -> WECOM: ignore-sender settings (OneDrive + KV)       *
+ *   Editable copy: feishu-mail-settings.json in the shared extra folder.    *
+ *   Private Worker mirror: KV (FEISHU_MAIL_KV) via api.cnmas.top.           *
+ * ========================================================================= */
+let feishuMailIgnore = [];
+let feishuMailSettingsEtag = null;
+let feishuMailSettingsLoaded = false;
+let feishuMailSettingsSaving = false;
+
+function feishuMailNormalizeRule(value) {
+  const rule = String(value || "").trim().toLowerCase();
+  if (!rule || rule.length > 254) return "";
+  if (rule.startsWith("@")) {
+    return /^@[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}$/.test(rule) ? rule : "";
+  }
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rule) ? rule : "";
+}
+function feishuMailNormalizeList(list) {
+  const out = [];
+  for (const item of Array.isArray(list) ? list : []) {
+    const rule = feishuMailNormalizeRule(item);
+    if (rule && !out.includes(rule)) out.push(rule);
+  }
+  return out;
+}
+function feishuMailSetIgnoreStatus(text, kind) {
+  if (!els.feishuIgnoreStatus) return;
+  els.feishuIgnoreStatus.textContent = text || "";
+  els.feishuIgnoreStatus.classList.toggle("error", kind === "error");
+  els.feishuIgnoreStatus.classList.toggle("ok", kind === "ok");
+}
+function renderFeishuIgnoreList() {
+  if (!els.feishuIgnoreList) return;
+  els.feishuIgnoreList.innerHTML = "";
+  if (!feishuMailIgnore.length) {
+    els.feishuIgnoreList.innerHTML = '<p class="muted">暂无忽略的发件人。</p>';
+    return;
+  }
+  for (const rule of feishuMailIgnore) {
+    const row = document.createElement("div");
+    row.className = "hidden-row";
+    const span = document.createElement("span");
+    span.textContent = rule;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn-mini";
+    btn.textContent = "删除";
+    btn.disabled = feishuMailSettingsSaving;
+    btn.onclick = () => removeFeishuMailIgnore(rule);
+    row.appendChild(span);
+    row.appendChild(btn);
+    els.feishuIgnoreList.appendChild(row);
+  }
+}
+async function feishuMailSyncWorker(token, list) {
+  const res = await fetch(CHAT_API_URL + "/feishu-mail-settings", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ ignore_senders: list }),
+  });
+  let data = null;
+  try { data = await res.json(); } catch { data = null; }
+  if (!res.ok || !data || !data.ok) {
+    throw new Error((data && (data.error || data.message)) || ("同步失败：" + res.status));
+  }
+  return feishuMailNormalizeList(data.ignore_senders);
+}
+async function loadFeishuMailSettings(token) {
+  if (feishuMailSettingsLoaded) return;
+  try {
+    await xtResolveFolder(token);
+    const r = await xtReadJson(token, FEISHU_MAIL_SETTINGS_FILE);
+    feishuMailSettingsEtag = r.etag;
+    if (r.data && Array.isArray(r.data.ignore_senders)) {
+      feishuMailIgnore = feishuMailNormalizeList(r.data.ignore_senders);
+      feishuMailSettingsLoaded = true;
+    } else {
+      // First run: seed from the Worker's KV mirror so existing ignores carry
+      // over, then write the seeded copy into OneDrive.
+      feishuMailIgnore = [];
+      try {
+        const res = await fetch(CHAT_API_URL + "/feishu-mail-settings", {
+          headers: { Authorization: "Bearer " + token },
+          cache: "no-store",
+        });
+        const data = res.ok ? await res.json() : null;
+        feishuMailIgnore = feishuMailNormalizeList(data && data.ignore_senders);
+      } catch (e) { console.warn("feishu mail settings seed:", e); }
+      feishuMailSettingsLoaded = true;
+      if (feishuMailIgnore.length) {
+        try {
+          feishuMailSettingsEtag = await xtWriteJson(
+            token, FEISHU_MAIL_SETTINGS_FILE,
+            () => ({ version: 1, ignore_senders: feishuMailIgnore, updatedAt: new Date().toISOString() }),
+            feishuMailSettingsEtag);
+        } catch (e) { console.warn("feishu mail settings seed write:", e); }
+      }
+    }
+    renderFeishuIgnoreList();
+    feishuMailSetIgnoreStatus("");
+  } catch (e) {
+    console.warn("feishu mail settings:", e);
+    renderFeishuIgnoreList();
+    feishuMailSetIgnoreStatus("忽略列表载入失败：" + (e.message || e), "error");
+  }
+}
+function feishuMailLoadSilently() {
+  getToken().then(loadFeishuMailSettings).catch((e) => console.warn("feishu mail settings:", e));
+}
+async function saveFeishuMailIgnoreList(nextList) {
+  if (feishuMailSettingsSaving) return;
+  feishuMailSettingsSaving = true;
+  renderFeishuIgnoreList();
+  feishuMailSetIgnoreStatus("正在保存…");
+  const token = await getToken();
+  try {
+    await xtResolveFolder(token);
+    const list = feishuMailNormalizeList(nextList);
+    feishuMailSettingsEtag = await xtWriteJson(
+      token, FEISHU_MAIL_SETTINGS_FILE,
+      () => ({ version: 1, ignore_senders: list, updatedAt: new Date().toISOString() }),
+      feishuMailSettingsEtag,
+      (fresh) => {
+        if (fresh && Array.isArray(fresh.ignore_senders)) {
+          feishuMailIgnore = feishuMailNormalizeList(fresh.ignore_senders);
+        }
+      });
+    feishuMailIgnore = list;
+    renderFeishuIgnoreList();
+    try {
+      feishuMailIgnore = await feishuMailSyncWorker(token, list);
+      renderFeishuIgnoreList();
+      feishuMailSetIgnoreStatus("已保存并同步到通知服务。", "ok");
+    } catch (syncErr) {
+      feishuMailSetIgnoreStatus(
+        "已保存到 OneDrive，但通知服务同步失败：" + (syncErr.message || syncErr), "error");
+    }
+  } catch (e) {
+    feishuMailSetIgnoreStatus("保存失败：" + (e.message || e), "error");
+  } finally {
+    feishuMailSettingsSaving = false;
+    renderFeishuIgnoreList();
+  }
+}
+async function addFeishuMailIgnore() {
+  if (!els.feishuIgnoreInput) return;
+  const rule = feishuMailNormalizeRule(els.feishuIgnoreInput.value);
+  if (!rule) {
+    feishuMailSetIgnoreStatus("请输入正确的邮箱（如 a@b.com）或域名（如 @example.com）。", "error");
+    return;
+  }
+  if (feishuMailIgnore.includes(rule)) {
+    feishuMailSetIgnoreStatus("该发件人已在忽略列表中。", "error");
+    return;
+  }
+  els.feishuIgnoreInput.value = "";
+  await saveFeishuMailIgnoreList(feishuMailIgnore.concat(rule));
+}
+async function removeFeishuMailIgnore(rule) {
+  await saveFeishuMailIgnoreList(feishuMailIgnore.filter((item) => item !== rule));
+}
+function wireFeishuMailSettings() {
+  if (!els.feishuIgnoreAddBtn) return;
+  els.feishuIgnoreAddBtn.onclick = addFeishuMailIgnore;
+  els.feishuIgnoreInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); addFeishuMailIgnore(); }
+  });
 }
 
 /* ========================================================================= *
