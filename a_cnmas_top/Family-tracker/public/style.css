@@ -364,6 +364,7 @@ details.collapsible-guide { padding-top: 8px; padding-bottom: 8px; }
   color: #fff; background: rgba(31, 41, 55, .94); border-radius: 8px;
   font-size: 12px; line-height: 1.5; white-space: pre-line; box-shadow: 0 6px 18px rgba(0,0,0,.18);
 }
+.period-scroll-hint { display: none; color: #64748b; font-size: 12px; text-align: center; margin: -4px 0 6px; }
 .period-import-text { width: 100%; min-height: 220px; font-family: ui-monospace, Consolas, monospace; }
 .period-import-summary { margin: 10px 0; }
 .hp-filter-bar { margin: 10px 0; }
@@ -388,8 +389,16 @@ details.collapsible-guide { padding-top: 8px; padding-bottom: 8px; }
   .period-chart-tooltip { width: min(190px, calc(100% - 16px)); }
 }
 @media (max-width: 600px) and (orientation: portrait) {
-  .period-scatter-wrap { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; }
-  .period-scatter { width: 720px; max-width: none; min-width: 720px; height: 300px; min-height: 300px; }
+  /* Combined selectors intentionally outrank the generic .line-chart-wrap and
+     .line-chart rules declared later in this stylesheet. */
+  .line-chart-wrap.period-scatter-wrap {
+    overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y;
+  }
+  .line-chart.period-scatter {
+    width: 720px; max-width: none; min-width: 720px; height: 300px; min-height: 300px;
+  }
+  .period-scroll-hint { display: block; }
 }
 .form-actions {
   grid-column: 1 / -1;

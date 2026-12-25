@@ -64,6 +64,7 @@ assert.ok(html.includes('id="hpRange"'));
 assert.ok(html.includes('class="period-range-top"'));
 assert.ok(html.includes('<option value="3y" selected>近 3 年</option>'));
 assert.ok(html.includes('id="hpChartTooltip"'));
+assert.ok(html.includes("← 左右滑动查看完整图表 →"));
 assert.ok(!html.includes('id="hpRangeLabel"'));
 assert.ok(html.includes('src="period-tracker.js?v=1"'));
 assert.ok(app.includes('const HEALTH_PERIOD_FILE = "health-period.json"'));
@@ -84,5 +85,8 @@ assert.ok(css.includes("var(--hp-tabs-height, 44px)"));
 assert.ok(css.includes("#hpSub > .tabs"));
 assert.ok(css.includes("@media (max-width: 600px) and (orientation: portrait)"));
 assert.ok(css.includes("min-width: 720px"));
+assert.ok(css.includes(".line-chart-wrap.period-scatter-wrap"));
+assert.ok(css.includes("-webkit-overflow-scrolling: touch"));
+assert.ok(css.includes(".line-chart.period-scatter"));
 
 console.log("period tracker tests passed");
