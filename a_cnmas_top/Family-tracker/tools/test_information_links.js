@@ -54,7 +54,7 @@ assert.doesNotMatch(css, /\.info-table \{ min-width: 520px; \}/);
 assert.match(css, /\.info-item-name \{ font-weight: 700; overflow-wrap: anywhere; word-break: break-word; \}/);
 assert.match(css, /\.info-item-link \{[^}]*white-space: normal;[^}]*overflow-wrap: anywhere;[^}]*word-break: break-all;/);
 assert.match(css, /\.info-table-wrap \{[^}]*max-width: 100%;[^}]*overflow-x: hidden;/);
-assert.match(html, /style\.css\?v=145/);
+assert.match(html, /style\.css\?v=146/);
 assert.match(css, /\.info-modal/);
 assert.doesNotMatch(css, /#modeInfoBtn:not\(\.active\)/);
 

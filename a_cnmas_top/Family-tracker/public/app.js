@@ -980,6 +980,7 @@ const els = {
   hpStats: $("hpStats"), hpChartSvg: $("hpChartSvg"), hpChartLegend: $("hpChartLegend"), hpChartEmpty: $("hpChartEmpty"),
   hpRange: $("hpRange"), hpCustomRange: $("hpCustomRange"), hpRangeStart: $("hpRangeStart"),
   hpRangeEnd: $("hpRangeEnd"), hpYAxis: $("hpYAxis"), hpChartTooltip: $("hpChartTooltip"),
+  hpFullscreenBtn: $("hpFullscreenBtn"),
   hpImportText: $("hpImportText"), hpImportOverwrite: $("hpImportOverwrite"),
   hpImportPreviewBtn: $("hpImportPreviewBtn"), hpImportSaveBtn: $("hpImportSaveBtn"),
   hpImportSummary: $("hpImportSummary"), hpImportPreview: $("hpImportPreview"), hpImportBody: $("hpImportBody"),
@@ -14593,6 +14594,49 @@ function hpRangeChanged() {
   hpRenderStats();
 }
 
+function hpApplyFullscreen(on) {
+  els.hpTabChart.classList.toggle("period-chart-fullscreen", !!on);
+  document.body.classList.toggle("period-chart-fullscreen-open", !!on);
+  els.hpFullscreenBtn.textContent = on ? "关闭" : "全屏";
+  els.hpFullscreenBtn.setAttribute("aria-pressed", on ? "true" : "false");
+  requestAnimationFrame(() => hpRenderStats());
+}
+
+function hpFullscreenElement() {
+  return document.fullscreenElement || document.webkitFullscreenElement || null;
+}
+
+function hpToggleFullscreen() {
+  const panel = els.hpTabChart;
+  const opening = !panel.classList.contains("period-chart-fullscreen");
+  if (!opening) {
+    hpApplyFullscreen(false);
+    const exit = document.exitFullscreen || document.webkitExitFullscreen;
+    if (hpFullscreenElement() && exit) {
+      try { const result = exit.call(document); if (result && result.catch) result.catch(() => {}); } catch {}
+    }
+    panel.dataset.nativeFullscreen = "0";
+    return;
+  }
+  hpApplyFullscreen(true);
+  const request = panel.requestFullscreen || panel.webkitRequestFullscreen;
+  if (!request) { panel.dataset.nativeFullscreen = "0"; return; }
+  panel.dataset.nativeFullscreen = "1";
+  try {
+    const result = request.call(panel);
+    if (result && result.catch) result.catch(() => { panel.dataset.nativeFullscreen = "0"; });
+  } catch { panel.dataset.nativeFullscreen = "0"; }
+}
+
+function hpFullscreenChanged() {
+  const panel = els.hpTabChart;
+  if (hpFullscreenElement() === panel) return;
+  if (panel.dataset.nativeFullscreen === "1") {
+    panel.dataset.nativeFullscreen = "0";
+    hpApplyFullscreen(false);
+  }
+}
+
 function hpScatterColor(days, median) {
   const delta = Math.abs(Number(days) - Number(median));
   if (delta <= 3) return "#d9468d";
@@ -14747,6 +14791,9 @@ function hpRenderStats() {
 }
 
 function hpSwitchTab(name) {
+  if (name !== "chart" && els.hpTabChart.classList.contains("period-chart-fullscreen")) {
+    hpToggleFullscreen();
+  }
   hpTab = name;
   const tabs = {
     list: { panel: els.hpTabList, btn: els.hpTabListBtn },
@@ -14885,6 +14932,14 @@ function heaWireEvents() {
   els.hpRange.onchange = hpRangeChanged;
   els.hpRangeStart.onchange = hpRenderStats;
   els.hpRangeEnd.onchange = hpRenderStats;
+  els.hpFullscreenBtn.onclick = hpToggleFullscreen;
+  document.addEventListener("fullscreenchange", hpFullscreenChanged);
+  document.addEventListener("webkitfullscreenchange", hpFullscreenChanged);
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && els.hpTabChart.classList.contains("period-chart-fullscreen") && !hpFullscreenElement()) {
+      hpApplyFullscreen(false);
+    }
+  });
   listFilterInit("hw");
   listFilterInit("hb");
 }
