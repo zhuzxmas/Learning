@@ -85,10 +85,10 @@
       }, 800);
     })();
   </script>
-  <link rel="stylesheet" href="style.css?v=142" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
-  <noscript><link rel="stylesheet" href="style.css?v=142" /></noscript>
+  <link rel="stylesheet" href="style.css?v=144" media="print" onload="this.media='all'; StartupTiming.stylesLoaded()" onerror="StartupTiming.stylesFailed()" />
+  <noscript><link rel="stylesheet" href="style.css?v=144" /></noscript>
   <link rel="preload" href="msal-browser.min.js" as="script" />
-  <link rel="preload" href="app.js?v=5869c1f2" as="script" />
+  <link rel="preload" href="app.js?v=ff80021d" as="script" />
 </head>
 <body>
   <header class="topbar">
@@ -2590,9 +2590,12 @@
           <div class="chart-header"><div class="chart-title"><div class="chart-title-year">周期间隔散点图</div></div></div>
           <div class="period-scroll-hint" aria-hidden="true">← 左右滑动查看完整图表 →</div>
           <div class="chart-cell">
-            <div class="line-chart-wrap period-scatter-wrap">
-              <svg id="hpChartSvg" class="line-chart period-scatter" preserveAspectRatio="xMidYMid meet"></svg>
-              <div id="hpChartTooltip" class="period-chart-tooltip hidden" role="status"></div>
+            <div class="period-chart-shell">
+              <svg id="hpYAxis" class="period-y-axis" preserveAspectRatio="none" aria-label="周期天数纵坐标"></svg>
+              <div class="line-chart-wrap period-scatter-wrap">
+                <svg id="hpChartSvg" class="line-chart period-scatter" preserveAspectRatio="xMidYMid meet"></svg>
+                <div id="hpChartTooltip" class="period-chart-tooltip hidden" role="status"></div>
+              </div>
             </div>
             <div class="line-legend" id="hpChartLegend"></div>
           </div>
@@ -3067,6 +3070,6 @@
 <script defer src="reminder-dates.js?v=2"></script>
 <script defer src="period-tracker.js?v=1"></script>
 <script defer src="page-refresh.js?v=3"></script>
-<script defer src="app.js?v=5869c1f2" onerror="StartupTiming.scriptsFailed()"></script>
+<script defer src="app.js?v=ff80021d" onerror="StartupTiming.scriptsFailed()"></script>
 </body>
 </html>

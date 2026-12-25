@@ -349,7 +349,17 @@ details.collapsible-guide { padding-top: 8px; padding-bottom: 8px; }
 .period-range-top select { width: clamp(190px, 32vw, 280px); }
 .period-range-controls select, .period-range-controls input { height: 38px; min-height: 38px; margin: 0; }
 .period-custom-range { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
-.period-scatter-wrap { position: relative; width: 100%; max-width: 100%; min-height: 330px; overflow: hidden; }
+.period-chart-shell { display: flex; align-items: stretch; width: 100%; max-width: 100%; min-width: 0; }
+.period-y-axis {
+  display: block; flex: 0 0 48px; width: 48px; height: 320px;
+  background: #fff; position: relative; z-index: 3;
+}
+.period-y-axis .lc-ylabel { fill: #98a2b3; font-size: 11px; text-anchor: end; }
+.period-y-axis-line, .period-y-tick { stroke: #cbd5e1; stroke-width: 1; }
+.line-chart-wrap.period-scatter-wrap {
+  position: relative; flex: 1 1 auto; width: auto; max-width: calc(100% - 48px);
+  min-width: 0; min-height: 330px; overflow: hidden;
+}
 .period-scatter { width: 100%; max-width: 100%; min-width: 0; min-height: 320px; }
 .period-point { cursor: pointer; stroke: #fff; stroke-width: 2; transition: r .15s ease, opacity .15s ease; }
 .period-point:hover, .period-point:focus { r: 7; opacity: .9; outline: none; }
@@ -357,6 +367,10 @@ details.collapsible-guide { padding-top: 8px; padding-bottom: 8px; }
 .period-median-label { fill: #9d3e76; font-size: 11px; text-anchor: end; }
 .period-month-shade { fill: #fff7fb; }
 .period-month-line { stroke: #eadde5; stroke-width: .8; }
+.period-point-date {
+  fill: #64748b; font-size: 10px; text-anchor: middle; pointer-events: none;
+  paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round;
+}
 .period-break-line { stroke: #94a3b8; stroke-width: 1.2; stroke-dasharray: 3 4; }
 .period-break-label { fill: #64748b; font-size: 10px; }
 .period-chart-tooltip {
@@ -386,6 +400,8 @@ details.collapsible-guide { padding-top: 8px; padding-bottom: 8px; }
   .period-custom-range input { flex: 1 1 130px; min-width: 0; }
   .period-scatter-wrap { width: 100%; min-height: 250px; overflow: hidden; }
   .period-scatter { width: 100%; min-width: 0; height: auto; min-height: 250px; }
+  .line-chart.period-scatter { height: 250px; min-height: 250px; }
+  .period-y-axis { height: 250px; }
   .period-chart-tooltip { width: min(190px, calc(100% - 16px)); }
 }
 @media (max-width: 600px) and (orientation: portrait) {
@@ -398,6 +414,7 @@ details.collapsible-guide { padding-top: 8px; padding-bottom: 8px; }
   .line-chart.period-scatter {
     width: 720px; max-width: none; min-width: 720px; height: 300px; min-height: 300px;
   }
+  .period-y-axis { height: 300px; }
   .period-scroll-hint { display: block; }
 }
 .form-actions {

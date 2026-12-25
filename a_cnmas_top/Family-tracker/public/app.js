@@ -979,7 +979,7 @@ const els = {
   hpEmptyHint: $("hpEmptyHint"), hpSearchInput: $("hpSearchInput"), hpClearFilterBtn: $("hpClearFilterBtn"),
   hpStats: $("hpStats"), hpChartSvg: $("hpChartSvg"), hpChartLegend: $("hpChartLegend"), hpChartEmpty: $("hpChartEmpty"),
   hpRange: $("hpRange"), hpCustomRange: $("hpCustomRange"), hpRangeStart: $("hpRangeStart"),
-  hpRangeEnd: $("hpRangeEnd"), hpChartTooltip: $("hpChartTooltip"),
+  hpRangeEnd: $("hpRangeEnd"), hpYAxis: $("hpYAxis"), hpChartTooltip: $("hpChartTooltip"),
   hpImportText: $("hpImportText"), hpImportOverwrite: $("hpImportOverwrite"),
   hpImportPreviewBtn: $("hpImportPreviewBtn"), hpImportSaveBtn: $("hpImportSaveBtn"),
   hpImportSummary: $("hpImportSummary"), hpImportPreview: $("hpImportPreview"), hpImportBody: $("hpImportBody"),
@@ -14607,28 +14607,30 @@ function hpShowScatterTooltip(circle, row, x, y, W, H) {
     (row.record.note ? `\n备注：${row.record.note}` : "");
   tooltip.classList.remove("hidden");
   const wrap = circle.closest(".period-scatter-wrap");
-  const rect = wrap.getBoundingClientRect();
-  const left = x / W * rect.width;
-  const top = y / H * rect.height;
-  tooltip.style.left = Math.max(8, Math.min(rect.width - 210, left + 10)) + "px";
+  const plotRect = circle.ownerSVGElement.getBoundingClientRect();
+  const left = x / W * plotRect.width;
+  const top = y / H * plotRect.height;
+  tooltip.style.left = Math.max(8, Math.min(plotRect.width - 210, left + 10)) + "px";
   tooltip.style.top = Math.max(8, top - 72) + "px";
 }
 
 function hpRenderScatter(rows, stats, range) {
   const svg = els.hpChartSvg;
+  const yAxis = els.hpYAxis;
   const valid = rows.filter((row) => row.days != null);
   els.hpChartEmpty.classList.toggle("hidden", valid.length > 0);
   els.hpChartTooltip.classList.add("hidden");
   els.hpChartLegend.innerHTML = "";
-  if (!valid.length) { svg.innerHTML = ""; return; }
-  const W = 760, H = 320, padL = 48, padR = 18, padT = 22, padB = 42;
+  if (!valid.length) { svg.innerHTML = ""; yAxis.innerHTML = ""; return; }
+  const W = 760, H = 320, padL = 8, padR = 18, padT = 22, padB = 42;
   svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  yAxis.setAttribute("viewBox", `0 0 48 ${H}`);
   const allDates = rows.map((row) => dateMs(row.record.date)).filter(Boolean);
   const rangeStart = dateMs(range && range.start);
   const rangeEnd = dateMs(range && range.end);
   let xMin = rangeStart || Math.min(...allDates);
   let xMax = rangeEnd || (rangeStart ? dateMs(todayStr()) : Math.max(...allDates));
-  if (!Number.isFinite(xMin) || !Number.isFinite(xMax)) { svg.innerHTML = ""; return; }
+  if (!Number.isFinite(xMin) || !Number.isFinite(xMax)) { svg.innerHTML = ""; yAxis.innerHTML = ""; return; }
   if (xMin === xMax) { xMin -= 30 * 86400000; xMax += 30 * 86400000; }
   const values = valid.map((row) => row.days);
   let yMin = Math.min(...values), yMax = Math.max(...values);
@@ -14638,6 +14640,7 @@ function hpRenderScatter(rows, stats, range) {
   const xOf = (t) => padL + (t - xMin) / (xMax - xMin) * (W - padL - padR);
   const yOf = (v) => H - padB - (v - yMin) / (yMax - yMin) * (H - padT - padB);
   let output = "";
+  let yOutput = `<line x1="47" y1="${padT}" x2="47" y2="${H - padB}" class="period-y-axis-line"/>`;
   // Calendar grid: one vertical cell per month, fitted inside the chart width.
   const cursor = new Date(xMin);
   cursor.setDate(1); cursor.setHours(0, 0, 0, 0);
@@ -14668,7 +14671,8 @@ function hpRenderScatter(rows, stats, range) {
     const value = yMin + i / 4 * (yMax - yMin);
     const y = yOf(value);
     output += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" class="lc-grid"/>`;
-    output += `<text x="${padL - 7}" y="${(y + 3).toFixed(1)}" class="lc-ylabel">${Math.round(value)}</text>`;
+    yOutput += `<line x1="43" y1="${y.toFixed(1)}" x2="48" y2="${y.toFixed(1)}" class="period-y-tick"/>`;
+    yOutput += `<text x="39" y="${(y + 3).toFixed(1)}" class="lc-ylabel">${Math.round(value)}</text>`;
   }
   const labelEvery = gridStep === 1
     ? (months.length <= 18 ? 2 : months.length <= 42 ? 3 : 6)
@@ -14695,7 +14699,20 @@ function hpRenderScatter(rows, stats, range) {
     const color = hpScatterColor(row.days, stats.median);
     output += `<circle class="period-point" tabindex="0" data-index="${index}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5" fill="${color}"/>`;
   });
+  const pointLabelMax = months.length > 120 ? 4 : months.length > 60 ? 5 : 6;
+  const labelled = new Set(PeriodTracker.representativeIndexes(valid.length, pointLabelMax));
+  valid.forEach((row, index) => {
+    if (!labelled.has(index)) return;
+    const pointX = xOf(dateMs(row.record.date));
+    const pointY = yOf(row.days);
+    const labelX = Math.max(28, Math.min(W - 32, pointX));
+    const labelY = index % 2 === 0
+      ? Math.max(padT + 11, pointY - 11)
+      : Math.min(H - padB - 7, pointY + 18);
+    output += `<text x="${labelX.toFixed(1)}" y="${labelY.toFixed(1)}" class="period-point-date">${escapeHtml(String(row.record.date).slice(0, 7))}</text>`;
+  });
   svg.innerHTML = output;
+  yAxis.innerHTML = yOutput;
   svg.querySelectorAll(".period-point").forEach((circle) => {
     const row = valid[Number(circle.dataset.index)];
     const show = () => hpShowScatterTooltip(circle, row, Number(circle.getAttribute("cx")),

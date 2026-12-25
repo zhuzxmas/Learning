@@ -114,8 +114,21 @@
       (!lo || row.record.date >= lo) && (!hi || row.record.date <= hi));
   }
 
+  function representativeIndexes(length, maximum) {
+    const count = Math.max(0, Math.floor(Number(length) || 0));
+    const limit = Math.max(0, Math.floor(Number(maximum) || 0));
+    if (!count || !limit) return [];
+    if (count <= limit) return Array.from({ length: count }, (_, index) => index);
+    if (limit === 1) return [count - 1];
+    const picked = new Set();
+    for (let i = 0; i < limit; i++) {
+      picked.add(Math.round(i * (count - 1) / (limit - 1)));
+    }
+    return [...picked].sort((a, b) => a - b);
+  }
+
   return {
     normalizeDate, parseDatePrefix, cleanNote, parseImport, daysBetween,
-    intervalRows, statistics, statisticsFromRows, rowsInRange,
+    intervalRows, statistics, statisticsFromRows, rowsInRange, representativeIndexes,
   };
 });
