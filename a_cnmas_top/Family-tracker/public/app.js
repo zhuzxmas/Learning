@@ -14592,6 +14592,7 @@ function hpRangeChanged() {
   els.hpCustomRange.classList.toggle("hidden", hpRangeValue !== "custom");
   try { localStorage.setItem(HP_RANGE_STORAGE_KEY, hpRangeValue); } catch {}
   hpRenderStats();
+  hpResetChartScroll();
 }
 
 function hpApplyFullscreen(on) {
@@ -14600,6 +14601,13 @@ function hpApplyFullscreen(on) {
   els.hpFullscreenBtn.textContent = on ? "关闭" : "全屏";
   els.hpFullscreenBtn.setAttribute("aria-pressed", on ? "true" : "false");
   requestAnimationFrame(() => hpRenderStats());
+}
+
+function hpResetChartScroll() {
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const wrap = els.hpChartSvg.closest(".period-scatter-wrap");
+    if (wrap) wrap.scrollLeft = 0;
+  }));
 }
 
 function hpFullscreenElement() {
@@ -14619,6 +14627,7 @@ function hpToggleFullscreen() {
     return;
   }
   hpApplyFullscreen(true);
+  hpResetChartScroll();
   const request = panel.requestFullscreen || panel.webkitRequestFullscreen;
   if (!request) { panel.dataset.nativeFullscreen = "0"; return; }
   panel.dataset.nativeFullscreen = "1";
@@ -14673,7 +14682,8 @@ function hpRenderScatter(rows, stats, range) {
   const scrollWrap = svg.closest(".period-scatter-wrap");
   const W = fullscreen ? Math.max(1200, scrollWrap.clientWidth || 0) : 760;
   const H = fullscreen ? Math.max(320, scrollWrap.clientHeight || 0) : 400;
-  const padL = 8, padR = 18, padT = 22, padB = 42;
+  // The plot grid starts exactly at the fixed y-axis boundary in every mode.
+  const padL = 0, padR = 18, padT = 22, padB = 42;
   if (fullscreen) {
     svg.style.width = W + "px";
     svg.style.height = H + "px";
@@ -14759,7 +14769,7 @@ function hpRenderScatter(rows, stats, range) {
     output += `<text x="${(x + 4).toFixed(1)}" y="${padT + 10}" class="period-break-label">孕期后恢复</text>`;
   });
   valid.forEach((row, index) => {
-    const x = xOf(dateMs(row.record.date));
+    const x = Math.max(5, xOf(dateMs(row.record.date)));
     const y = yOf(row.days);
     const color = hpScatterColor(row.days, stats.median);
     output += `<circle class="period-point" tabindex="0" data-index="${index}" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="5" fill="${color}"/>`;
@@ -14824,7 +14834,7 @@ function hpSwitchTab(name) {
     tabs[key].panel.classList.toggle("hidden", !active);
     tabs[key].btn.classList.toggle("active", active);
   }
-  if (name === "chart") hpRenderStats();
+  if (name === "chart") { hpRenderStats(); hpResetChartScroll(); }
 }
 
 function hpRenderImportPreview() {
@@ -14948,8 +14958,8 @@ function heaWireEvents() {
   els.hpImportSaveBtn.onclick = hpSaveImport;
   hpInitRangeControls();
   els.hpRange.onchange = hpRangeChanged;
-  els.hpRangeStart.onchange = hpRenderStats;
-  els.hpRangeEnd.onchange = hpRenderStats;
+  els.hpRangeStart.onchange = () => { hpRenderStats(); hpResetChartScroll(); };
+  els.hpRangeEnd.onchange = () => { hpRenderStats(); hpResetChartScroll(); };
   els.hpFullscreenBtn.onclick = hpToggleFullscreen;
   document.addEventListener("fullscreenchange", hpFullscreenChanged);
   document.addEventListener("webkitfullscreenchange", hpFullscreenChanged);

@@ -349,7 +349,7 @@ details.collapsible-guide { padding-top: 8px; padding-bottom: 8px; }
 .period-range-top select { width: clamp(190px, 32vw, 280px); }
 .period-range-controls select, .period-range-controls input { height: 38px; min-height: 38px; margin: 0; }
 .period-custom-range { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
-.period-chart-shell { display: flex; align-items: stretch; width: 100%; max-width: 100%; min-width: 0; }
+.period-chart-shell { display: flex; align-items: stretch; gap: 0; width: 100%; max-width: 100%; min-width: 0; }
 .period-y-axis {
   display: block; flex: 0 0 48px; width: 48px; height: 400px;
   background: #fff; position: relative; z-index: 3;
@@ -413,6 +413,25 @@ body.period-chart-fullscreen-open { overflow: hidden; }
 }
 #hpTabChart.period-chart-fullscreen .period-scroll-hint { display: none; }
 #hpTabChart.period-chart-fullscreen .period-chart-card > p { display: none; }
+@media (orientation: landscape) {
+  #hpTabChart.period-chart-fullscreen .period-chart-card { position: relative; }
+  #hpTabChart.period-chart-fullscreen .period-chart-header {
+    position: absolute; top: 8px; right: 8px; z-index: 12; margin: 0;
+  }
+  #hpTabChart.period-chart-fullscreen .period-chart-header .chart-title { display: none; }
+  #hpTabChart.period-chart-fullscreen .period-fullscreen-btn {
+    background: rgba(255, 255, 255, .88); border: 1px solid rgba(148, 163, 184, .65);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, .16); backdrop-filter: blur(4px);
+  }
+  #hpTabChart.period-chart-fullscreen .chart-cell { position: relative; }
+  #hpTabChart.period-chart-fullscreen .line-legend {
+    position: absolute; top: 8px; left: 56px; right: 84px; z-index: 10;
+    width: fit-content; max-width: calc(100% - 148px); margin: 0; padding: 5px 8px;
+    border: 1px solid rgba(226, 232, 240, .9); border-radius: 8px;
+    background: rgba(255, 255, 255, .86); box-shadow: 0 2px 8px rgba(15, 23, 42, .08);
+    backdrop-filter: blur(4px);
+  }
+}
 .period-import-text { width: 100%; min-height: 220px; font-family: ui-monospace, Consolas, monospace; }
 .period-import-summary { margin: 10px 0; }
 .hp-filter-bar { margin: 10px 0; }
